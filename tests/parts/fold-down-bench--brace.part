@@ -1,0 +1,21 @@
+part "Bracket brace"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+made by saw then weld
+size rise = 477.8375 "Bottom of the upright to the underside of the arm"
+size foot_z = 38.1 "Where its middle line meets the upright"
+// why: under the saddle, so the load goes straight into the brace and not into the arm
+size run = 431.8 within 304.8..457.2 "Pivot to where its middle line meets the arm"
+size tube = 25.4 "Square tube"
+size wall = 3.048 within 1.651..3.048 "Tube wall"
+let lean = atan2(run - tube / 2, rise - foot_z)
+let at_post = tube / 2 / sin(lean)
+let at_arm = tube / 2 / cos(lean)
+let dy = sin(lean)
+let dz = cos(lean)
+// Origin: the same as the upright's. Both ends are cut to lie flat on the tubes they meet
+let side = polygon([[-tube / 2, foot_z - at_post], [-tube / 2, foot_z + at_post], [-run + at_arm, rise], [-run - at_arm, rise]]) on yz
+brace = extrude(side, tube, both: true)
+let bore = stroke([[-tube / 2 + 40 * dy, foot_z - 40 * dz], [-run - 40 * dy, rise + 40 * dz]], width: tube - 2 * wall) on yz
+inside_tube = cut(bore, tube - 2 * wall, both: true)
+frame foot = [0, 0, 0]

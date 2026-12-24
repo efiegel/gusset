@@ -1,0 +1,7 @@
+part "Pivot washer"
+material "360 brass"
+color "#b08d57"
+bought
+// why: the bracket stands on this and turns on it
+washer = extrude(circle(d: 31.75) - circle(d: 13.208) on xy, 3.175)
+frame foot = [0, 0, 0]

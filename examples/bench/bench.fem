@@ -1,0 +1,28 @@
+fem "Bench for two"
+// What stands for what. Sizes come from the real parts.
+idealize legs, side_rails, end_rails as beam
+idealize top as plate (grain: x)
+
+// Both ends of a guess get solved, so the checks say whether it matters.
+param glued = guess joint "glued mortise and tenon" "From: gusset catalog joint"
+connect *_rails to legs: glued
+
+// The top rests on the rails, which can push it but not pull it. Only the screws hold it down.
+connect top to side_rails, end_rails along: bears
+connect top to side_rails at [0, -130, 410], [0, 130, 410]: pinned "Middle screws, in round holes"
+connect top to side_rails at [-350, -130, 410], [350, -130, 410], [-350, 130, 410], [350, 130, 410]: pinned, slides [0, 1, 0] "End screws, in slots that let the top swell"
+
+allowance 0.7 "Grain that runs out a little"
+
+// The feet stand on the floor. They can lift, and friction stops them from sliding.
+support legs at bottom: rests, grips
+
+case "Two people"
+  load top: 400 lb down
+case "One person at the end"
+  load top at [16 inch, 0, 410] within 5 inch: 250 lb down
+case "Shoved lengthwise, one person on it"
+  load top: 200 lb down
+  load top: 80 lb toward [1, 0, 0]
+check strength >= 2
+check moves < 0.25 inch

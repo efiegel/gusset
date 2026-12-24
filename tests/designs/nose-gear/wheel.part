@@ -1,0 +1,8 @@
+part "Wheel, 5.00-5"
+// rough: a bought wheel and bearings, drawn only for looks and clearance
+material "6061-T6"
+color "#eceff1"
+bought
+let half = polygon([[-46.8, 16.2], [46.8, 16.2], [46.8, 34], [30, 38], [30, 57], [44, 57], [46, 72], [40, 72], [38, 64], [-38, 64], [-40, 72], [-46, 72], [-44, 57], [-30, 57], [-30, 38], [-46.8, 34]]) on xz
+hub = revolve(half, about: x)
+frame middle = [0, 0, 0]

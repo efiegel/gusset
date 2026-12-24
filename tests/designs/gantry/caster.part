@@ -1,0 +1,21 @@
+part "Hamilton ForgeMaster caster envelope"
+material "Steel and polyurethane envelope" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+bought
+designation "Hamilton S-FM-8DB-4SL-IB"
+color "#343f3c"
+mass 12246.99399 g
+size height = 260.35 "Catalog installation height"
+let wheel_d = 203.2
+let trail = 57.15
+let plate_thick = 9.525
+
+// The wheel shape includes the catalog offset from the swivel axis.
+wheel = extrude(circle(d: wheel_d, center: [trail, wheel_d / 2]) on xz, 63.5, both: true)
+// Fork envelope with room under the plate for the swivel head.
+let fork = polygon([[-38.1, height - plate_thick + 0.508], [38.1, height - plate_thick + 0.508], [95.25, 114.3], [19.05, 114.3]]) on xz
+swivel = extrude(fork, 82.55, both: true)
+// Match the selected outside mounting slots to the pad's four-hole pattern.
+plate = extrude(rect(165.1, 114.3, corner: 6.35) on xy(height - plate_thick), plate_thick)
+fasteners = hole(plate.top, at: grid(count: [2, 2], step: [133.35, 85.725]), d: 14.2875, depth: plate_thick)
+frame ground = [trail, 0, 0]
+frame upper = [0, 0, height]

@@ -1,0 +1,5 @@
+part "Leg"
+material "White oak" (density: 0.00075 g/mm3, modulus: 12300 MPa, yield: 50 MPa, ultimate: 100 MPa)
+size tall = 410 "Height"
+leg = extrude(rect(45, 45) on xy, tall)
+frame foot = [0, 0, 0]

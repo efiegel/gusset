@@ -1,0 +1,16 @@
+part "Lift-off W8×13 rail"
+material "ASTM A992 steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 345 MPa, ultimate: 450 MPa)
+color "#304454"
+made by saw then coat
+size length = 3505.2 "Rail length"
+
+// The nominal rolled section uses the published weight and section properties for checks.
+let depth = 202.946
+let width = 101.6
+let flange = 6.477
+let web = 5.842
+let section = rect(width, flange, center: [0, flange / 2]) + rect(web, depth - flange, center: [0, depth / 2]) + rect(width, flange, center: [0, depth - flange / 2]) on yz
+// Use the published linear weight to include the unmodeled fillets.
+mass length / (304.8) * 5896.70081 g
+rail = extrude(section, length, both: true)
+frame bottom = [0, 0, 0]

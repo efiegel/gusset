@@ -1,0 +1,9 @@
+part "Bracket post"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#d9822b"
+made by saw then drill then weld
+// why: 1/2 inch schedule 80 pipe has a 0.546 bore, so a plain 1/2 inch rod turns in it with no machining
+size tall = 515.9375 "Length"
+pipe = extrude(circle(d: 21.336) - circle(d: 13.8684) on xy, tall)
+frame foot = [0, 0, 0]
+frame head = [0, 0, tall]

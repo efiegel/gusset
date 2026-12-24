@@ -1,0 +1,9 @@
+part "Universal joint cross"
+material "Ti-6Al-4V" (density: 0.00443 g/mm3, modulus: 113800 MPa, yield: 827 MPa)
+color "#8a8f98"
+made by turn then mill
+// Lets the strut fold and swing sideways, but not roll about its own length: on a plain ball, the side struts can't stop it from rolling
+pin_a = tube([[0, -72, 0], [0, 72, 0]], d: 38)
+pin_b = tube([[-52, 0, 0], [52, 0, 0]], d: 30)
+frame body = [0, 0, 0] along -y
+frame strut = [0, 0, 0] along x

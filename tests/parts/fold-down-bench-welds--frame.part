@@ -1,0 +1,27 @@
+part "Wall frame, welded"
+// The four pieces of ../fold-down-bench as one solid, so that the welds pass on their loads. Keep its sizes the same as there.
+// The welds count as whole, which no fillet weld quite is
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+size long = 1174.75 "Length"
+size leg = 63.5 "Both legs"
+size t = 6.35 "Angle thickness"
+size high = 517.525 "Outside height"
+count gussets = 1 within 0..1 "End plates in the corners of both rails"
+let low = [[0, 0], [0, leg], [-t, leg], [-t, t], [-leg, t], [-leg, 0]]
+let top = [[0, high], [-leg, high], [-leg, high - t], [-t, high - t], [-t, high - leg], [0, high - leg]]
+let rails_plan = polygon(low, corner: [0, 0, 2, 4, 2, 0]) + polygon(top, corner: [0, 0, 2, 4, 2, 0]) on yz
+rails = extrude(rails_plan, long, both: true)
+let tie_plan = repeat(rect(25.4, 25.4, center: [0, -t - 12.7], corner: 3.048) - rect(19.304, 19.304, center: [0, -t - 12.7]), at: [[-568.325, 0], [568.325, 0]]) on xy(t)
+ties = extrude(tie_plan, high - 2 * t)
+let plate = 6.35 * gussets + 0.001
+let corner_plates = polygon([[-1, t - 1], [-1, leg], [-t - 6.35, leg], [-leg, t + 6.35], [-leg, t - 1]]) + polygon([[-1, high - t + 1], [-1, high - leg], [-t - 6.35, high - leg], [-leg, high - t - 6.35], [-leg, high - t + 1]]) on yz(-long / 2)
+left_plates = extrude(corner_plates, plate)
+right_plates = copy(left_plates, across: x)
+low_pivots = hole(rails.bottom, at: [[-533.4, -34.925, 0], [533.4, -34.925, 0]], d: 13.1064, depth: 12.7)
+top_pivots = hole(rails.top, at: [[-533.4, -34.925], [533.4, -34.925]], d: 13.1064, depth: 12.7)
+// The lag screws' washers, only so that a test can hold the frame where they really hold it. They sink in 1/2 mm to join
+let washer_plan = repeat(circle(d: 26.9875), at: [[-406.4, 27.94], [0, 27.94], [406.4, 27.94], [-406.4, high - 25.4], [0, high - 25.4], [406.4, high - 25.4]]) on xz(0.5 - t)
+washers = extrude(washer_plan, -2.913)
+lags = hole(rails.back, at: [[-406.4, 0, 27.94], [0, 0, 27.94], [406.4, 0, 27.94], [-406.4, 0, high - 25.4], [0, 0, high - 25.4], [406.4, 0, high - 25.4]], d: 14.2875)
+frame corner = [0, 0, 0]

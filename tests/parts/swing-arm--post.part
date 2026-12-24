@@ -1,0 +1,7 @@
+part "Post"
+material "White oak" (density: 0.00075 g/mm3)
+color "#c08a52"
+size pin_d = 8 "Pin diameter"
+block = extrude(rect(50, 40) on xy, 60)
+pin = extrude(circle(d: pin_d) on block.top, 20)
+frame seat = axis(pin, block.top)

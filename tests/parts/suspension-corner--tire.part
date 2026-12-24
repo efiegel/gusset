@@ -1,0 +1,10 @@
+part "Tire, 18 x 7-10"
+// rough: outside size of an 18 x 7-10 ATV tire, 457 across
+material "Rubber" (density: 0.00115 g/mm3)
+color "#2b2d30"
+bought
+let half = polygon([[-69, 132], [-84, 150], [-89, 195], [-74, 222], [-40, 228.5], [40, 228.5], [74, 222], [89, 195], [84, 150], [69, 132], [64, 122.5], [60, 140], [78, 190], [62, 212], [30, 216], [-30, 216], [-62, 212], [-78, 190], [-60, 140], [-64, 122.5]]) on xz
+ring = revolve(half, about: x)
+frame middle = [0, 0, 0] along x
+// Where it meets the ground, with 13 of squash
+frame contact = [0, 0, -215]

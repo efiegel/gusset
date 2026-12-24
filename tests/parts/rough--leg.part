@@ -1,0 +1,12 @@
+part "Fork leg"
+material "7075-T6"
+color "#b9bec4"
+size thick = 12.7 "Thickness"
+size axle_d = 31.75 "Axle"
+size bolt_d = 9.6 "Bolts to the crown"
+// rough: a plain bar, to be shaped once the loads are known
+bar = extrude(rect(64, 293, center: [0, 116.5]) on yz, thick, both: true)
+axle_hole = hole(bar.right, at: [0, 0], d: axle_d)
+bolt_holes = hole(bar.right, at: [[-17, 219.5], [17, 219.5], [-17, 248.5], [17, 248.5]], d: bolt_d)
+frame bolts = axis(bolt_holes, bar.left)
+frame axle_line = [0, 0, 0]

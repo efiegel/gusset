@@ -1,0 +1,10 @@
+part "Upright"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+made by saw then weld
+size tall = 533.4 "Between the rails"
+size size = 38.1 "Tube, outside"
+size wall = 4.7625 within 1.524..6.35 "Tube wall"
+// why: 11 gauge held as a frame, but a lag screw pulling on that thin a wall came out at a factor of 1.26 in the solid test
+tube = extrude(rect(size, size) - rect(size - 2 * wall, size - 2 * wall) on xy, tall)
+frame foot = [0, 0, 0]

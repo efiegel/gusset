@@ -1,0 +1,14 @@
+part "Hinge, top leaf"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#8d969c"
+bought
+designation "The other half of the same hinge"
+// Lies under the plywood. Drawn as it is with the bench down for use. Origin: on the pin's line.
+let leaf_plan = rect(88.9, 36.83, center: [0, -26.035]) + rect(16.764, 12.7, center: [-17.78, -6.35]) + rect(16.764, 12.7, center: [17.78, -6.35]) on xy(3.2258)
+leaf = extrude(leaf_plan, 3.1242)
+let ring = circle(d: 12.7) on yz
+k1 = extrude(ring, -26.162..-9.398)
+k2 = extrude(ring, 9.398..26.162)
+screws = hole(leaf.top, at: [[-31.75, -27.94], [0, -34.29], [31.75, -27.94]], d: 6.35)
+frame pin = [0, 0, 0] along x
+frame face = [0, -27.94, 6.35]

@@ -1,0 +1,10 @@
+part "Saddle shim"
+units in
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#b9bfc4"
+made by shear then drill
+// why: 1/8 as drawn, as two of 1/16. Add or take out shims here to level the top, since welding pulls the arms a little out of line.
+size thick = 0.125 within 0.03..0.25 "Shim"
+plate = extrude(rect(3.5, 1.5, corner: 0.157480315) on xy, -thick)
+screw_holes = hole(plate.bottom, at: [[-1.35, -0.45], [1.35, -0.45], [-1.35, 0.45], [1.35, 0.45]], d: 0.26)
+frame top = [0, 0, 0]

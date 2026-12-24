@@ -1,0 +1,29 @@
+part "Main strut cylinder"
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#d9dde0"
+made by turn then weld
+size d = 180 "Outside"
+size wall = 4 "Wall"
+size long = 2050 "Top pivot to lower end: leaves the piston 1 m of guide when it's fully out"
+size knee = 1500 "Top pivot to where the side struts join"
+// Drawn hanging straight down from its top pivot
+barrel = tube([[0, 0, -100], [0, 0, -long]], d: d, wall: wall)
+cap = extrude(circle(d: d) on xy, -100..-84)
+// A fork that takes the cross's shorter pin
+let lug = polygon([[-32, -100], [32, -100], [28, 0], [-28, 0]]) + circle(d: 56) - circle(d: 30) on yz
+lug_a = extrude(lug, 26..46)
+lug_b = extrude(lug, -46..-26)
+// A collar spreads the side struts' load into the thin wall
+collar = tube([[0, 0, -knee - 70], [0, 0, -knee + 70]], d: d + 20, wall: 12)
+// Lugs for the side struts, one each: an outer one would be in the strut's way. They stand inboard so that both struts aim at this strut's centerline: anywhere else, they'd twist it
+let ears = polygon([[0, -knee - 45], [-70, -knee - 45], [-118, -knee - 27], [-118, -knee + 37], [-70, -knee + 50], [0, -knee + 50]]) + circle(d: 64, center: [-118, -knee + 5]) - circle(d: 25, center: [-118, -knee + 5]) on xz
+ear_1 = extrude(ears, -65..-91)
+ear_3 = extrude(ears, 91..65)
+bore_out = cut(tube([[0, 0, -knee - 70], [0, 0, -knee + 70]], d: d - 2 * wall))
+// The lower guide
+gland = tube([[0, 0, -long], [0, 0, -long + 90]], d: d + 16, wall: 10)
+frame top = [0, 0, 0] along x
+frame knee_left = [-118, 110, -knee + 5] along -y
+frame knee_right = [-118, -110, -knee + 5] along -y
+frame slide = [0, 0, 0]
+frame gland_mid = [0, 0, -long + 45]

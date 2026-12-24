@@ -1,0 +1,15 @@
+part "Steering collar"
+material "7075-T6"
+color "#7f8a94"
+made by machine
+// It turns on the barrel. The rudder pedals and the shimmy damper hold it, and the torque links pass that to the fork.
+// rough: how it's kept from sliding, and the pedals' linkage, aren't designed
+ring = extrude(circle(d: 98) - circle(d: 76.4) on xy, 34)
+let ear_plan = polygon([[30, 0], [58, 2], [71, 9], [71, 25], [58, 32], [30, 34]]) on yz
+ear_r = extrude(ear_plan, 25.3..33.3)
+ear_l = extrude(ear_plan, -25.3..-33.3)
+arms = extrude(rect(150, 24) - circle(d: 90) on xy, 12)
+arm_holes = hole(arms.top, at: [[-66, 0], [66, 0]], d: 7.95)
+link_hole = hole(ear_r.right, at: [61, 17], d: 9.6)
+frame foot = [0, 0, 0]
+frame link_bolt = [33.3, 61, 17] along x

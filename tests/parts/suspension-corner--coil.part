@@ -1,0 +1,7 @@
+part "Coil spring"
+// rough: drawn at its length at ride height
+material "Spring steel" (density: 0.00785 g/mm3)
+color "#1f6feb"
+bought
+wire = tube(helix(turns: 8, pitch: 29.7, d: 51), d: 7.5)
+frame eye = [0, 0, 281.5] along y

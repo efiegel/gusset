@@ -1,0 +1,6 @@
+part "Pivot bushing"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#b08d57"
+made by saw then weld
+sleeve = extrude(circle(d: 19.05) - circle(d: 12.954) on xy, 38.1)
+frame foot = [0, 0, 0]

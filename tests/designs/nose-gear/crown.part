@@ -1,0 +1,25 @@
+part "Crown"
+material "7075-T6"
+color "#aeb4ba"
+made by machine
+size bore = 57.15 "Piston's outside"
+block = extrude(rect(146, 84, corner: 10) on xy, 58)
+// Two ears behind, for the lower torque link.
+let ear_plan = polygon([[30, 18], [48, 18], [71, 34], [71, 48], [56, 56], [30, 56]]) on yz
+ear_r = extrude(ear_plan, 25.3..33.3)
+ear_l = extrude(ear_plan, -25.3..-33.3)
+ear_roots = fillet(edges(block.back, ear_r.start + ear_r.end, concave) + edges(block.back, ear_l.start + ear_l.end, concave), 4)
+// The piston stands on the lip that's left at the bottom.
+socket = hole(block.top, at: [0, 0], d: bore + 0.05, depth: 52)
+// Pockets between the piston and the legs, where little load passes
+let pocket_plan = rect(28, 26, center: [50, 0], corner: 5) + rect(28, 26, center: [-50, 0], corner: 5) on block.top
+pockets = cut(pocket_plan, 48)
+drain = hole(block.top, at: [0, 0], d: 40)
+leg_bolts_r = hole(block.right, at: [[-20, 14.5], [20, 14.5], [-20, 43.5], [20, 43.5]], d: 9.525, depth: 28)
+leg_bolts_l = hole(block.left, at: [[-20, 14.5], [20, 14.5], [-20, 43.5], [20, 43.5]], d: 9.525, depth: 28)
+link_hole = hole(ear_r.right, at: [61, 41], d: 9.6)
+cross_hole = hole(block.front, at: [0, 17], d: 7.95)
+frame under = [0, 0, 0]
+frame link_pin = [0, 61, 41] along x
+frame link_bolt = [33.3, 61, 41] along x
+frame cross_bolt = [0, -42, 17] along -y

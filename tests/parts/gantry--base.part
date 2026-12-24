@@ -1,0 +1,24 @@
+part "HSS 6×4×1/4 outrigger"
+material "ASTM A500 Grade C steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 345 MPa, ultimate: 427 MPa)
+color "#d49a37"
+made by saw then weld then coat
+size length = 1701.8 "Outrigger overall length"
+let wall = 5.9055
+let ht = 152.4
+let wd = 101.6
+
+// The deep hollow section carries bending and torsion between the caster pads.
+let section = rect(wd, ht, center: [0, ht / 2], corner: 2 * wall) - rect(wd - 2 * wall, ht - 2 * wall, center: [0, ht / 2], corner: wall) on xz
+tube = extrude(section, length, both: true)
+
+// Flush end caps close the tube without extending the base.
+let cap = 3.175
+let front = rect(wd, ht, center: [0, ht / 2], corner: 2 * wall) on xz(cap - length / 2)
+front_end = extrude(front, -cap)
+rear_end = extrude(rect(wd, ht, center: [0, ht / 2], corner: 2 * wall) on xz(-(-length / 2)), -cap)
+// Vent holes keep the tube open during end-cap welding.
+front_vent = hole(front_end.front, at: [0, 25.4], d: 6.35, depth: 5.08)
+rear_vent = hole(rear_end.back, at: [0, 25.4], d: 6.35, depth: 5.08)
+frame front_wheel = [0, -length / 2 + 88.9, 0]
+frame rear_wheel = [0, length / 2 - 88.9, 0]
+frame upper = [0, 0, ht]

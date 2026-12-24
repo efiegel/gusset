@@ -1,0 +1,37 @@
+// Builds a design, and says what's in it: every part's size and weight.
+import { build, openDesign, readPose } from "../design.ts";
+import { alike, long, split, weight } from "./words.ts";
+
+export default async function run(args: string[]) {
+  const {
+      words: [folder],
+      opt,
+    } = split(args, ["pose"], "Use: gusset build FOLDER [--pose JOINT=90]"),
+    design = openDesign(folder),
+    built = await build(design, { pose: readPose(opt.pose) });
+  const size = (b: (typeof built.bodies)[0]) => b.solid.high.map((v, k) => v - b.solid.low[k]);
+  console.log(
+    `${design.title}: ${built.bodies.length} part${built.bodies.length === 1 ? "" : "s"}, ${weight(
+      design,
+      built.bodies.reduce((s, b) => s + b.grams, 0),
+    )}`,
+  );
+  for (const { name, count, item: b } of alike(
+    built.bodies,
+    (b) => b.name,
+    (b) => b.key + b.material,
+  ))
+    console.log(
+      `  ${name}: ${size(b)
+        .map((v) => long(design, v))
+        .join(
+          " x ",
+        )}, ${weight(design, b.grams)}${count > 1 ? " each" : ""}, ${b.material ?? "no material"}${b.solid.pieces > 1 ? `, in ${b.solid.pieces} separate pieces` : ""}`,
+    );
+  if (built.joints.length)
+    console.log(
+      `Joints: ${built.joints.map((j) => `${j.name} at ${+(j.does === "slides" && design.inches ? j.at / 25.4 : j.at).toFixed(2)}${j.does === "slides" ? (design.inches ? " in" : " mm") : " deg"}`).join(", ")}`,
+    );
+  for (const p of built.problems) console.log(`WARNING ${p}`);
+  return 0;
+}

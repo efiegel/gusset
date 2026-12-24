@@ -1,0 +1,6 @@
+part "Axle spacer"
+material "6061-T6"
+color "#aab2ba"
+made by turn
+ring = extrude(circle(d: 41) - circle(d: 31.9) on yz, 26)
+frame inner = [0, 0, 0]

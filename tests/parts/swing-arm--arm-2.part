@@ -1,0 +1,9 @@
+part "Arm"
+material "Walnut" (density: 0.00061 g/mm3)
+color "#7a5236"
+size length = 120 "Pivot to tip"
+size thick = 15 "Thickness"
+arm = extrude(slot([0, 0], [length, 0], width: 30) on xy, thick)
+bore = hole(arm.top, at: [0, 0], d: 8.2)
+frame upper = axis(bore, arm.top)
+frame underside = axis(bore, arm.bottom)

@@ -1,0 +1,13 @@
+part "Shock cross tube"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 435 MPa, ultimate: 670 MPa)
+made by cut
+color "#d8462f"
+size wall = 1.65
+size legs_d = 25.4 "The arm tubes it lands on"
+// At x = 185 the arm's tubes stand 43 off its middle
+tube_ = tube([[185, -42, 0], [185, 42, 0]], d: 19.05, wall: wall)
+// Coped to the two arm tubes
+cope_front = cut(tube([[0, -110, 0], [282, -10, 0]], d: legs_d))
+cope_rear = cut(tube([[0, 110, 0], [282, 10, 0]], d: legs_d))
+frame origin = [0, 0, 0]
+frame pin = [185, 0, 30] along y

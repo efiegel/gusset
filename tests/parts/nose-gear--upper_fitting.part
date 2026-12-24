@@ -1,0 +1,20 @@
+part "Upper fitting"
+material "7075-T6"
+color "#9da6ae"
+made by machine
+size reach = 48.9 "Firewall to the pin"
+foot = extrude(rect(132, 100, corner: 8) on xz, -13)
+// Two ears, one each side of the barrel's lug, with 0.7 to spare
+// why: thick at the root. The barrel's lug pushes sideways on one ear in a side load, and 12 all along failed at 0.38.
+let ear_plan = polygon([[8.2, -10], [42, -10], [20.2, -35], [20.2, -65], [8.2, -65]]) + polygon([[-8.2, -10], [-42, -10], [-20.2, -35], [-20.2, -65], [-8.2, -65]]) on xy(-14)
+ears = extrude(ear_plan, 48)
+// why: an upward load pries the foot off its lower bolts, so ribs carry it down to them, clear of the barrel
+let rib_plan = polygon([[-8, -44], [-8, -12], [-34, -12]]) on yz
+rib_r = extrude(rib_plan, 35..44)
+rib_l = extrude(rib_plan, -35..-44)
+roots = fillet(edges(foot.front, ears, concave), 6)
+pin_hole = hole([20.2, 0, 0] along x, at: [-reach, 0], d: 12.75)
+wall_holes = hole(foot.front, at: [[-56, -38], [56, -38], [-56, 38], [56, 38], [-56, 8], [56, 8]], d: 8)
+frame wall_bolts = axis(wall_holes, foot.front)
+frame wall = [0, 0, 0]
+frame pin = [20.2, -reach, 0] along x

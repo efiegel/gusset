@@ -1,0 +1,25 @@
+{
+  "name": "gusset",
+  "version": "0.1.0",
+  "description": "Design physical things in plain text, and check that they fit and hold",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "gusset": "src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test \"tests/*.test.*\"",
+    "types": "tsc"
+  },
+  "dependencies": {
+    "occt-wasm": "5.28.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^6.0.0"
+  },
+  "private": true
+}

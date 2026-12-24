@@ -1,0 +1,7 @@
+part "Fixed knuckle"
+units in
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f4a45"
+made by saw then weld then coat
+ring = extrude(circle(d: 0.625) - circle(d: 0.385) on yz, 1, both: true)
+frame line = [0, 0, 0] along x

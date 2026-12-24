@@ -1,0 +1,10 @@
+part "Lower cap"
+material "7075-T6"
+color "#b4bcc3"
+made by machine
+size bore = 76.2 "Barrel's outside"
+let plan = polygon([[-62, -0.5], [-62, -16], [-42, -20], [-26, -50], [26, -50], [42, -20], [62, -16], [62, -0.5]]) - circle(d: bore + 0.05) on xy
+cap = extrude(plan, 49, both: true)
+bolt_holes = hole([0, -60, 0] along -y, at: [[-50, -13], [50, -13], [-50, 13], [50, 13]], d: 8, counterbore: [17, 46])
+frame middle = [0, 0, 0]
+frame bolts = [0, -14, 0] along -y

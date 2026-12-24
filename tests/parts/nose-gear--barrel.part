@@ -1,0 +1,17 @@
+part "Barrel"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 483 MPa, ultimate: 620 MPa)
+color "#454d55"
+made by turn then weld
+size od = 76.2 "Outside"
+size wall = 3.9624 "Wall"
+tube = extrude(circle(d: od) on xy, 455)
+// Open below. The top 10 is a cap, welded in, that takes the oil's push.
+bore = hole(tube.bottom, at: [0, 0], d: od - 2 * wall, depth: 445)
+// One lug on top, for the pin to the upper fitting.
+let lug_plan = polygon([[-26, 450], [26, 450], [16, 473], [-16, 473]]) + circle(d: 32, center: [0, 473]) on yz
+lug = extrude(lug_plan, 15, both: true)
+pin_hole = hole(lug.right, at: [0, 473], d: 12.75)
+frame foot = [0, 0, 0]
+frame low_mount = [0, 0, 240]
+frame high_mount = [0, 0, 473]
+frame link_pin = [0, 61, 35] along x

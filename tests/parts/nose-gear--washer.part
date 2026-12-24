@@ -1,0 +1,8 @@
+part "Axle end cap"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 483 MPa, ultimate: 620 MPa)
+color "#6b737b"
+made by turn
+// It overlaps the leg, not only the axle, so that the through bolt clamps leg, spacer, bearings and all.
+cap = extrude(circle(d: 48) - circle(d: 12.8) on yz, 6)
+frame inner = [0, 0, 0]
+frame outer = [6, 0, 0] along x

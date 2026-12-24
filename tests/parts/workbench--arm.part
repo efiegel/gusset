@@ -1,0 +1,13 @@
+part "Bracket arm"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#d9822b"
+made by saw then weld
+// Origin: on the pivot line, level with the arm's underside. It points forward, -Y.
+size reach = 444.5 "Pivot line to tip"
+size size = 25.4 "Tube, outside"
+size wall = 3.048 within 1.524..3.048 "Tube wall, 11 gauge"
+let plan = rect(size, size, center: [0, size / 2]) - rect(size - 2 * wall, size - 2 * wall, center: [0, size / 2]) on xz
+tube = extrude(plan, -reach)
+// Coped to sit against the pipe
+coped = cut(circle(d: 21.336) + rect(2 * size, size, center: [0, size / 2]) on xy(size), -size)
+frame pivot = [0, 0, 0]

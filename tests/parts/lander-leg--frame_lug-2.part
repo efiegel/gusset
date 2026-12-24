@@ -1,0 +1,10 @@
+part "Brace lug"
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#7d8a94"
+made by mill
+let e_plan = polygon([[662, -209], [742, -209], [742, -165], [662, -165]]) + circle(d: 44, center: [742, -187]) - circle(d: 16, center: [742, -187]) - circle(d: 60, center: [662, -187]) on xz
+lug = extrude(e_plan, 8, both: true)
+frame at = [0, 0, 0]
+frame weld = [692, 0, -187] along -y
+frame mate = [742, 18, -187] along -y
+frame pin = [742, 0, -187] along -y

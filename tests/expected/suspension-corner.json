@@ -1,0 +1,659 @@
+{
+ "bodies": [
+  {
+   "name": "chassis",
+   "file": "chassis.part",
+   "material": "4130 normalized",
+   "grams": 2136.4305,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.sleeves[0]",
+   "file": "sleeve.part",
+   "material": "4130 normalized",
+   "grams": 95.972702,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -110,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.sleeves[1]",
+   "file": "sleeve.part",
+   "material": "4130 normalized",
+   "grams": 95.972702,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    110,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.front",
+   "file": "leg.part",
+   "material": "4130 normalized",
+   "grams": 339.19332,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.rear",
+   "file": "leg.part",
+   "material": "4130 normalized",
+   "grams": 339.19332,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.boss",
+   "file": "boss.part",
+   "material": "4130 normalized",
+   "grams": 221.88107,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.cross",
+   "file": "cross.part",
+   "material": "4130 normalized",
+   "grams": 57.449904,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.ears[0]",
+   "file": "ear.part",
+   "material": "4130 normalized",
+   "grams": 27.059516,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    185,
+    -14,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lower.ears[1]",
+   "file": "ear.part",
+   "material": "4130 normalized",
+   "grams": 27.059516,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    185,
+    14,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "upper.sleeves[0]",
+   "file": "sleeve.part",
+   "material": "4130 normalized",
+   "grams": 95.972702,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    40,
+    -90,
+    180,
+    1
+   ]
+  },
+  {
+   "name": "upper.sleeves[1]",
+   "file": "sleeve.part",
+   "material": "4130 normalized",
+   "grams": 95.972702,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    40,
+    90,
+    180,
+    1
+   ]
+  },
+  {
+   "name": "upper.front",
+   "file": "leg.part",
+   "material": "4130 normalized",
+   "grams": 145.43461,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    40,
+    0,
+    180,
+    1
+   ]
+  },
+  {
+   "name": "upper.rear",
+   "file": "leg.part",
+   "material": "4130 normalized",
+   "grams": 145.43461,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    40,
+    0,
+    180,
+    1
+   ]
+  },
+  {
+   "name": "upper.boss",
+   "file": "boss.part",
+   "material": "4130 normalized",
+   "grams": 130.39503,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    40,
+    0,
+    180,
+    1
+   ]
+  },
+  {
+   "name": "upright",
+   "file": "upright.part",
+   "material": "6061-T6",
+   "grams": 792.34977,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    320,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "spindle",
+   "file": "spindle.part",
+   "material": "4130 normalized",
+   "grams": 482.51647,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    364,
+    0,
+    90,
+    1
+   ]
+  },
+  {
+   "name": "steering_arm",
+   "file": "steering_arm.part",
+   "material": "4130 normalized",
+   "grams": 158.08724,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    334,
+    0,
+    48,
+    1
+   ]
+  },
+  {
+   "name": "wheel",
+   "file": "wheel.part",
+   "material": "6061-T6",
+   "grams": 3653.8463,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    380,
+    0,
+    90,
+    1
+   ]
+  },
+  {
+   "name": "tire",
+   "file": "tire.part",
+   "material": "Rubber",
+   "grams": 6141.6119,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    380,
+    0,
+    90,
+    1
+   ]
+  },
+  {
+   "name": "shock",
+   "file": "shock_body.part",
+   "material": "6061-T6",
+   "grams": 440.29803,
+   "matrix": [
+    0.933746,
+    0,
+    0.357936,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.357936,
+    0,
+    0.933746,
+    0,
+    70,
+    0,
+    330,
+    1
+   ]
+  },
+  {
+   "name": "coil",
+   "file": "coil.part",
+   "material": "Spring steel",
+   "grams": 452.09352,
+   "matrix": [
+    0.933746,
+    0,
+    0.357936,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.357936,
+    0,
+    0.933746,
+    0,
+    170.758987,
+    0,
+    67.150468,
+    1
+   ]
+  },
+  {
+   "name": "rod",
+   "file": "shock_rod.part",
+   "material": "mild steel",
+   "grams": 407.10007,
+   "matrix": [
+    0.933746,
+    0,
+    0.357936,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.357936,
+    0,
+    0.933746,
+    0,
+    185,
+    0,
+    30,
+    1
+   ]
+  }
+ ],
+ "skeletons": [],
+ "joints": [
+  {
+   "name": "travel",
+   "slides": false,
+   "value": 0,
+   "limits": [
+    -12,
+    12
+   ],
+   "follows": null,
+   "free": false,
+   "axis": [
+    [
+     0,
+     -110,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "ball_low",
+   "slides": false,
+   "value": 0,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     320,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "ball_high",
+   "slides": false,
+   "value": 0,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     286,
+     0,
+     180
+    ],
+    [
+     0,
+     1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "shock_top",
+   "slides": false,
+   "value": -20.973493421320857,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     70,
+     0,
+     330
+    ],
+    [
+     0,
+     1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "stroke",
+   "slides": true,
+   "value": -0.2864765283466619,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     184.89745973401747,
+     0,
+     30.267496346042208
+    ],
+    [
+     -0.3579360116324532,
+     0,
+     0.9337461173020493
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  }
+ ],
+ "problems": [
+  {
+   "file": "chassis.part",
+   "code": "CAVITY-CLOSED",
+   "message": "The part has a closed cavity.",
+   "warning": true,
+   "bodies": [
+    "main.asm#chassis"
+   ]
+  }
+ ]
+}

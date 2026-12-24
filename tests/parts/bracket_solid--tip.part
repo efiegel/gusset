@@ -1,0 +1,9 @@
+part "Bracket tip"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#d9822b"
+made by saw then drill then weld
+// why: it lifts the top 3/4 inch clear of the arm, so the arm can swing in under the hinges
+block = extrude(rect(25.4, 38.1) on xy, 19.05)
+pin_hole = hole(block.right, at: [0, 9.525], d: 7.14375)
+frame under = [0, 0, 0]
+frame rest = [0, 0, 19.05]

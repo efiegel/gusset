@@ -1,0 +1,19 @@
+part "Upright"
+material "6061-T6"
+color "#d5dade"
+made by machine
+// Seen from the front, a C: a fork at each end holds a rod end's ball, and the column stands outside them, inside the wheel's rim.
+let profile = polygon([[-13, -17], [32, -17], [44, 50], [44, 130], [36, 197], [-47, 197], [-47, 163], [-6, 163], [14, 140], [14, 17], [-13, 17]], corner: [8, 14, 60, 60, 14, 8, 8, 14, 24, 9, 8]) on xz
+block = extrude(profile, 60, both: true)
+// Seen from the side, it's wide only where the spindle goes through
+let side = polygon([[-14, -30], [14, -30], [15, 20], [27, 68], [27, 112], [15, 160], [14, 210], [-14, 210], [-15, 160], [-27, 112], [-27, 68], [-15, 20]], corner: [0, 0, 40, 24, 24, 40, 0, 0, 40, 24, 24, 40]) on yz
+waist = keep(side, 400, both: true)
+slot = cut(rect(40, 13, center: [-7, 0]) + rect(50, 13, center: [-46, 180]) on xz, 100, both: true)
+ball_low = hole(block.bottom, at: [0, 0], d: 8.1, depth: 36)
+ball_high = hole(block.top, at: [-34, 0], d: 8.1, depth: 36)
+bore = hole(block.right, at: [0, 90], d: 24)
+arm_holes = hole(block.left, at: [[0, 36], [0, 60]], d: 6.6)
+frame low = [0, 0, 0] along y
+frame high = [-34, 0, 180] along y
+frame face = [44, 0, 90] along x
+frame arm_seat = [14, 0, 48] along x

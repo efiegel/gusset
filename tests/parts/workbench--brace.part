@@ -1,0 +1,23 @@
+part "Bracket brace"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#d9822b"
+made by saw then weld
+// Origin: on the pivot line, level with the arm's underside.
+size size = 25.4 "Tube, outside"
+size wall = 3.048 within 1.524..3.048 "Tube wall, 11 gauge"
+size out = 381 "Where its middle line meets the arm's underside, from the pivot line"
+// why: its foot starts high enough that the keeper under the folded top can straddle the pipe below it
+size drop = 455.93 "Where its middle line meets the pivot line, below the arm"
+let run = sqrt(out * out + drop * drop)
+let up = size / 2 * run / out
+let over = size / 2 * run / drop
+let up_in = (size / 2 - wall) * run / out
+let over_in = (size / 2 - wall) * run / drop
+let side = polygon([[0, -drop - up], [0, -drop + up], [-out + over, 0], [-out - over, 0]]) on yz
+bar = extrude(side, size, both: true)
+let bore = polygon([[0, -drop - up_in], [0, -drop + up_in], [-out + over_in, 0], [-out - over_in, 0]]) on yz
+hollow = cut(bore, size - 2 * wall, both: true)
+coped = cut(circle(d: 21.336) on xy, -(2 * drop))
+frame pivot = [0, 0, 0]
+frame foot = [0, 0, -drop]
+frame head = [0, -out, 0]

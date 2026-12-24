@@ -1,0 +1,14 @@
+part "Hinge, rail leaf"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#8d969c"
+bought
+designation "Butt hinge 3-1/2 x 3-1/2 inch, plain steel, square corners"
+// rough: hinges differ a little by maker, so measure yours before you weld. Origin: on the pin's line.
+// Lies on the rail's front face, welded round its sides and top. Barrel tucked under the rail.
+let leaf_plan = rect(88.9, 36.83, center: [0, 26.035]) + rect(17.78, 12.7, center: [-35.56, 6.35]) + rect(17.78, 12.7, center: [0, 6.35]) + rect(17.78, 12.7, center: [35.56, 6.35]) on xz(-3.2258)
+leaf = extrude(leaf_plan, -3.1242)
+let ring = circle(d: 12.7) on yz
+k1 = extrude(ring, -44.323..-26.797)
+k2 = extrude(ring, -8.763..8.763)
+k3 = extrude(ring, 26.797..44.323)
+frame pin = [0, 0, 0] along x

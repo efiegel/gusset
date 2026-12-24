@@ -1,0 +1,6 @@
+part "Torque link"
+material "7075-T6"
+color "#c4a15a"
+bar = extrude(rect(50, 105, center: [0, 52.5]) on xz, 8, both: true)
+frame foot = [0, 0, 0]
+frame knee = [0, 0, 105]

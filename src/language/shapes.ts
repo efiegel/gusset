@@ -1,0 +1,78 @@
+// Flat outlines: closed loops of straight lines and arcs, circles, and what's joined or cut from them. All in mm.
+export type Point = number[];
+/** To a point: straight, or as an arc through `via`. */
+export type Piece = { to: Point; via?: Point };
+/** Two outlines put together: joined, the second cut from the first, or only what is in both. */
+export type Mixed = { is: "join" | "cut" | "both"; a: Area; b: Area };
+export type Area = { is: "loop"; pieces: Piece[] } | { is: "circle"; center: Point; r: number } | Mixed;
+
+export const add = (a: Point, b: Point, k = 1) => a.map((v, i) => v + k * (b[i] ?? 0));
+export const times = (a: Point, k: number) => a.map((v) => v * k);
+export const dot = (a: Point, b: Point) => a.reduce((s, v, i) => s + v * b[i], 0);
+export const cross = (a: Point, b: Point) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const size = (a: Point) => Math.hypot(...a);
+export const unit = (a: Point) => times(a, 1 / size(a));
+
+/** Straight lines through the points, and back to the first. `corner` rounds them all, or one by one. */
+export function polygon(points: Point[], corner: number | number[] = 0): Area {
+  const n = points.length;
+  const pieces = points.flatMap((p, k): Piece[] => {
+    const r = Array.isArray(corner) ? (corner[k] ?? 0) : corner;
+    if (!r) return [{ to: p }];
+    const u = unit(add(points[(k + n - 1) % n], p, -1)),
+      v = unit(add(points[(k + 1) % n], p, -1)),
+      half = Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) / 2,
+      back = r / Math.tan(half);
+    const middle = add(p, unit(add(u, v)), r / Math.sin(half));
+    return [{ to: add(p, u, back) }, { to: add(p, v, back), via: add(middle, unit(add(p, middle, -1)), r) }];
+  });
+  return { is: "loop", pieces };
+}
+
+export const rect = (w: number, h: number, c: Point, corner?: number | number[]) =>
+  polygon(
+    [
+      [c[0] - w / 2, c[1] - h / 2],
+      [c[0] + w / 2, c[1] - h / 2],
+      [c[0] + w / 2, c[1] + h / 2],
+      [c[0] - w / 2, c[1] + h / 2],
+    ],
+    corner,
+  );
+
+export function slot(a: Point, b: Point, width: number): Area {
+  const u = unit(add(b, a, -1)),
+    v = [-u[1], u[0]],
+    r = width / 2;
+  return {
+    is: "loop",
+    pieces: [
+      { to: add(a, v, -r), via: add(a, u, -r) },
+      { to: add(b, v, -r) },
+      { to: add(b, v, r), via: add(b, u, r) },
+      { to: add(a, v, r) },
+    ],
+  };
+}
+
+/** A line with a width, and square ends. */
+export function stroke(points: Point[], width: number): Area {
+  const side = (s: number) =>
+    points.map((p, k) => {
+      const before = k ? unit(add(p, points[k - 1], -1)) : undefined,
+        after = k < points.length - 1 ? unit(add(points[k + 1], p, -1)) : undefined;
+      const n = [before, after].filter((d) => d !== undefined).map((d) => [-d[1], d[0]]),
+        m = unit(n.reduce((a, b) => add(a, b)));
+      return add(p, m, (s * width) / 2 / dot(m, n[0]));
+    });
+  return polygon([...side(-1), ...side(1).reverse()]);
+}
+
+/** Every point of an outline, moved. Turning it over is fine, as a piece has no direction. */
+export const moved = (s: Area, by: (p: Point) => Point): Area =>
+  s.is === "loop"
+    ? { is: "loop", pieces: s.pieces.map((g) => (g.via ? { to: by(g.to), via: by(g.via) } : { to: by(g.to) })) }
+    : s.is === "circle"
+      ? { ...s, center: by(s.center) }
+      : { is: s.is, a: moved(s.a, by), b: moved(s.b, by) };
+export const joined = (all: Area[]) => all.reduce((a, b) => ({ is: "join", a, b }));

@@ -1,0 +1,14 @@
+part "Level-It non-skid steel foot"
+material "Steel swivel and rubber sole" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+bought
+designation "S&W NSW-5"
+color "#3c4444"
+mass 1651.0762268 g
+
+// Show the bought foot and swivel body. Use the supplied locknut at the mating socket.
+let sole = circle(d: 101.6) on xy
+foot = extrude(sole, 16.51)
+pivot = extrude(circle(d: 34.925) on xy(16.002), 34.798)
+// Show the stud at its root diameter for geometric clearance through the tapped socket.
+stem = extrude(circle(d: 21.082) on xy(50.546), 89.154)
+frame floor = [0, 0, 0]

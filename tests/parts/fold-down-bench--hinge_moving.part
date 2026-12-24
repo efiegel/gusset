@@ -1,0 +1,8 @@
+part "Hinge, top half"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#9aa3a8"
+bought
+// rough: a stand-in, without its share of the knuckle. Origin: on the pin, mid length
+wing = extrude(rect(76.2, 30.48, center: [0, -20.32]) on xy, 2.159)
+screws = hole(wing.top, at: [[-25.4, -20.32], [0, -27.94], [25.4, -20.32]], d: 5.588)
+frame pin = [0, 0, 0]

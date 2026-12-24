@@ -1,0 +1,24 @@
+part "Descent stage, this corner"
+// rough: a stand-in for the craft's own structure, with the leg's four sets of lugs
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#c9b27a"
+bought
+box = extrude(polygon([[1500, 1580], [2040, 1580], [2040, 3230], [1500, 3230]]) on xz, 1900, both: true)
+// The outrigger that holds the main strut's top
+arm_l = tube([[2030, 420, 3150], [2520, 90, 3100]], d: 80, wall: 5)
+arm_r = tube([[2030, -420, 3150], [2520, -90, 3100]], d: 80, wall: 5)
+prop_l = tube([[2030, 420, 2450], [2520, 90, 3060]], d: 60, wall: 4)
+prop_r = tube([[2030, -420, 2450], [2520, -90, 3060]], d: 60, wall: 4)
+let ear = polygon([[2490, 3020], [2620, 3050], [2660, 3100], [2620, 3150], [2490, 3160]], corner: [0, 20, 40, 20, 0]) - circle(d: 40, center: [2600, 3100]) on xz
+ear_l = extrude(ear, -45..-70)
+ear_r = extrude(ear, 70..45)
+let low = polygon([[2035, 1585], [2110, 1585], [2135, 1620], [2110, 1655], [2035, 1690]]) - circle(d: 25, center: [2100, 1620]) on xz
+low_1 = extrude(low, -640..-660)
+low_2 = extrude(low, 660..640)
+let high = polygon([[2035, 2540], [2110, 2565], [2135, 2600], [2110, 2635], [2035, 2660]]) - circle(d: 20, center: [2100, 2600]) on xz
+high_1 = extrude(high, -398..-413)
+high_2 = extrude(high, 515..500)
+frame top = [2600, 0, 3100] along -y
+frame hinge = [2100, 0, 1620] along -y
+frame brace_left = [2100, 430, 2600] along -y
+frame brace_right = [2100, -482, 2600] along -y

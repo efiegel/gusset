@@ -1,0 +1,9 @@
+part "Pivot seat"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+bought
+designation "Flat washer, 1/2 inch USS, plain steel"
+// why: welded over the rod's hole in the lower rail. It carries the bracket's weight and push, which the tube's thin wall alone did badly.
+// Origin: on the rod's line, on its upper face
+ring = extrude(circle(d: 34.925) - circle(d: 14.2875) on xy, -3.175)
+frame face = [0, 0, 0]

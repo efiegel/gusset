@@ -1,0 +1,15 @@
+part "Fork leg"
+material "7075-T6"
+color "#c3c8cd"
+made by machine
+size thick = 12.7 "Thickness"
+size axle_d = 31.75 "Axle"
+size bolt_d = 9.6 "Bolts to the crown"
+// A round boss at the axle, a slim shank, and a wide head for the bolts.
+let plan = polygon([[-30, 0], [-26, 40], [-29, 150], [-38, 205], [-38, 262], [38, 262], [38, 205], [29, 150], [26, 40], [30, 0]], corner: [0, 0, 60, 60, 12, 12, 60, 60, 0, 0]) + circle(d: 60) on yz
+bar = extrude(plan, thick, both: true)
+axle_hole = hole(bar.right, at: [0, 0], d: axle_d + 0.05)
+bolt_holes = hole(bar.right, at: [[-20, 219.5], [20, 219.5], [-20, 248.5], [20, 248.5]], d: bolt_d)
+frame bolts = axis(bolt_holes, bar.left)
+frame heads = axis(bolt_holes, bar.right)
+frame axle_line = [0, 0, 0]

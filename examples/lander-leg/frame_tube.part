@@ -1,0 +1,19 @@
+part "Frame tube"
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#7d8a94"
+made by saw then weld
+size x0 = 0
+size y0 = 0
+size z0 = 0
+size x1 = 662
+size y1 = 0
+size z1 = -187
+size d = 60 "Outside"
+size wall = 3 "Wall"
+tube_ = tube([[x0, y0, z0], [x1, y1, z1]], d: d, wall: wall)
+frame at = [0, 0, 0]
+frame hinge = [0, 0, 0] along -y
+frame eye_left = [662, 750, -187] along -y
+frame eye_right = [662, -750, -187] along -y
+frame start = [x0, y0, z0]
+frame end = [x1, y1, z1]

@@ -1,0 +1,91 @@
+fem "Four-wheel shop gantry"
+let hoisted = 1.25 * (1000 N + 20 lb) + 75 lb
+let side = 150 lb
+let stop = 300 lb
+let near_hook = 52 inch
+
+idealize rail, posts, bases, braces as beam (pieces: 20)
+idealize shoes, caps, spreaders, pads, wheels, sockets, feet as block
+ignore stiffeners, stops "Their weight is included as a small allowance in the hand checks"
+ignore hoist "Included in the 75 lb equipment allowance at the load point"
+
+connect rail to shoes[0] at shoes[0].upper: rigid "Welded flange and web stiffeners"
+connect rail to shoes[1] at shoes[1].upper: rigid "Welded flange and web stiffeners"
+connect shoes[0] to caps[0] at shoes[0].bolt_group: pinned, bolt 1/2-13 grade 5 up 120 ksi "Four A325 bolts. Solver can assign compression directly to bolts, which represents contact only."
+connect shoes[1] to caps[1] at shoes[1].bolt_group: pinned, bolt 1/2-13 grade 5 up 120 ksi "Four A325 bolts. Solver can assign compression directly to bolts, which represents contact only."
+connect caps[0] to posts[0] at caps[0].bottom: rigid
+connect caps[1] to posts[1] at caps[1].bottom: rigid
+connect posts[0] to spreaders[0] at posts[0].bottom: rigid
+connect posts[1] to spreaders[1] at posts[1].bottom: rigid
+connect spreaders[0] to bases[0] at bases[0].upper: rigid
+connect spreaders[1] to bases[1] at bases[1].upper: rigid
+connect braces[0] to bases[0] at braces[0].foot: rigid
+connect braces[1] to bases[0] at braces[1].foot: rigid
+connect braces[2] to bases[1] at braces[2].foot: rigid
+connect braces[3] to bases[1] at braces[3].foot: rigid
+connect braces[0] to posts[0] at braces[0].knee: rigid
+connect braces[1] to posts[0] at braces[1].knee: rigid
+connect braces[2] to posts[1] at braces[2].knee: rigid
+connect braces[3] to posts[1] at braces[3].knee: rigid
+connect pads[0] to bases[0] at bases[0].front_wheel: rigid
+connect pads[1] to bases[0] at bases[0].rear_wheel: rigid
+connect pads[2] to bases[1] at bases[1].front_wheel: rigid
+connect pads[3] to bases[1] at bases[1].rear_wheel: rigid
+connect pads[0] to wheels[0] at wheels[0].upper: rigid
+connect pads[1] to wheels[1] at wheels[1].upper: rigid
+connect pads[2] to wheels[2] at wheels[2].upper: rigid
+connect pads[3] to wheels[3] at wheels[3].upper: rigid
+
+connect bases[0] to sockets[0] at sockets[0].base: rigid
+connect bases[0] to sockets[1] at sockets[1].base: rigid
+connect bases[1] to sockets[2] at sockets[2].base: rigid
+connect bases[1] to sockets[3] at sockets[3].base: rigid
+connect sockets[0] to feet[0] at sockets[0].lower: rigid "Threaded leveling stem with jam nut"
+connect sockets[1] to feet[1] at sockets[1].lower: rigid
+connect sockets[2] to feet[2] at sockets[2].lower: rigid
+connect sockets[3] to feet[3] at sockets[3].lower: rigid
+
+case "Midspan lift"
+  support feet[0] at feet[0].floor: rests, grips
+  support feet[1] at feet[1].floor: rests, grips
+  support feet[2] at feet[2].floor: rests, grips
+  support feet[3] at feet[3].floor: rests, grips
+  load rail at [0, 0, 96 inch]: hoisted down
+case "Near-end lift"
+  support feet[0] at feet[0].floor: rests, grips
+  support feet[1] at feet[1].floor: rests, grips
+  support feet[2] at feet[2].floor: rests, grips
+  support feet[3] at feet[3].floor: rests, grips
+  load rail at [near_hook, 0, 96 inch]: hoisted down
+case "Near-end transverse force"
+  support feet[0] at feet[0].floor: fixed
+  support feet[1] at feet[1].floor: fixed
+  support feet[2] at feet[2].floor: fixed
+  support feet[3] at feet[3].floor: fixed
+  load rail at [near_hook, 0, 96 inch]: hoisted down
+  load rail at [near_hook, 0, 96 inch]: side front
+case "Near-end longitudinal stop"
+  support feet[0] at feet[0].floor: rests
+  support feet[1] at feet[1].floor: rests
+  support feet[2] at feet[2].floor: rests, grips
+  support feet[3] at feet[3].floor: rests, grips
+  load rail at [near_hook, 0, 96 inch]: hoisted down
+  load rail at [57 inch, 0, 96 inch]: stop right
+case "Combined stop and transverse force"
+  support feet[0] at feet[0].floor: rests
+  support feet[1] at feet[1].floor: rests
+  support feet[2] at feet[2].floor: rests, grips
+  support feet[3] at feet[3].floor: rests, grips
+  load rail at [near_hook, 0, 96 inch]: hoisted down
+  load rail at [57 inch, 0, 96 inch]: stop right
+  load rail at [near_hook, 0, 96 inch]: side front
+case "Unloaded shop push"
+  support wheels[0] at wheels[0].ground: rests, grips
+  support wheels[1] at wheels[1].ground: rests, grips
+  support wheels[2] at wheels[2].ground: rests, grips
+  support wheels[3] at wheels[3].ground: rests, grips
+  load posts[1] at [65 inch, 0, 42 inch]: side front
+allowance 0.8 "Elastic member screening reserve for residual stresses and fabrication. Connection strength is separate"
+check strength(rail, posts, bases) >= 2
+check moves(rail) < 0.30 inch
+check bolts >= 3

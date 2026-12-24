@@ -1,0 +1,21 @@
+part "Bench top"
+material "Birch plywood" (density: 0.00068 g/mm3, modulus: 6000 MPa, yield: 20 MPa, ultimate: 35 MPa)
+color "#d8b482"
+made by saw then glue
+// Two layers of 3/4 plywood, glued. Origin: at the middle of its back edge, on the underside.
+// rough: real 3/4 plywood runs a little thin, so shim the hinges or move the tips to land at 36 inch
+size long = 1219.2 "Length"
+size deep = 512.7625 "Depth, without the steel rail behind it"
+size thick = 38.1 "Thickness"
+size pivot = 520.7 "Bracket pivots, out from the middle"
+size tip = 398.4625 "Bracket tips, forward of the back edge"
+board = extrude(rect(long, deep, center: [0, -deep / 2], corner: [19.05, 19.05, 0, 0]) on xy, thick)
+soft = fillet(edges(board.top, board.sides), 3.175)
+soft_under = fillet(edges(board.bottom, board.front), 3.175)
+frame back_edge = [0, 0, 0]
+frame hinge_a = [-pivot, 11.1633, -6.35] along x
+frame hinge_line = [-228.6, 11.1633, -6.35] along x
+frame hinge_c = [228.6, 11.1633, -6.35] along x
+frame hinge_d = [pivot, 11.1633, -6.35] along x
+frame keep_right = [pivot, -tip, 0]
+frame keep_left = [-pivot, -tip, 0]

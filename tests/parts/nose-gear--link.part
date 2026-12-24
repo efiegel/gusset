@@ -1,0 +1,14 @@
+part "Torque link"
+material "7075-T6"
+color "#c9a45c"
+made by machine
+// Wide at the foot, to carry the twist, and half as wide as its bolt at the knee, so that two alike meet side by side.
+let plan = polygon([[-25, 0], [25, 0], [12, 90], [12, 105], [0.4, 105], [0.4, 82]]) - polygon([[-14, 20], [13, 20], [7, 72], [1, 72]], corner: 2.5) on xz
+web = extrude(plan, 9, both: true)
+foot_eye = extrude(circle(d: 20) on yz, 50, both: true)
+knee_eye = extrude(circle(d: 20, center: [0, 105]) on yz, 0.2..13)
+foot_hole = hole(foot_eye.right, at: [0, 0], d: 9.6)
+knee_hole = hole(knee_eye.right, at: [0, 105], d: 9.6)
+frame foot = [0, 0, 0]
+frame knee = [0, 0, 105]
+frame knee_bolt = [13, 0, 105] along x

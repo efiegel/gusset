@@ -1,0 +1,24 @@
+part "Mitered HSS 2×2×3/16 brace"
+material "ASTM A500 Grade C steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 345 MPa, ultimate: 427 MPa)
+color "#d49a37"
+made by saw then weld then coat
+size reach = 660.4 "Horizontal run to the post face"
+size rise = 1244.6 "Vertical rise to the post"
+let wall = 1.429125
+let width = 50.8
+let slope = rise / reach
+let band = width / 2 * sqrt(1 + slope * slope)
+let core = (width / 2 - wall) * sqrt(1 + slope * slope)
+
+// The two end planes match the top of the base and the side of the post.
+let profile = polygon([[-band / slope, 0], [band / slope, 0], [-reach, rise + band], [-reach, rise - band]]) on yz
+tube = extrude(profile, width, both: true)
+
+// Cut through both miter faces to leave an open square-tube core.
+let beyond = 12.7
+let hollow = polygon([[(-beyond - core) / slope, -beyond], [(-beyond + core) / slope, -beyond], [-reach - beyond, rise + beyond * slope + core], [-reach - beyond, rise + beyond * slope - core]]) on yz(width / 2 - wall)
+cavity = cut(hollow, 2 * wall - width)
+// The two miter welds close the bore, so vent the center of the side wall.
+vent = cut(circle(d: 4.7625, center: [-reach / 2, rise / 2]) on yz(width / 2), -(wall + 0.762))
+frame knee = [0, -reach, rise]
+frame foot = [0, 0, 0]

@@ -1,0 +1,11 @@
+part "Piston"
+material "4130 heat treated" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 710 MPa, ultimate: 860 MPa)
+color "#d9dde1"
+size od = 57.15 "Outside"
+size wall = 3 "Wall"
+tube = extrude(circle(d: od) - circle(d: od - 2 * wall) on xy, 309)
+frame foot = [0, 0, 0]
+frame crown_mid = [0, 0, 23]
+frame low_bearing = [0, 0, 111.5]
+frame high_bearing = [0, 0, 289]
+frame head = [0, 0, 309]

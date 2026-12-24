@@ -1,0 +1,22 @@
+// How much joints give, and what screws hold in wood. Add rows here, or in NAME.catalog inside a design's folder.
+// A stress model uses a joint by name:   connect rails to legs: joint "glued mortise and tenon"
+//
+//   turns    how stiff it is against bending. A range is solved at both ends, like any other guess
+//   breaks   the bending that broke it, to hold against what the model prints. It isn't checked for you
+
+joint "glued mortise and tenon" (turns: 1..7 kN m/rad, breaks: 100..400 N m) "Tests on chair-sized rails 40 to 60 mm deep: BioResources 13(1) 256, and core.ac.uk works 71619126 and 236631781. Deeper is stiffer"
+
+// A lag screw pulled straight out of the side of the grain, dry, for ten years of load. The margin is already in it. Count only the
+// thread that's in the wood, without the tip. A sideways load at the same time takes some away, and a bracket that pries adds to the pull.
+screw "lag 1/4 inch in spruce-pine-fir" (pull: 173 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.42"
+screw "lag 5/16 inch in spruce-pine-fir" (pull: 205 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.42"
+screw "lag 3/8 inch in spruce-pine-fir" (pull: 235 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.42"
+screw "lag 1/2 inch in spruce-pine-fir" (pull: 291 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.42"
+screw "lag 1/4 inch in Douglas fir" (pull: 225 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.50"
+screw "lag 5/16 inch in Douglas fir" (pull: 266 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.50"
+screw "lag 3/8 inch in Douglas fir" (pull: 305 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.50"
+screw "lag 1/2 inch in Douglas fir" (pull: 378 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.50"
+screw "lag 1/4 inch in southern pine" (pull: 260 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.55"
+screw "lag 5/16 inch in southern pine" (pull: 307 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.55"
+screw "lag 3/8 inch in southern pine" (pull: 352 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.55"
+screw "lag 1/2 inch in southern pine" (pull: 437 lb per inch of thread) "NDS 12.2-1, W = 1800 G^1.5 D^0.75, with G = 0.55"

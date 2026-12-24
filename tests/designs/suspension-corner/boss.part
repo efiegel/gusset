@@ -1,0 +1,13 @@
+part "Threaded boss"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 435 MPa, ultimate: 670 MPa)
+made by cut
+color "#d8462f"
+size long = 320 "Pivot line to ball"
+size d = 22.225 "Outside"
+// Takes the rod end's M8 shank. The ball stands 24 past it.
+bar = extrude(circle(d: d) on yz, long - 70..long - 70 + 46)
+thread_hole = hole(bar.right, at: [0, 0], d: 6.8, depth: 34)
+frame origin = [0, 0, 0]
+frame root = [long - 45, 0, 0] along x
+frame ball = [long, 0, 0] along y
+frame socket = [long - 24, 0, 0] along x

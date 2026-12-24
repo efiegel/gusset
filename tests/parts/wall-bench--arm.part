@@ -1,0 +1,25 @@
+// Origin: the gate's pivot line, at the post's foot
+part "Gate arm"
+units in
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f4a45"
+made by saw then drill then weld then coat
+size tall = 17.4375 "Top of the arm above the post's foot"
+size reach = 17.375 within 14..19 "Pivot to the arm's front end"
+size size = 1.25 "Square tube"
+size wall = 0.12 "Tube wall"
+size post_d = 1.25 "Post, outside"
+// why: near the front end. Further back, a load on the front edge pries harder on the hinges.
+size seat_y = 15.875 "Pivot to the saddle's middle"
+let low = tall - size
+let section = rect(size, size, center: [0, tall - size / 2], corner: 0.118110236) - rect(size - 2 * wall, size - 2 * wall, center: [0, tall - size / 2]) on xz
+tube = extrude(section, -reach)
+cope = cut(circle(d: post_d) on xy)
+// A slanted nose, capped with 1/8 plate
+let nose_plan = polygon([[-reach - 0.196850394, low - 0.196850394], [-reach + 0.625, low - 0.196850394], [-reach + 0.625, low], [-reach, tall - 0.4], [-reach - 0.196850394, tall - 0.4]]) on yz
+nose = cut(nose_plan)
+pin_hole = hole([size / 2, -seat_y, tall - size / 2] along x, at: [0, 0], d: 0.344)
+frame foot = [0, 0, 0]
+frame seat = [0, -seat_y, tall]
+frame pin = [0, -seat_y, tall - size / 2] along x
+frame root = [0, -post_d / 2, tall - size / 2]

@@ -1,0 +1,866 @@
+{
+ "bodies": [
+  {
+   "name": "body",
+   "file": "body.part",
+   "material": "7075-T6",
+   "grams": 4767694.7,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "cross",
+   "file": "cross.part",
+   "material": "Ti-6Al-4V",
+   "grams": 940.33809,
+   "matrix": [
+    0.82598,
+    0,
+    0.5637,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.5637,
+    0,
+    0.82598,
+    0,
+    2600,
+    0,
+    3100,
+    1
+   ]
+  },
+  {
+   "name": "cylinder",
+   "file": "cylinder.part",
+   "material": "7075-T6",
+   "grams": 16781.919,
+   "matrix": [
+    0.82598,
+    0,
+    0.5637,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.5637,
+    0,
+    0.82598,
+    0,
+    2600,
+    0,
+    3100,
+    1
+   ]
+  },
+  {
+   "name": "piston",
+   "file": "piston.part",
+   "material": "7075-T6",
+   "grams": 15430.173,
+   "matrix": [
+    0.82598,
+    0,
+    0.5637,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.5637,
+    0,
+    0.82598,
+    0,
+    2600,
+    0,
+    3100,
+    1
+   ]
+  },
+  {
+   "name": "cartridge",
+   "file": "cartridge.part",
+   "material": "Honeycomb",
+   "grams": 1505.3255,
+   "matrix": [
+    0.82598,
+    0,
+    0.5637,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.5637,
+    0,
+    0.82598,
+    0,
+    2600,
+    0,
+    3100,
+    1
+   ]
+  },
+  {
+   "name": "pad",
+   "file": "pad.part",
+   "material": "7075-T6",
+   "grams": 20976.327,
+   "matrix": [
+    1,
+    0,
+    -0.000662,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0.000662,
+    0,
+    1,
+    0,
+    4648.203934,
+    0,
+    98.80309,
+    1
+   ]
+  },
+  {
+   "name": "truss.root",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 1811.48,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.tip",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 2720.9631,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.arm_l",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 1043.0636,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.arm_r",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 1043.0636,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.cross_l",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 986.64859,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.cross_r",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 986.64859,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.stub_l",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 450.85725,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.stub_r",
+   "file": "frame_tube.part",
+   "material": "7075-T6",
+   "grams": 450.85725,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    0,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.lugs[0]",
+   "file": "frame_lug.part",
+   "material": "7075-T6",
+   "grams": 64.958185,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    438,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.lugs[1]",
+   "file": "frame_lug.part",
+   "material": "7075-T6",
+   "grams": 64.958185,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    474,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.lugs[2]",
+   "file": "frame_lug.part",
+   "material": "7075-T6",
+   "grams": 64.958185,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    -438,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "truss.lugs[3]",
+   "file": "frame_lug.part",
+   "material": "7075-T6",
+   "grams": 64.958185,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2100,
+    -474,
+    1620,
+    1
+   ]
+  },
+  {
+   "name": "left",
+   "file": "side_strut.part",
+   "material": "7075-T6",
+   "grams": 2190.869,
+   "matrix": [
+    0.847278,
+    0,
+    0.53115,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.53115,
+    0,
+    0.847278,
+    0,
+    2762,
+    750,
+    1433,
+    1
+   ]
+  },
+  {
+   "name": "right",
+   "file": "side_strut.part",
+   "material": "7075-T6",
+   "grams": 2190.869,
+   "matrix": [
+    0.847278,
+    0,
+    0.53115,
+    0,
+    0,
+    1,
+    0,
+    0,
+    -0.53115,
+    0,
+    0.847278,
+    0,
+    2762,
+    -750,
+    1433,
+    1
+   ]
+  },
+  {
+   "name": "upper[0]",
+   "file": "brace.part",
+   "material": "7075-T6",
+   "grams": 2128.8385,
+   "matrix": [
+    0.56954,
+    0,
+    -0.821963,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0.821963,
+    0,
+    0.56954,
+    0,
+    2100,
+    430,
+    2600,
+    1
+   ]
+  },
+  {
+   "name": "upper[1]",
+   "file": "brace.part",
+   "material": "7075-T6",
+   "grams": 2128.8385,
+   "matrix": [
+    0.56954,
+    0,
+    -0.821963,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0.821963,
+    0,
+    0.56954,
+    0,
+    2100,
+    -482,
+    2600,
+    1
+   ]
+  },
+  {
+   "name": "lower[0]",
+   "file": "brace.part",
+   "material": "7075-T6",
+   "grams": 2128.8385,
+   "matrix": [
+    0.502714,
+    0,
+    -0.864453,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0.864453,
+    0,
+    0.502714,
+    0,
+    2494.12188,
+    456,
+    2031.201315,
+    1
+   ]
+  },
+  {
+   "name": "lower[1]",
+   "file": "brace.part",
+   "material": "7075-T6",
+   "grams": 2128.8385,
+   "matrix": [
+    0.502714,
+    0,
+    -0.864453,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0.864453,
+    0,
+    0.502714,
+    0,
+    2494.12188,
+    -456,
+    2031.201315,
+    1
+   ]
+  }
+ ],
+ "skeletons": [],
+ "joints": [
+  {
+   "name": "swing",
+   "slides": false,
+   "value": 0,
+   "limits": [
+    0,
+    80
+   ],
+   "follows": null,
+   "free": false,
+   "axis": [
+    [
+     2100,
+     0,
+     1620
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "hang",
+   "slides": false,
+   "value": 34.31206530444266,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     2600,
+     0,
+     3100
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "sway",
+   "slides": false,
+   "value": 0,
+   "limits": [
+    -8,
+    8
+   ],
+   "follows": null,
+   "free": false,
+   "axis": [
+    [
+     2600,
+     0,
+     3100
+    ],
+    [
+     0.825979609266509,
+     0,
+     0.5636999956323798
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "l1",
+   "slides": false,
+   "value": 32.08321073833324,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     2762,
+     750,
+     1433
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "r1",
+   "slides": false,
+   "value": 32.08321073833324,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     2762,
+     -750,
+     1433
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "u0",
+   "slides": false,
+   "value": -55.2818250818359,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     2100,
+     430,
+     2600
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "k0",
+   "slides": false,
+   "value": -4.5384520203616665,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     2494.1218799013336,
+     456,
+     2031.2013152414652
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "u1",
+   "slides": false,
+   "value": -55.2818250818359,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     2100,
+     -482,
+     2600
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "k1",
+   "slides": false,
+   "value": -4.5384520203616665,
+   "limits": null,
+   "follows": null,
+   "free": true,
+   "axis": [
+    [
+     2494.1218799013336,
+     -456,
+     2031.2013152414652
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "crush",
+   "slides": true,
+   "value": 0,
+   "limits": [
+    0,
+    850
+   ],
+   "follows": null,
+   "free": false,
+   "axis": [
+    [
+     2600,
+     0,
+     3100
+    ],
+    [
+     -0.5636999956323798,
+     0,
+     0.825979609266509
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  },
+  {
+   "name": "ball",
+   "slides": false,
+   "value": -34.35,
+   "limits": [
+    -60,
+    60
+   ],
+   "follows": null,
+   "free": false,
+   "axis": [
+    [
+     4648.203934130252,
+     0,
+     98.80308973013962
+    ],
+    [
+     0,
+     -1,
+     0
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  }
+ ],
+ "problems": [
+  {
+   "file": "piston.part",
+   "code": "CAVITY-CLOSED",
+   "message": "The part has a closed cavity.",
+   "warning": true,
+   "bodies": [
+    "main.asm#piston"
+   ]
+  },
+  {
+   "file": "side_strut.part",
+   "code": "CAVITY-CLOSED",
+   "message": "The part has a closed cavity.",
+   "warning": true,
+   "bodies": [
+    "main.asm#left"
+   ]
+  },
+  {
+   "file": "side_strut.part",
+   "code": "CAVITY-CLOSED",
+   "message": "The part has a closed cavity.",
+   "warning": true,
+   "bodies": [
+    "main.asm#right"
+   ]
+  }
+ ]
+}

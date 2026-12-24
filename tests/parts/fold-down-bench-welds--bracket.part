@@ -1,0 +1,26 @@
+part "Bracket, welded"
+// The upright, arm, brace and bushings of ../fold-down-bench as one solid. Keep its sizes the same as there
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+size tall = 500.0625 "Height"
+size wall = 3.048 "Tube wall"
+size reach = 498.475 "Pivot to tip"
+size run = 431.8 "Pivot to the middle of the brace's top"
+let foot_z = 38.1
+let rise = tall - 25.4
+let lean = atan2(run - 12.7, rise - foot_z)
+let dy = sin(lean)
+let dz = cos(lean)
+post = extrude(rect(25.4, 25.4, corner: wall) on xy, tall)
+arm = extrude(rect(25.4, 25.4, center: [0, tall - 12.7], corner: wall) on xz, -reach)
+let side = polygon([[-10.16, foot_z - 12.7 / dy], [-10.16, foot_z + 12.7 / dy], [-run + 12.7 / dz, rise + 2], [-run - 12.7 / dz, rise + 2]]) on yz
+brace = extrude(side, 25.4, both: true)
+let half = 12.7 - wall
+let brace_bore = polygon([[-12.7, foot_z - half / dy], [-12.7, foot_z + half / dy], [-run + half / dz, rise], [-run - half / dz, rise]]) on yz
+hollow_brace = cut(brace_bore, 25.4 - 2 * wall, both: true)
+let arm_bore = rect(25.4 - 2 * wall, 25.4 - 2 * wall, center: [0, tall - 12.7]) on xz(3.175 - reach)
+hollow_arm = cut(arm_bore, reach - 15.875)
+// Hollow between the two pressed-in bushings, which are 1-1/2 inch long
+hollow_post = cut(rect(25.4 - 2 * wall, 25.4 - 2 * wall) on xy(38.1), tall - 76.2..-(76.2 - tall + tall - 76.2))
+pivot = hole(post.top, at: [0, 0], d: 12.954)
+frame foot = [0, 0, 0]

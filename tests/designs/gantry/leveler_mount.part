@@ -1,0 +1,16 @@
+part "Welded leveling-foot socket"
+material "ASTM A500 Grade C steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 345 MPa, ultimate: 427 MPa)
+color "#d49a37"
+made by saw then weld then drill then thread
+size height = 193.675 "From adjuster nut plate to base"
+let wall = 5.9055
+
+// The threaded block is backed by the walls of the short square socket.
+let foot = rect(76.2, 76.2, corner: 4.572) on xy
+block = extrude(foot, 28.575)
+let section = rect(76.2, 76.2, corner: 2 * wall) - rect(76.2 - 2 * wall, 76.2 - 2 * wall, corner: wall) on xy(28.067)
+tube = extrude(section, height - 28.067)
+// The stud protrudes freely inside the open tube.
+adjuster = hole(block.bottom, at: [0, 0], depth: 28.575, tap: "1-8")
+frame base = [0, 0, height]
+frame lower = [0, 0, 0]

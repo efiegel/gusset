@@ -1,0 +1,12 @@
+part "Shock rod"
+// rough: the shock's rod, its lower eye and the spring's lower seat
+material "mild steel" (density: 0.00785 g/mm3)
+color "#b9c0c6"
+bought
+shaft = extrude(circle(d: 12) on xy, 8..208)
+low_seat = extrude(circle(d: 62) on xy, 30..36)
+eye_ = extrude(circle(d: 22) + rect(16, 30, center: [0, 15]) on xz, 22, both: true)
+pin = hole(eye_.front, at: [0, 0], d: 8.1)
+frame eye = [0, 0, 0] along y
+frame inside = [0, 0, 170]
+frame slide = [0, 0, 0]

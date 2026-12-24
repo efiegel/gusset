@@ -1,0 +1,21 @@
+part "Lower fitting"
+material "7075-T6"
+color "#9da6ae"
+made by machine
+size rake = 10 deg "The strut's lean"
+size barrel_d = 76.2 "Barrel's outside"
+size reach = 89.36 "Firewall to the strut's middle"
+// Its front face lies along the strut, so that the cap closes square on the barrel.
+let side_view = polygon([[0, -25], [0, 25], [-reach + 25 * tan(rake) + 0.5, 25], [-reach - 25 * tan(rake) + 0.5, -25]]) on yz
+block = extrude(side_view, 124, both: true)
+foot = extrude(rect(168, 50, corner: 6) on xz, -12)
+frame line = [0, -reach, 0] along [0, sin(rake), cos(rake)]
+bore = cut(circle(d: barrel_d + 0.05) on line, 90, both: true)
+frame face = [0, -reach, 0] along [0, -cos(rake), sin(rake)]
+// A window behind the barrel. The load runs down the two sides.
+window = cut(rect(70, 26, center: [0, -29], corner: 7) on xy(30), -60)
+cap_holes = hole(face, at: [[-50, -13], [50, -13], [-50, 13], [50, 13]], d: 7.9375, depth: 34)
+frame cap_bolts = axis(cap_holes, block.side(2))
+wall_holes = hole(foot.front, at: [[-74, -14], [74, -14], [-74, 14], [74, 14]], d: 8)
+frame wall_bolts = axis(wall_holes, foot.front)
+frame wall = [0, 0, 0]

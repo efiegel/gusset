@@ -1,0 +1,15 @@
+part "One-ton hand hoist and trolley envelope"
+material "Steel and polymer envelope" (density: 0.00785 g/mm3)
+designation "Harrington CF010 and PT010 family"
+bought
+color "#293943"
+mass 19958.06428 g
+
+// The trolley cheek envelope preserves the space around the flange.
+let cheeks = rect(21.59, 146.05, center: [61.595, 9.525], corner: 8.89) + mirror(rect(21.59, 146.05, center: [61.595, 9.525], corner: 8.89), across: y) on yz
+trolley = extrude(cheeks, 187.96, both: true)
+// The hoist housing connects below the rail; the hanging chains are omitted.
+case_body = extrude(rect(158.75, 139.7, corner: 22.86) on xy(-266.7), 215.9)
+// Rounded housing edges distinguish the bought unit from the welded frame.
+housing_rim = fillet(edges(case_body.bottom), 8.89)
+frame track = [0, 0, 0] along x

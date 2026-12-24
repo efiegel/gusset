@@ -1,0 +1,9 @@
+part "Swing bracket, fused"
+// For testing only: the four welded pieces as one solid. It reads the real files, so it follows them.
+// Origin: on the pivot line, at the pipe's bottom.
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+made by weld
+post = import("post.part")
+arm = import("arm.part", origin: [0, 0, -481.0125])
+brace = import("brace.part", origin: [0, 0, -481.0125])
+tip = import("tip.part", origin: [0, 425.45, -506.4125])

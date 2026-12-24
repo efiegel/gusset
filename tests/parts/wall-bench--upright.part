@@ -1,0 +1,9 @@
+part "Upright strap"
+units in
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f4a45"
+made by saw then weld then coat
+size long = 12.1875 "Between the two angles"
+bar = extrude(rect(2, 0.25, center: [0, -0.125]) on xy, long)
+frame foot = [0, 0, 0]
+frame head = [0, 0, long]

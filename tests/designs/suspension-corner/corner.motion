@@ -1,0 +1,11 @@
+motion "Front corner"
+// Negative travel lifts the wheel.
+move travel
+watch bump = height of upright.low
+watch camber = -slope of upright.face "Negative leans the top in"
+watch track = x of tire.contact
+spring shock = chassis.shock to lower.cross.pin, 230 lb/inch, free 13.9 inch, shortest 10.2 inch, damper 10 lb s/inch
+ground pushes tire.contact
+rest 130 lb "Its share of the car with a driver"
+land 130 lb from 6 inch
+check camber -3..0.1 deg

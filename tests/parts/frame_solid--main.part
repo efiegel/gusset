@@ -1,0 +1,10 @@
+part "Wall frame, fused"
+// For testing only: the welded wall frame as one solid. It reads the real files. In the whole bench's axes, at its standard sizes.
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+made by weld
+top = import("rail_top.part", origin: [0, 19.05, -895.35])
+low = import("rail_low.part", origin: [0, 19.05, -323.85])
+up_r = import("upright.part", origin: [-590.55, 19.05, -342.9])
+up_l = import("upright.part", origin: [590.55, 19.05, -342.9])
+seat_r = import("seat.part", origin: [-520.7, 19.05, -346.075])
+seat_l = import("seat.part", origin: [520.7, 19.05, -346.075])

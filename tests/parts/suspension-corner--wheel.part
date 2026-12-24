@@ -1,0 +1,8 @@
+part "Wheel and hub, 10 inch"
+// rough: a bought 10 x 6 ATV rim on a hub for two 6205 bearings, drawn for looks and clearance
+material "6061-T6"
+color "#eceff1"
+bought
+let half = polygon([[-76, 118], [-76, 132], [-70, 132], [-64, 122], [64, 122], [70, 132], [76, 132], [76, 118], [44, 118], [44, 26.1], [27, 26.1], [27, 18], [5, 18], [5, 26.1], [-9, 26.1], [-9, 34], [36, 34], [36, 114], [-72, 114]]) on xz
+rim = revolve(half, about: x)
+frame middle = [0, 0, 0] along x

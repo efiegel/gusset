@@ -1,0 +1,15 @@
+part "Weld-on beam connection plate"
+material "ASTM A572 Grade 50 steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 345 MPa, ultimate: 450 MPa)
+color "#435863"
+made by saw then drill then weld
+size width = 254 "Plate length along the span"
+size thick = 28.575 "Plate thickness"
+
+// The bolt lanes clear both the post and the beam flange.
+plate = extrude(rect(width, 203.2, corner: 9.525) on xy, thick)
+fasteners = hole(plate.top, at: grid(count: [2, 2], step: [width - 50.8, 139.7]), d: 14.2875)
+// Shallow washer seats give the tension side a defined bearing face.
+underside_seats = hole(plate.bottom, at: grid(count: [2, 2], step: [width - 50.8, 139.7]), d: 28.575, depth: 0.889)
+frame bolt_group = axis(fasteners, plate.bottom)
+frame bottom = [0, 0, 0]
+frame upper = [0, 0, thick]

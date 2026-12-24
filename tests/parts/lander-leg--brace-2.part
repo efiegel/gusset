@@ -1,0 +1,11 @@
+part "Lock brace link"
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#d8462f"
+made by mill
+size long = 692 "Eye to eye: the pair is a hair longer than its span, so the knee passes center and rests on a stop"
+size deep = 44 within 30..44 "The two links bow out sideways as one long column: 30 stood 1.37 times the worst load, 44 stands twice that load"
+let side = rect(long, deep, center: [long / 2, 0]) + circle(d: 44) + circle(d: 44, center: [long, 0]) - circle(d: 16) - circle(d: 16, center: [long, 0]) on xz
+link = extrude(side, 24, both: true)
+frame end = [0, 0, 0] along -y
+frame near = [long, 0, 0] along -y
+frame far = [long, 26, 0] along -y

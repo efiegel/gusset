@@ -1,0 +1,10 @@
+part "Column base spreader"
+material "ASTM A572 Grade 50 steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 345 MPa, ultimate: 450 MPa)
+color "#bf8126"
+made by saw then weld
+size thick = 9.525 "Spreader plate thickness"
+
+// This plate reaches the base side walls under the post's perimeter.
+plate = extrude(rect(177.8, 152.4, corner: 9.525) on xy, thick)
+frame bottom = [0, 0, 0]
+frame upper = [0, 0, thick]

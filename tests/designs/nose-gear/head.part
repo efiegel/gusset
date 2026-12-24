@@ -1,0 +1,7 @@
+part "Upper bearing"
+material "Aluminum bronze" (density: 0.0076 g/mm3, modulus: 110000 MPa, yield: 240 MPa)
+color "#b9853f"
+made by turn
+// rough: its seat and the metering orifice aren't drawn
+ring = extrude(circle(d: 68.2) - circle(d: 57.25) on xy, 30)
+frame foot = [0, 0, 0]

@@ -1,0 +1,7 @@
+part "Pivot sleeve"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 435 MPa, ultimate: 670 MPa)
+made by cut
+color "#d8462f"
+tube_ = extrude(circle(d: 25.4) - circle(d: 16) on xz, 40, both: true)
+frame middle = [0, 0, 0]
+frame line = [0, 0, 0] along y

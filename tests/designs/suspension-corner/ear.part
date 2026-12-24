@@ -1,0 +1,10 @@
+part "Shock ear"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 435 MPa, ultimate: 670 MPa)
+color "#d8462f"
+made by cut
+// One of two plates, 24 apart, that hold the shock's lower eye. It sits over the cross tube.
+let side = polygon([[-17, 0], [17, 0], [10, 40], [-10, 40]], corner: [0, 0, 9, 9]) - circle(d: 19.05) on xz
+ear = extrude(side, 4, both: true)
+pin_hole = hole(ear.front, at: [0, 30], d: 8.2)
+frame pin = [0, 0, 30] along y
+frame middle = [0, 0, 0]

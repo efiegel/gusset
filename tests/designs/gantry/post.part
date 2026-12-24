@@ -1,0 +1,14 @@
+part "HSS 6×4×1/4 column"
+material "ASTM A500 Grade C steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 445 MPa, ultimate: 427 MPa)
+color "#d49a37"
+made by saw then weld then coat
+size length = 1955.8 "Between welded bearing plates"
+let wall = 5.9055
+
+// Use the 0.93 nominal design wall and rounded tube corners.
+let section = rect(152.4, 101.6, corner: 2 * wall) - rect(152.4 - 2 * wall, 101.6 - 2 * wall, corner: wall) on xy
+column = extrude(section, length)
+// The welded top and bottom seals leave this hole open for venting.
+vent = hole(column.front, at: [0, length / 2], d: 4.7625, depth: wall + 0.762)
+frame bottom = [0, 0, 0]
+frame upper = [0, 0, length]

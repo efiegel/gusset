@@ -1,0 +1,9 @@
+part "Honeycomb cartridge"
+// rough: aluminum honeycomb that crushes at a steady 37.5 kN, or 1.7 MPa over its end. It has to be a stronger grade than the 30 kN one, as the bore is the same. Drawn as a solid at its average density.
+material "Honeycomb" (density: 0.0001 g/mm3)
+color "#e0a030"
+bought
+size d = 164
+let c = circle(d: d) on xy
+core = extrude(c, -997..-117)
+frame slide = [0, 0, 0]

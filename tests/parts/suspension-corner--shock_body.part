@@ -1,0 +1,12 @@
+part "Shock body"
+// rough: a bought coil-over shock, about 321 eye to eye at ride height with 100 of stroke
+material "6061-T6"
+color "#d7dbdf"
+bought
+can = extrude(circle(d: 36) on xy, -165..-15)
+bore = cut(circle(d: 13) on xy, -70..-170)
+top_seat = extrude(circle(d: 62) on xy, -38..-32)
+eye_ = extrude(circle(d: 24) + rect(16, 20, center: [0, -10]) on xz, 22, both: true)
+pin = hole(eye_.front, at: [0, 0], d: 8.1)
+frame eye = [0, 0, 0] along y
+frame slide = [0, 0, -321]

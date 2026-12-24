@@ -1,0 +1,8 @@
+part "Crown"
+material "7075-T6"
+color "#9aa1a8"
+size bore = 57.15 "Piston's outside"
+// rough: a plain block
+block = extrude(rect(146, 84) - circle(d: bore) on xy, 58)
+frame under = [0, 0, 0]
+frame link_pin = [0, 56, 41] along x

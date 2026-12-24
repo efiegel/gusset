@@ -1,0 +1,24 @@
+part "Folding top"
+material "Plywood" (density: 0.0006 g/mm3, modulus: 8000 MPa, yield: 20 MPa, ultimate: 30 MPa)
+color "#d9b98a"
+made by saw then router then drill
+size long = 1219.2 "Length"
+size deep = 490.22 "Hinge pins to the front edge"
+// why: one 3/4 sheet would sag eight times as much. Two are glued face to face
+size ply = 38.1 within 19.05..38.1 "Thickness, two layers"
+size hinge_x = 330.2 "Middle to the outer hinges"
+size pivot_x = 533.4 "Middle to each saddle"
+size saddle_y = 407.67 "Hinge pins to the middle of the saddles"
+// Origin: on the hinge pins' line, underside, mid length. The front is -Y
+let plan = rect(long, deep - 0.762, center: [0, -(deep + 0.762) / 2], corner: [25.4, 25.4, 0, 0]) on xy
+slab = extrude(plan, ply)
+let gains = repeat(rect(77.47, 76.2, center: [0, 0]), at: [[-hinge_x, 0], [0, 0], [hinge_x, 0]]) on slab.bottom
+gain = cut(gains, 2.286)
+knuckle_room = cut(repeat(rect(77.47, 12.7), at: [[-hinge_x, 0], [0, 0], [hinge_x, 0]]) on slab.bottom, 5.588)
+soft_top = fillet(edges(slab.top, slab.front), 4.7625)
+frame hinge = [0, 0, 0] along x turned 180 deg
+frame saddle_1 = [-pivot_x, -saddle_y, 0]
+frame saddle_2 = [pivot_x, -saddle_y, 0]
+frame hinge_1 = [-hinge_x, 0, 0]
+frame hinge_2 = [0, 0, 0]
+frame hinge_3 = [hinge_x, 0, 0]

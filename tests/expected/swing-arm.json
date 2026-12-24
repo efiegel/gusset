@@ -1,0 +1,81 @@
+{
+ "bodies": [
+  {
+   "name": "post",
+   "file": "post.part",
+   "material": "White oak",
+   "grams": 90.753982,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "arm",
+   "file": "arm.part",
+   "material": "Walnut",
+   "grams": 38.924541,
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    60,
+    1
+   ]
+  }
+ ],
+ "skeletons": [],
+ "joints": [
+  {
+   "name": "swing",
+   "slides": false,
+   "value": 0,
+   "limits": [
+    -90,
+    90
+   ],
+   "follows": null,
+   "free": false,
+   "axis": [
+    [
+     0,
+     0,
+     60
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "motor": null,
+   "speed_limit": null
+  }
+ ],
+ "problems": []
+}

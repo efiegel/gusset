@@ -1,0 +1,15 @@
+part "Tie"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+made by saw then weld
+size tall = 508 "Between the two shelves of the rails"
+size tube = 25.4 "Square tube"
+// why: a 3/16 flat bar here came out at a factor of 0.49. The pivots pull 1-1/4 inch off the wall and try to roll both rails, and the ties are what stops that
+size wall = 3.048 "Tube wall"
+// Origin: bottom end, middle of the back face
+let plan = rect(tube, tube, center: [0, -tube / 2], corner: wall) - rect(tube - 2 * wall, tube - 2 * wall, center: [0, -tube / 2]) on xy
+bar = extrude(plan, tall)
+// why: clears the rolled fillet inside each angle
+let relief = polygon([[1, -1], [-7, -1], [1, 7]]) + polygon([[1, tall + 1], [-7, tall + 1], [1, tall - 7]]) on yz
+coped = cut(relief)
+frame foot = [0, 0, 0]

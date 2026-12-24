@@ -1,0 +1,50 @@
+// Where the bench is fixed, turns and is pushed. The parts, the joints and the stress model all use these points, so they move together.
+// The wall is the plane y = 0, the floor is z = 0, and the bench stands out toward -Y.
+part "Skeleton"
+units in
+size high = 36 "Height of the work surface"
+size thick = 1.5 "Thickness of the top"
+size gate_x = 21 "Gates, from the middle"
+size stud = 16 "Stud spacing"
+size shift = 0 within 0..7 "Where the studs fall, off the bench's middle. Nobody has found them yet, and 7 inches off is nearly the worst"
+let line = high - thick - 0.3125
+let shelf = high - 19.75
+
+// The hinge line, along the bench
+frame hinge = [0, -2.3125, line] along x
+frame hinge_l = [-16, -2.3125, line] along x
+frame hinge_r = [16, -2.3125, line] along x
+
+// The wall frame
+frame wall_high = [0, 0, line]
+frame wall_low = [0, 0, shelf]
+frame up_r = [gate_x, 0, shelf + 2.75]
+frame up_l = [-gate_x, 0, shelf + 2.75]
+
+// The gates' pivots. One is turned over, so that both swing toward the middle
+frame gate_r = [gate_x, -1.125, shelf + 0.0625] along -z
+frame gate_l = [-gate_x, -1.125, shelf + 0.0625]
+frame gate_r_up = [gate_x, -1.125, shelf + 0.0625]
+
+// The screws into the studs: four rows, three to a row
+let row_1 = line - 1.1
+let row_2 = line - 2.4
+let row_3 = shelf + 2.2
+let row_4 = shelf + 0.95
+frame mid_1 = [shift, -0.125, row_1] along -y
+frame mid_2 = [shift, -0.125, row_2] along -y
+frame mid_3 = [shift, -0.125, row_3] along -y
+frame mid_4 = [shift, -0.125, row_4] along -y
+frame left_1 = [shift - stud, -0.125, row_1] along -y
+frame left_2 = [shift - stud, -0.125, row_2] along -y
+frame left_3 = [shift - stud, -0.125, row_3] along -y
+frame left_4 = [shift - stud, -0.125, row_4] along -y
+frame right_1 = [shift + stud, -0.125, row_1] along -y
+frame right_2 = [shift + stud, -0.125, row_2] along -y
+frame right_3 = [shift + stud, -0.125, row_3] along -y
+frame right_4 = [shift + stud, -0.125, row_4] along -y
+
+// Where someone leans
+frame front = [0, -20.5, high]
+frame corner = [21.5, -20, high]
+frame back = [8, -1.5, high]

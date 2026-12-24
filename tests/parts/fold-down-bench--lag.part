@@ -1,0 +1,13 @@
+part "Lag screw"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#9aa3a8"
+bought
+designation "1/2 x 4 lag screw, with washer"
+// Modeled because the folded brackets have to clear its head. Origin: on the wall, pointing into it
+size t = 6.35 "Steel under the head"
+let shank_plan = circle(d: 12.7) on xy
+shank = extrude(shank_plan, 99.187 - t)
+shank_out = extrude(shank_plan, -t)
+washer = extrude(circle(d: 26.9875) on xy(-t), -2.413)
+head = extrude(ngon(6, across: 19.05) on xy(-t - 2.413), -8.7376)
+frame seat = [0, 0, 0]

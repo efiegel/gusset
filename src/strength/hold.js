@@ -1,0 +1,146 @@
+// What holds a joint together, judged by what goes through it: a bolt, a weld or a bought component.
+// Each gives { kind, text, factor, across, along }: how many times bigger the joint's force could be.
+import { add, cross, dot, length, sub, unit } from "./measure.js";
+
+/** How a joint's force splits along a direction and across it. */
+const parted = (F, way) => {
+  const along = dot(F, way);
+  return {
+    along: Math.abs(along),
+    across: length(
+      sub(
+        F,
+        way.map((v) => v * along),
+      ),
+    ),
+  };
+};
+
+/** A bolt is judged on breaking: across it, at 60% of its strength in pull, and along it, through the thread. */
+export function bolt(o, { a, b }, F) {
+  const apart = sub(b.real.center, a.real.center),
+    side = dot(apart, o.way),
+    aimed = Math.abs(side) > 0.05 * length(apart);
+  // Being squeezed doesn't load a bolt: the parts press on each other.
+  const along = aimed ? Math.max(0, dot(F, o.way) * Math.sign(side)) : Math.abs(dot(F, o.way)),
+    { across } = parted(F, o.way);
+  return {
+    kind: "bolts",
+    text: o.text,
+    along,
+    across,
+    factor: 1 / Math.max(1e-9, Math.hypot(across / (0.6 * o.strength * o.shear), along / (o.strength * o.pull))),
+  };
+}
+
+/** A bought component is judged on its maker's rating. Without an axial rating, all of the force counts as radial. */
+export function component(o, F) {
+  const { along, across } = parted(F, o.way),
+    share = o.axial ? across / o.radial + along / o.axial : length(F) / o.radial;
+  return {
+    kind: "components",
+    text: `${o.name}, on its ${o.basis ?? "rating"}`,
+    along,
+    across,
+    factor: 1 / Math.max(1e-9, share),
+  };
+}
+
+/** A fillet weld all around a beam's end, treated as a line. It's judged on breaking, at 60% of the filler's strength. */
+export function weld(o, joint, at, F, M) {
+  const g = (joint.ring ??= ring(joint)),
+    throat = o.leg * Math.SQRT1_2,
+    stress = Math.max(...flow(g.line, g, at, F, M).map(length)) / throat;
+  return {
+    kind: "welds",
+    text: `${o.text} around ${g.name}`,
+    ...parted(F, g.n),
+    stress,
+    factor: (0.6 * o.strength) / Math.max(1e-9, stress),
+  };
+}
+/** The biggest stress, in MPa, that a change of force does to a weld's throat, or to the beam's wall beside it. */
+export function welded(o, joint, at, F, M) {
+  const g = (joint.ring ??= ring(joint)),
+    throat = Math.max(...flow(g.line, g, at, F, M).map(length)) / (o.leg * Math.SQRT1_2),
+    wall = Math.max(...flow(g.area, g, at, F, M).map((s) => Math.abs(dot(s, g.n))));
+  return throat > wall ? { stress: throat, where: "the weld's throat" } : { stress: wall, where: "the wall beside the weld" };
+}
+
+/** The outline of the beam that ends at a joint, both as a line to weld along and as the section behind it. */
+function ring({ a, b, s, t }) {
+  const ends = [
+    [a, s],
+    [b, t],
+  ]
+    .filter(([p]) => p.kind === "beam")
+    .map(([p, t]) => ({ p, end: t > p.beam.long / 2 ? p.beam.long : 0, off: Math.min(t, p.beam.long - t) / p.size[0] }))
+    .sort((x, y) => x.off - y.off);
+  const e = ends[0];
+  if (!e || e.off > 1.5)
+    throw Error(
+      `A weld goes around the end of a beam, and neither ${a.name} nor ${b.name} is a beam that ends here. Judge this weld by hand, or with a solid test.`,
+    );
+  const { beam, name } = e.p,
+    inset = Math.min(e.p.size[0], beam.long / 4),
+    c = beam.section(e.end ? beam.long - inset : inset),
+    turn = ([y, z]) =>
+      add(
+        c.u.map((v) => v * y),
+        c.v,
+        z,
+      ),
+    loops = outlines(c.edges),
+    around = loops.reduce((best, l) => (Math.abs(size(l)) > Math.abs(size(best)) ? l : best)),
+    line = { size: 0, uu: 0, vv: 0, uv: 0, points: around };
+  around.forEach((p, i) => {
+    const q = around[(i + 1) % around.length],
+      L = Math.hypot(q[0] - p[0], q[1] - p[1]),
+      sum = (j, k) => (L / 3) * (p[j] * p[k] + q[j] * q[k] + (p[j] * q[k] + q[j] * p[k]) / 2);
+    line.size += L;
+    line.uu += sum(0, 0);
+    line.vv += sum(1, 1);
+    line.uv += sum(0, 1);
+  });
+  const area = { size: c.A, uu: c.uu, vv: c.vv, uv: c.uv, points: around };
+  return { name, n: unit(cross(c.u, c.v)), c: beam.at(e.end), turn, u: c.u, v: c.v, line, area };
+}
+const size = (l) => l.reduce((s, p, i) => s + p[0] * l[(i + 1) % l.length][1] - l[(i + 1) % l.length][0] * p[1], 0) / 2;
+
+/** Joins a cut's loose edges into closed outlines. */
+function outlines(edges) {
+  const key = (p) => p.map((v) => Math.round(v * 1e4)).join(),
+    from = new Map(edges.map((e) => [key(e[0]), e])),
+    out = [];
+  while (from.size) {
+    const loop = [];
+    let e = from.values().next().value;
+    while (e && from.delete(key(e[0]))) {
+      loop.push(e[0]);
+      e = from.get(key(e[1]));
+    }
+    if (loop.length > 2) out.push(loop);
+  }
+  return out;
+}
+
+/** What force F and moment M put on a line or an area, at each point of its outline: N/mm along a line, MPa on an area. */
+function flow(g, { n, c, turn, u, v }, at, F, M) {
+  const m = add(M, cross(sub(at, c), F)), // the moment about the outline's middle
+    w = cross(n, m),
+    [p, q] = [dot(w, u), dot(w, v)],
+    D = g.uu * g.vv - g.uv ** 2,
+    k = [(g.vv * p - g.uv * q) / D, (g.uu * q - g.uv * p) / D],
+    twist = dot(m, n) / (g.uu + g.vv);
+  return g.points.map((o) =>
+    add(
+      add(
+        F.map((f) => f / g.size),
+        n,
+        k[0] * o[0] + k[1] * o[1],
+      ),
+      cross(n, turn(o)),
+      twist,
+    ),
+  );
+}

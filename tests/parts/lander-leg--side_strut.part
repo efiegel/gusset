@@ -1,0 +1,18 @@
+part "Side strut"
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#d9dde0"
+made by turn
+size d = 67 "Outside"
+size reach = 688.4 "Low eye to high eye, seen from the side"
+size drift = 640 "Low eye to high eye, in toward the middle"
+// It crushes both ways at 17.5 kN, by a cartridge at each end of a sliding head. Drawn as one tube.
+barrel = tube([[reach * 0.2, -drift * 0.2, 0], [reach * 0.8, -drift * 0.8, 0]], d: d, wall: 2.5)
+stem_a = tube([[reach * 0.02, -drift * 0.02, 0], [reach * 0.23, -drift * 0.23, 0]], d: 36, wall: 7)
+stem_b = tube([[reach * 0.77, -drift * 0.77, 0], [reach * 0.98, -drift * 0.98, 0]], d: 36, wall: 7)
+plug_a = tube([[reach * 0.2, -drift * 0.2, 0], [reach * 0.23, -drift * 0.23, 0]], d: d)
+plug_b = tube([[reach * 0.77, -drift * 0.77, 0], [reach * 0.8, -drift * 0.8, 0]], d: d)
+eye_low = extrude(circle(d: 72) on xz, 36, both: true)
+eye_high = extrude(circle(d: 60, center: [reach, 0]) on xz(-drift), 36, both: true)
+bores = cut(circle(d: 40.1) + circle(d: 25, center: [reach, 0]) on xz, 1300, both: true)
+frame low = [0, 0, 0] along -y
+frame high = [reach, -drift, 0] along -y

@@ -1,0 +1,18 @@
+part "My rail"
+material "White oak" (density: 0.00075 g/mm3, modulus: 12300 MPa, yield: 50 MPa, ultimate: 100 MPa)
+color "#c08a52"
+
+// The sizes you might change
+size long = 323.85 "Length between legs"
+size deep = 76.2 "Rail depth"
+size thick = 25.4 "Thickness"
+size tenon = 50.8 "Tenon height"
+
+// Draw a rectangle and pull it into a board
+board = extrude(rect(long, deep) on yz, thick, both: true)
+
+// A 1/2 inch tenon that sticks out 1 inch at each end
+tenons = extrude(rect(12.7, tenon) on xz, long + 50.8, both: true)
+
+// Ease the two long bottom edges
+soft = fillet(edges(board.start, board.sides, near: [-thick / 2, 0, -deep / 2]) + edges(board.end, board.sides, near: [thick / 2, 0, -deep / 2]), 3.175)

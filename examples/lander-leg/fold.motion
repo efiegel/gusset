@@ -1,0 +1,4 @@
+motion "Folding"
+move swing
+watch foot_out = x of piston.ball
+watch foot_up = height of piston.ball

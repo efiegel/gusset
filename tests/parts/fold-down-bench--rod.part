@@ -1,0 +1,9 @@
+part "Pivot rod"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#9aa3a8"
+made by saw then weld
+size long = 520.7 "Length below the head"
+// Origin: under the head. It drops in from above, and the plywood strip then traps it
+shank = extrude(circle(d: 12.7) on xy, -long)
+head = extrude(circle(d: 25.4) on xy, 3.175)
+frame seat = [0, 0, 0]

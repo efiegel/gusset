@@ -1,0 +1,15 @@
+part "Arm tube"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 435 MPa, ultimate: 670 MPa)
+made by cut
+color "#d8462f"
+size half = 110 "Pivot, off the arm's middle"
+size long = 320 "Pivot line to ball"
+size d = 19.05 "Outside"
+size wall = 1.65 "Wall"
+size boss_d = 22.225 "The boss it lands on"
+// From the sleeve's middle to beside the boss, coped to fit both
+tube_ = tube([[0, -half, 0], [long - 38, -d / 2 - 0.5, 0]], d: d, wall: wall)
+cope_sleeve = cut(circle(d: 25.4) on xz, 400, both: true)
+let boss = circle(d: boss_d) on yz
+cope_boss = cut(boss, long..-(-long + 70))
+frame origin = [0, 0, 0]

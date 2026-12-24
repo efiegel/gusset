@@ -1,0 +1,18 @@
+// Metals the stress model knows by name. A design's own material line wins over this list, and so does the stress model's.
+// Add rows here, or in NAME.catalog inside a design's folder. Every row says where its figures come from.
+//
+//   modulus, yield, ultimate   for strength
+//   endurance                  the stress, fully reversed, that a small polished sample survives. Only fatigue checks use it.
+//   cycles                     for metals with no true limit: how many cycles `endurance` was measured at
+
+material "4130 normalized" (density: 7850 kg/m3, modulus: 205 GPa, yield: 435 MPa, ultimate: 670 MPa, endurance: 320 MPa) "MatWeb, AISI 4130 normalized at 870 C; endurance from makeitfrom.com"
+material "6061-T6" (density: 2700 kg/m3, modulus: 68.9 GPa, yield: 276 MPa, ultimate: 310 MPa, endurance: 96 MPa, cycles: 5e8) "makeitfrom.com, 6061-T6, and usual handbook values"
+material "7075-T6" (density: 2810 kg/m3, modulus: 71.7 GPa, yield: 503 MPa, ultimate: 572 MPa, endurance: 159 MPa, cycles: 5e8) "ASM data sheet for 7075-T6, typical, from the Aluminum Association"
+
+// Usual handbook values, not traced to one source. Check them against the certificate of what you buy.
+material "mild steel" (density: 7850 kg/m3, modulus: 200 GPa, yield: 250 MPa, ultimate: 400 MPa) "handbook value"
+material "4140 steel" (density: 7850 kg/m3, modulus: 205 GPa, yield: 415 MPa) "handbook value"
+material "304 stainless" (density: 8000 kg/m3, modulus: 193 GPa, yield: 215 MPa) "handbook value"
+material "A356-T6" (density: 2680 kg/m3, modulus: 72.4 GPa, yield: 185 MPa) "handbook value"
+material "360 brass" (density: 8500 kg/m3, modulus: 97 GPa, yield: 170 MPa) "handbook value"
+material "Ti-6Al-4V" (density: 4430 kg/m3, modulus: 113.8 GPa, yield: 827 MPa) "handbook value"

@@ -1,0 +1,22 @@
+part "Top rail"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+made by saw then drill then weld
+// Origin: middle of the tube. It is also the back 1-1/2 inch of the bench top, flush with the plywood.
+size long = 1219.2 "Length"
+size size = 38.1 "Tube, outside"
+size wall = 4.7625 within 1.524..6.35 "Tube wall"
+// why: 11 gauge held as a frame, but a lag screw pulling on that thin a wall came out at a factor of 1.26 in the solid test
+size pivot = 520.7 "Bracket pivots, out from the middle"
+size stud = 406.4 "Stud spacing"
+tube = extrude(rect(size, size) - rect(size - 2 * wall, size - 2 * wall) on yz, long, both: true)
+// why: the rods drop in from the top, through both walls, so nothing has to hold them up
+rods = hole(tube.top, at: [[-pivot, 0], [pivot, 0]], d: 13.49375)
+// why: the lag heads sit inside the tube, on its back wall, so nothing sticks out behind the folded top
+socket_holes = cut(repeat(circle(d: 25.4), at: [[-stud, 0], [0, 0], [stud, 0]]) on xz(-(size / 2)), size / 2)
+let lags = repeat(circle(d: 10.31875), at: [[-stud, 0], [0, 0], [stud, 0]]) on xz(-(-size / 2 + 2 * wall))
+lag_holes = cut(lags, 3 * wall)
+frame middle = [0, 0, 0]
+frame lag_left = [-stud, size / 2, 0] along y
+frame lag_mid = [0, size / 2, 0] along y
+frame lag_right = [stud, size / 2, 0] along y

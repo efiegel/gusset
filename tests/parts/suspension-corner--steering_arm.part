@@ -1,0 +1,11 @@
+part "Steering arm"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 435 MPa, ultimate: 670 MPa)
+color "#d8462f"
+made by cut
+// Reaches back from the upright to the tie rod
+let flat = polygon([[-12, -21], [12, -21], [90, -10], [97, 0], [90, 10], [12, 21], [-12, 21]], corner: [5, 12, 8, 8, 8, 12, 5]) on yz
+plate = extrude(flat, -6)
+bolts = hole(plate.right, at: [[0, -12], [0, 12]], d: 6.6)
+tie_hole = hole(plate.right, at: [85, 0], d: 8.1)
+frame seat = [0, 0, 0] along x
+frame tie = [-3, 85, 0] along x

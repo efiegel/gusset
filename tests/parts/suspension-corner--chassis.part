@@ -1,0 +1,25 @@
+part "Frame, this corner"
+// rough: a stand-in for the car's own frame, to show where this corner's six tabs go
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 435 MPa, ultimate: 670 MPa)
+made by cut
+color "#33383d"
+low_rail = tube([[-34, -170, 0], [-34, 170, 0]], d: 31.75, wall: 1.65)
+high_rail = tube([[6, -170, 180], [6, 170, 180]], d: 31.75, wall: 1.65)
+hoop = tube([[-34, -140, 0], [6, -140, 180], [40, -100, 345], [40, 100, 345], [6, 140, 180], [-34, 140, 0]], d: 31.75, wall: 1.65, bend: 45)
+// Tabs, 5 thick, each side of a 40 mm sleeve
+let tab_low = polygon([[-34, -12], [0, -12], [12, 0], [0, 12], [-34, 12]], corner: [0, 11, 0, 11, 0]) - circle(d: 31.75, center: [-34, 0]) - circle(d: 10.1) on xz
+low_a = extrude(tab_low, -85..-90)
+low_b = extrude(tab_low, -130..-135)
+low_c = extrude(tab_low, 90..85)
+low_d = extrude(tab_low, 135..130)
+let tab_high = polygon([[6, 168], [40, 168], [52, 180], [40, 192], [6, 192]], corner: [0, 11, 0, 11, 0]) - circle(d: 31.75, center: [6, 180]) - circle(d: 10.1, center: [40, 180]) on xz
+high_a = extrude(tab_high, -65..-70)
+high_b = extrude(tab_high, -110..-115)
+high_c = extrude(tab_high, 70..65)
+high_d = extrude(tab_high, 115..110)
+let tab_shock = polygon([[40, 318], [80, 318], [80, 342], [40, 357]], corner: [0, 11, 11, 0]) - circle(d: 31.75, center: [40, 345]) - circle(d: 8.1, center: [70, 330]) on xz
+shock_a = extrude(tab_shock, -12..-17)
+shock_b = extrude(tab_shock, 17..12)
+frame low = [0, -110, 0] along y
+frame high = [40, -90, 180] along y
+frame shock = [70, 0, 330] along y

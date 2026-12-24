@@ -1,0 +1,10 @@
+part "Barrel"
+material "4130 normalized" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 483 MPa, ultimate: 620 MPa)
+color "#5e676f"
+size od = 76.2 "Outside"
+size wall = 3 "Wall"
+tube = extrude(circle(d: od) - circle(d: od - 2 * wall) on xy, 480)
+frame foot = [0, 0, 0]
+frame low_mount = [0, 0, 240]
+frame high_mount = [0, 0, 473]
+frame link_pin = [0, 56, 35] along x

@@ -1,0 +1,8 @@
+part "Tire, 5.00-5"
+// rough: outside size of a new 5.00-5, about 14.2 inch across and 4.9 wide, at no load
+material "Rubber" (density: 0.00115 g/mm3)
+color "#2b2d30"
+bought
+let half = polygon([[-37, 64.5], [37, 64.5], [39.5, 73], [47, 73], [60, 100], [62, 125], [54, 155], [38, 174], [18, 180], [-18, 180], [-38, 174], [-54, 155], [-62, 125], [-60, 100], [-47, 73], [-39.5, 73]]) - polygon([[-32, 70], [32, 70], [50, 100], [52, 125], [44, 150], [30, 164], [-30, 164], [-44, 150], [-52, 125], [-50, 100]]) on xz
+ring = revolve(half, about: x)
+frame middle = [0, 0, 0]

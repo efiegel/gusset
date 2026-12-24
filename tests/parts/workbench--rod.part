@@ -1,0 +1,7 @@
+part "Pivot rod"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#b9c0c4"
+made by saw
+size tall = 603.25 "Length"
+rod = extrude(circle(d: 12.7) on xy, tall)
+frame foot = [0, 0, 0]

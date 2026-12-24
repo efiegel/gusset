@@ -1,0 +1,17 @@
+part "Main strut piston"
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#aeb6bc"
+made by turn
+size d = 166 "Outside: a running fit in the cylinder's two guides"
+size wall = 4 "Wall"
+size reach = 3633.5 "The cylinder's top pivot to the foot's ball, fully out"
+tube_ = tube([[0, 0, -1000], [0, 0, -reach + 120]], d: d, wall: wall)
+let head_plan = circle(d: d) on xy
+head = extrude(head_plan, -1014..-1000)
+end = extrude(head_plan, -reach + 120..-reach + 120 + 14)
+neck = tube([[0, 0, -reach + 122], [0, 0, -reach + 30]], d: 60, wall: 14)
+let ball_half = polygon([[0, -reach - 40], [28.3, -reach - 28.3], [40, -reach], [28.3, -reach + 28.3], [0, -reach + 40]]) on xz
+ball_ = revolve(ball_half, about: z)
+frame slide = [0, 0, 0]
+frame ball = [0, 0, -reach] along -y
+frame head_mid = [0, 0, -1007]

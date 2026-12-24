@@ -1,0 +1,26 @@
+part "Fixed strip"
+material "Plywood" (density: 0.0006 g/mm3, modulus: 8000 MPa, yield: 20 MPa, ultimate: 30 MPa)
+color "#d9b98a"
+made by saw then router then drill
+size long = 1219.2 "Length"
+size deep = 67.818 "Depth"
+size ply = 38.1 "Thickness, two layers"
+size pivot_x = 533.4 "Middle to each pivot"
+size pivot_y = 34.925 "Wall to the pivots"
+size hinge_x = 330.2 "Middle to the outer hinges"
+size axis_y = 68.58 "Wall to the hinge pins"
+let bolt_y = -43.18
+// Origin: underside, against the wall, mid length
+slab = extrude(rect(long, deep, center: [0, -deep / 2]) on xy, ply)
+// The hinge leaves are let in flush, with room for the knuckle
+let gains = repeat(rect(77.47, 76.2, center: [0, axis_y]), at: [[-hinge_x, 0], [0, 0], [hinge_x, 0]]) on slab.bottom
+gain = cut(gains, 2.286)
+let knuckles = repeat(rect(77.47, 12.7, center: [0, axis_y]), at: [[-hinge_x, 0], [0, 0], [hinge_x, 0]]) on slab.bottom
+knuckle_room = cut(knuckles, 5.588)
+let pockets = repeat(circle(d: 31.75, center: [0, pivot_y]), at: [[-pivot_x, 0], [pivot_x, 0]]) on slab.bottom
+rod_heads = cut(pockets, 4.7625)
+hinge_bolts = hole(slab.top, at: [[-hinge_x - 25.4, bolt_y], [-hinge_x + 25.4, bolt_y], [-25.4, bolt_y], [25.4, bolt_y], [hinge_x - 25.4, bolt_y], [hinge_x + 25.4, bolt_y]], d: 6.7564, countersink: 13.97)
+soft = fillet(edges(slab.top, slab.left + slab.right), 3.175)
+frame under = [0, 0, 0]
+// The hinge pins' line. Turning about its z drops the front leaf
+frame hinge = [0, -axis_y, 0] along x turned 180 deg

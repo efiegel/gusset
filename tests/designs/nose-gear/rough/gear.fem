@@ -1,0 +1,49 @@
+fem "Nose landing gear, limit loads"
+// ---------- Loads, from the airplane down ----------
+param main_station = guess 57..59 inch "Main wheels aft of the firewall. Not found, so estimated"
+param cg_height = guess 40..50 inch "Center of gravity above the ground. Estimated"
+let wheelbase = 66 inch
+let static = 3100 lb * (main_station - 40.9 inch) / wheelbase "On the nose wheel, at full weight and the forward limit"
+let rule = 2.25 * static "14 CFR 23.499: up"
+let landing = 2 * 2950 lb * (main_station - 39.5 inch + 0.334 * cg_height) / wheelbase "23.479, Appendix C: hard landing on all three wheels, inclined"
+let aft = 0.8 * rule
+let forward = 0.4 * rule
+let side = 0.7 * rule
+let spin_up = 0.334 * landing "Drag as the tire spins up"
+let strut = [0, 0.17365, 0.98481]
+
+// ---------- What stands for what ----------
+idealize axle, legs, crown, piston, barrel, lower_link, upper_link as beam
+
+connect axle to legs: rigid "Clamped by the axle's nut"
+connect legs to crown at legs.bolts: pinned, bolt 0.375 inch [1, 0, 0]
+connect piston to crown at piston.crown_mid: rigid "Pressed in and cross-bolted"
+connect piston to barrel at piston.low_bearing, piston.high_bearing: pinned, slides strut
+connect piston to barrel at piston.head: pinned, slides [1, 0, 0], slides [0, 0.98481, -0.17365] "Oil and air carry the push along the strut"
+connect lower_link to crown at crown.link_pin: hinge [1, 0, 0]
+connect upper_link to barrel at barrel.link_pin: hinge [1, 0, 0]
+connect lower_link to upper_link at lower_link.knee: hinge [1, 0, 0]
+
+support barrel at barrel.high_mount: hinge [1, 0, 0] "One pin across, to the upper fitting"
+support barrel at barrel.low_mount: pinned, slides strut "A sleeve in the lower fitting"
+allowance 0.9 "Welded lugs, tube tolerances"
+
+case "Aft: brakes or a rut"
+  load axle at axle.middle: rule up
+  load axle at axle.middle: aft back
+case "Forward: spring-back"
+  load axle at axle.middle: rule up
+  load axle at axle.middle: forward front
+case "Side, at the ground"
+  load axle at [0, -184, 0]: rule up "Where the tire meets the ground"
+  load axle at [0, -184, 0]: side right "The same place"
+case "Hard landing on three wheels"
+  load axle at axle.middle: landing up
+  load axle at axle.middle: spin_up back
+check strength(barrel) >= 1.5
+check strength(piston) >= 1.5
+check strength(axle) >= 1.5
+check strength(legs) >= 1.5
+check strength(crown, lower_link, upper_link) >= 1.5
+check bolts >= 1.5
+check weight < 20 lb

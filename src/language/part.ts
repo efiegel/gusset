@@ -1,0 +1,226 @@
+// A part file to a recipe: the steps that make its solid, its sizes, and its frames. No engine here.
+import { Fault, UNITS } from "./words.ts";
+import { like, parse, type File, type Tree } from "./parse.ts";
+import {
+  CALLS,
+  Scope,
+  is,
+  kindOf,
+  type Axis,
+  type Edges,
+  type Face,
+  type Frame,
+  type Place,
+  type Plane,
+  type Solid,
+  type Value,
+} from "./evaluate.ts";
+import { times, type Point } from "./shapes.ts";
+
+export type Step = { name: string; line: number } & (
+  | { do: "add" | "cut" | "keep"; solid: Solid }
+  | { do: "through"; sketch: Extract<Value, { is: "sketch" }>; keep: boolean }
+  | { do: "trim"; at: Plane | Face; side: "above" | "below" }
+  | {
+      do: "hole";
+      on: Place;
+      at: Point[];
+      d: number;
+      tap?: string;
+      depth?: number;
+      counterbore?: Point;
+      countersink?: [number, number];
+    }
+  | { do: "fillet" | "chamfer"; edges: Edges[]; r: number }
+  | { do: "copy"; of: string; across: Point }
+);
+/** A size that can be changed, in mm or degrees, with the reason for it. */
+export type Size = {
+  name: string;
+  kind: "length" | "angle" | "count";
+  value: number;
+  within?: [number, number];
+  why: string;
+  line: number;
+};
+export type About = {
+  material?: string;
+  properties: Record<string, number>;
+  color?: string;
+  made?: string;
+  bought?: string;
+  designation?: string;
+  mass?: number;
+};
+export type Part = {
+  kind: "part";
+  title: string;
+  about: About;
+  sizes: Size[];
+  steps: Step[];
+  frames: Record<string, Frame | Axis>;
+  /** What a drawing says beside a feature's faces. */
+  notes: { on: { of: string; name?: string }; text: string }[];
+};
+
+/** Whether a size is an angle shows in how it's written: 15 deg. */
+const angle = (t: Tree): boolean =>
+  t.is === "number"
+    ? !!t.unit && UNITS[t.unit][0] === "angle"
+    : t.is === "minus"
+      ? angle(t.a)
+      : t.is === "sum" && (angle(t.a) || angle(t.b));
+
+/** Reads sizes and lets, the same in parts and assemblies. True if the line was one. */
+export function named(s: File["statements"][number], scope: Scope, sizes: Size[], given: Record<string, number>): boolean {
+  if (s.is !== "size" && s.is !== "let" && s.is !== "frame" && s.is !== "make") return false;
+  if (scope.names.has(s.name)) throw new Fault(s.line, `There's already something called ${s.name}. Each name is used once.`);
+  if (s.is === "let") {
+    scope.names.set(s.name, scope.value(s.value));
+    return true;
+  }
+  if (s.is !== "size") return false;
+  const kind = s.kind === "count" ? "count" : angle(s.value) ? "angle" : "length",
+    k = kind === "length" ? scope.mm : 1;
+  const value = given[s.name] ?? scope.number(s.value) * k,
+    range = s.within ? scope.value(s.within) : undefined;
+  if (range !== undefined && !is(range, "range")) throw new Fault(s.line, `A range is written: size ${s.name} = 80 within 40..120`);
+  sizes.push({
+    name: s.name,
+    kind,
+    value,
+    ...(range && { within: [range.from * k, range.to * k] as [number, number] }),
+    why: s.why,
+    line: s.line,
+  });
+  scope.names.set(s.name, value / k);
+  return true;
+}
+
+export function readPart(file: File | string, given: Record<string, number> = {}): Part {
+  if (typeof file === "string") file = parse(file);
+  const scope = new Scope(file.units),
+    part: Part = { kind: "part", title: file.title, about: { properties: {} }, sizes: [], steps: [], frames: {}, notes: [] };
+  for (const g of Object.keys(given)) {
+    const sizes = file.statements.flatMap((s) => (s.is === "size" ? [s.name] : []));
+    if (!sizes.includes(g)) throw new Fault(1, `This part has no size called ${g}.${like(g, sizes)}`);
+  }
+  for (const s of file.statements) {
+    if (named(s, scope, part.sizes, given)) continue;
+    if (s.is === "about") {
+      const values = Object.fromEntries(Object.entries(s.named).map(([k, v]) => [k, scope.number(v)]));
+      if (s.word === "material") Object.assign(part.about, { material: s.text, properties: values });
+      else if (s.word === "mass") part.about.mass = values.value;
+      else part.about[s.word === "made by" ? "made" : (s.word as "color")] = s.text;
+    } else if (s.is === "frame") {
+      let v = scope.value(s.value);
+      if (Array.isArray(v)) v = scope.value({ is: "turned", line: s.line, a: s.value });
+      if (typeof v !== "object" || Array.isArray(v) || (v.is !== "frame" && v.is !== "axis"))
+        throw new Fault(s.line, `A frame is a point, such as [0, 0, 10] along x, or axis(bore, block.top). This is ${kindOf(v)}.`);
+      part.frames[s.name] = v;
+      scope.names.set(s.name, v);
+    } else if (s.is === "note") {
+      const made = part.steps.map((p) => p.name);
+      if (!made.includes(s.of)) throw new Fault(s.line, `There's no ${s.of} above this line to put a note on.${like(s.of, made)}`);
+      part.notes.push({ on: { of: s.of, name: s.name }, text: s.text });
+    } else if (s.is === "make") {
+      part.steps.push({ name: s.name, line: s.line, ...step(s.value, scope) });
+      scope.names.set(s.name, { is: "feature", name: s.name });
+    } else throw new Fault(s.line, `"${s.is}" belongs in an assembly, and this is a part.`);
+  }
+  return part;
+}
+
+const COARSE: Record<string, number> = {
+  M2: 0.4,
+  "M2.5": 0.45,
+  M3: 0.5,
+  M4: 0.7,
+  M5: 0.8,
+  M6: 1,
+  M8: 1.25,
+  M10: 1.5,
+  M12: 1.75,
+  M14: 2,
+  M16: 2,
+  M20: 2.5,
+  M24: 3,
+};
+/** The hole to drill for a thread: its outside, less one pitch. "M8", "M8x1", "1/4-20" or "1-8". */
+function tapped(t: Tree): { d: number; tap: string } {
+  const tap = t.is === "text" ? t.value : "",
+    metric = /^(M[\d.]+)(?:x([\d.]+))?$/.exec(tap),
+    inch = /^(\d+)(?:\/(\d+))?-(\d+)$/.exec(tap);
+  const pitch = metric && (Number(metric[2]) || COARSE[metric[1]]);
+  if (metric && pitch) return { d: Number(metric[1].slice(1)) - pitch, tap };
+  if (inch) return { d: 25.4 * (Number(inch[1]) / Number(inch[2] ?? 1) - 1 / Number(inch[3])), tap };
+  throw new Fault(t.line, `A thread is written "M8", "M8x1" or "1/4-20".`);
+}
+
+type Making = Step extends infer S ? (S extends Step ? Omit<S, "name" | "line"> : never) : never;
+function step(t: Tree, scope: Scope): Making {
+  const wrong = (message: string): never => {
+      throw new Fault(t.line, message);
+    },
+    { mm } = scope;
+  const f = t.is === "call" && t.of.is === "name" ? t.of.value : "";
+  if (t.is === "call" && ["hole", "cut", "keep", "fillet", "chamfer", "copy"].includes(f)) {
+    const plan = CALLS[f],
+      { given } = t,
+      by = t.named;
+    for (const k of Object.keys(by))
+      if (!plan.named.includes(k))
+        wrong(`${f}() has no "${k}:".${like(k, plan.named)}${plan.named.length ? ` It has ${plan.named.join(", ")}.` : ""}`);
+    if (f === "cut" && (by.above || by.below)) {
+      const at = scope.value(by.above ?? by.below);
+      return typeof at === "object" && !Array.isArray(at) && (at.is === "plane" || at.is === "face")
+        ? { do: "trim", at, side: by.above ? "above" : "below" }
+        : wrong("cut(above: ...) takes a plane or a face, such as xy(15).");
+    }
+    if (given.length < plan.given[0] || given.length > plan.given[1]) wrong(`${f}() is written ${plan.like}`);
+    const first = scope.value(given[0]),
+      long = (x: Tree) => scope.number(x) * mm;
+    if (typeof first !== "object" || Array.isArray(first))
+      return wrong(`${f}() is written ${plan.like}, and this starts with ${kindOf(first)}.`);
+    /** How wide a countersink is, and its angle: 90 deg unless it says. */
+    const sink = (x: Tree): [number, number] => (x.is === "list" ? [scope.point(x)[0] * mm, scope.point(x)[1]] : [long(x), 90]);
+    if (f === "hole") {
+      if (first.is !== "plane" && first.is !== "face" && first.is !== "frame")
+        return wrong(`A hole goes into a flat face, or a frame. This is ${kindOf(first)}.`);
+      if (!(by.d || by.tap) || !by.at) wrong(`hole() is written ${plan.like}`);
+      const bore = by.counterbore && scope.point(by.counterbore);
+      return {
+        do: "hole",
+        on: first,
+        at: scope.points(by.at),
+        ...(by.tap ? tapped(by.tap) : { d: long(by.d) }),
+        ...(by.depth && { depth: long(by.depth) }),
+        ...(bore && { counterbore: times(bore, mm) }),
+        ...(by.countersink && { countersink: sink(by.countersink) }),
+      };
+    }
+    if (f === "copy")
+      return first.is === "feature"
+        ? { do: "copy", of: first.name, across: scope.point(by.across ?? wrong(`copy() is written ${plan.like}`)) }
+        : wrong(`copy() is written ${plan.like}`);
+    if (f === "fillet" || f === "chamfer") {
+      const edges = first.is === "edges" ? [first] : first.is === "all" ? first.of.filter((e) => e.is === "edges") : [];
+      return edges.length ? { do: f, edges, r: long(given[1]) } : wrong(`${f}() is written ${plan.like}`);
+    }
+    if (first.is === "extrude" || first.is === "revolve" || first.is === "tube")
+      return given[1] ? wrong(`This ${first.is} already says how deep the cut is.`) : { do: f as "cut", solid: first };
+    if (first.is !== "sketch") return wrong(`${f}() is written ${plan.like}, and this starts with ${kindOf(first)}.`);
+    if (!given[1]) return { do: "through", sketch: first, keep: f === "keep" };
+    const deep = scope.value(given[1]),
+      h = is(deep, "range") ? 0 : scope.number(given[1]),
+      [from, to] = is(deep, "range") ? [deep.from, deep.to] : by.both ? [-h / 2, h / 2] : [0, h];
+    return {
+      do: f as "cut",
+      solid: { is: "extrude", sketch: first, from: from * mm, to: to * mm, into: first.on.is !== "plane" },
+    };
+  }
+  const v = scope.value(t);
+  if (typeof v === "object" && !Array.isArray(v) && (v.is === "extrude" || v.is === "revolve" || v.is === "tube"))
+    return { do: "add", solid: v };
+  return wrong(`A line like this makes something solid, and this is ${kindOf(v)}. To name a value, write: let name = ...`);
+}

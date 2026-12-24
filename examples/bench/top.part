@@ -1,0 +1,6 @@
+part "Top"
+material "White oak" (density: 0.00075 g/mm3, modulus: 12300 MPa, yield: 50 MPa, ultimate: 100 MPa)
+size long = 900 "Leg spacing, end to end"
+size deep = 260 "Leg spacing, front to back"
+slab = extrude(rect(long + 100, deep + 90) on xy, 25)
+frame under = [0, 0, 0]

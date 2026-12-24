@@ -1,0 +1,7 @@
+part "Axle"
+material "4130 heat treated" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 710 MPa, ultimate: 860 MPa)
+color "#8b9198"
+size od = 25.4 "Outside"
+size wall = 3 "Wall"
+tube = extrude(circle(d: od) - circle(d: od - 2 * wall) on yz, 170, both: true)
+frame middle = [0, 0, 0]

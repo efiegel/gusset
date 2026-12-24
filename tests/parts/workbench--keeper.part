@@ -1,0 +1,13 @@
+part "Keeper"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#8d969c"
+made by saw then drill then weld
+// Screwed under the top. Its two ears drop over a bracket's tip, so the bracket can't swing while the top is down.
+// Origin: on its upper face
+size ear = 19.05 within 12.7..25.4 "Ears, below the plate"
+plate = extrude(rect(76.2, 88.9, corner: 6.35) on xy, -4.7625)
+let ear_plan = rect(4.7625, 38.1, center: [(9 / 16 + 3 / 32) * 25.4, 0]) + rect(4.7625, 38.1, center: [-(9 / 16 + 3 / 32) * 25.4, 0]) on xy(-4.7625)
+ears = extrude(ear_plan, -ear)
+screws = hole(plate.bottom, at: grid(center: [0, 0], count: [2, 2], step: [50.8, 63.5]), d: 6.604, countersink: [12.192, 82 deg])
+pin_holes = cut(circle(d: 7.14375, center: [0, -14.2875]) on yz)
+frame seat = [0, 0, 0]

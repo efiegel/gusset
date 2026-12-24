@@ -1,0 +1,15 @@
+part "Piston"
+material "4130 heat treated" (density: 0.00785 g/mm3, modulus: 205000 MPa, yield: 710 MPa, ultimate: 860 MPa)
+color "#dfe3e6"
+made by turn then weld then heat_treat then grind
+size od = 57.15 "Outside, ground and hard chromed"
+size wall = 3.9624 "Wall"
+rod = extrude(circle(d: od) on xy, 309)
+// The bore stops 10 above the foot: that end is a plug, welded in.
+bore = hole(rod.top, at: [0, 0], d: od - 2 * wall, depth: 299)
+cross_hole = hole([0, -29, 11] along -y, at: [0, 0], d: 7.95)
+frame foot = [0, 0, 0]
+frame crown_mid = [0, 0, 23]
+frame low_bearing = [0, 0, 111.5]
+frame high_bearing = [0, 0, 289]
+frame head = [0, 0, 309]

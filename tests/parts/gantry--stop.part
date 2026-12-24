@@ -1,0 +1,13 @@
+part "Clamp-on trolley stop envelope"
+material "Steel and elastomer envelope" (density: 0.00785 g/mm3)
+designation "Bison TESH20-36"
+bought
+color "#343d43"
+mass 2267.96185 g
+
+// The clamp bridges below the rail and wraps around its lower flange.
+bar = extrude(rect(69.85, 139.7, corner: 5.08) on xy(-12.7), 12.7)
+// The opposed faces represent adjustable bumpers outside the flange toes.
+let bumpers = rect(19.05, 88.9, center: [60.325, 38.1], corner: 3.175) + mirror(rect(19.05, 88.9, center: [60.325, 38.1], corner: 3.175), across: y) on yz(-9.525)
+blocks = extrude(bumpers, 44.45)
+frame flange = [0, 0, 0]

@@ -1,0 +1,15 @@
+part "Bracket arm"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+made by saw then weld
+size reach = 501.65 "Pivot to the tip"
+size tube = 25.4 "Square tube"
+size wall = 3.048 within 1.651..3.048 "Tube wall"
+size saddle_at = 444.5 "Pivot to the middle of the saddle"
+// Origin: on the pivot's axis, level with the top of the arm. It starts at the face of the upright
+let section = rect(tube, tube, center: [0, -tube / 2], corner: wall) - rect(tube - 2 * wall, tube - 2 * wall, center: [0, -tube / 2]) on xz(-(tube / 2))
+arm = extrude(section, 3.175 - (reach - tube / 2))
+// why: a capped tip keeps chips out and has no raw tube edge at thigh height
+cap = extrude(rect(tube, tube, center: [0, -tube / 2], corner: wall) on xz(3.175 - reach), -3.175)
+frame root = [0, 0, 0]
+frame saddle_spot = [0, -saddle_at, 0]

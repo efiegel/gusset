@@ -1,0 +1,15 @@
+part "Saddle"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#c4602f"
+made by saw then drill then weld
+size tube = 25.4 "Width of the arm"
+// why: fills the step between the underside of the plywood and the arm, which passes under the top rail
+size pad = 7.9375 "Thickness"
+// why: this is the lock. The top has to be lifted this much before an arm can swing
+size lip = 9.525 within 6.35..12.7 "How far the lips reach down beside the arm"
+let inner = tube / 2 + 1.5875
+plate = extrude(rect(76.2, 76.2, corner: 6.35) on xy, -pad)
+let lip_plan = rect(6.35, 76.2, center: [inner + 3.175, 0]) + rect(6.35, 76.2, center: [-inner - 3.175, 0]) on plate.bottom
+lips = extrude(lip_plan, lip)
+screws = hole(plate.top, at: grid(center: [0, 0], count: [2, 2], step: [59.69, 50.8]), d: 5.588)
+frame seat = [0, 0, 0]

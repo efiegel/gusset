@@ -1,0 +1,24 @@
+// Origin: on the wall, bench middle, at the top of the shelf that the gates stand on.
+part "Lower wall angle"
+units in
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f4a45"
+made by saw then drill then weld then coat
+size long = 47.5 "Length"
+size gate_x = 21 "Gate pivots, from the middle"
+size stud = 16 "Stud spacing"
+size pivot_y = 1.125 "Gate pivot, from the wall"
+// L 3 x 2 x 1/4, the same as the upper one, with its 3 inch leg up
+// why: a 2 inch leg had room for only one row of screws, and one screw then carried most of a gate's weight.
+// Leg up, it all hides behind the folded top, and the lower pins can be reached from below.
+let section = polygon([[0, -0.25], [-2, -0.25], [-2, 0], [-0.25, 0], [-0.25, 2.75], [0, 2.75]], corner: [0, 0, 0.118110236, 0.196850394, 0.118110236, 0]) on yz
+ell = extrude(section, long, both: true)
+pivot_holes = hole(ell.top.near([0, -1, 0]), at: [[-gate_x, -pivot_y], [gate_x, -pivot_y]], d: 0.516)
+screw_holes = hole(ell.front.near([0, -0.25, 1.5]), at: [[-stud, 0.95], [0, 0.95], [stud, 0.95], [-stud, 2.2], [0, 2.2], [stud, 2.2]], d: 0.344)
+// Where the lock pins live when the bench is folded
+store_holes = hole(ell.top.near([0, -1, 0]), at: [[-22.75, -1], [22.75, -1]], d: 0.344)
+frame store_r = [22.75, -1, -1.04]
+frame store_l = [-22.75, -1, -1.04] along -z
+frame wall = [0, 0, 0]
+frame pivot_r = [gate_x, -pivot_y, 0]
+frame pivot_l = [-gate_x, -pivot_y, 0]

@@ -1,0 +1,30 @@
+part "Top rail"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+made by saw then drill then weld
+size long = 1168.4 "Length"
+size leg = 63.5 "Both legs of the angle"
+size t = 6.35 "Angle thickness"
+size pivot_x = 533.4 "Middle to each pivot"
+size pivot_y = 34.925 "Wall to the pivots"
+size stud = 406.4 "Stud spacing"
+// why: as near the corner of the angle as a washer allows. The lower the lag, the more the rail pries on it
+size lag_down = 25.4 "Top of the rail to the lags"
+size hinge_x = 330.2 "Middle to the outer hinges"
+let bolt_y = -43.18
+
+// Origin: the outer corner of the angle, against the wall, mid length. One leg hangs down the wall, the other sticks out under the plywood
+let profile = polygon([[0, 0], [-leg, 0], [-leg, -t], [-t, -t], [-t, -leg], [0, -leg]], corner: [0, 0, 2, 4, 2, 0]) on yz
+rail = extrude(profile, long, both: true)
+// why: they close the raw open ends. They add little strength: the welded frame came out at a factor of 2.01 with them and 1.89 without
+let end_plan = polygon([[-1, -t + 1], [-1, -leg], [-t - 6.35, -leg], [-leg, -t - 6.35], [-leg, -t + 1]]) on yz(-long / 2)
+left_end = extrude(end_plan, 6.35)
+right_end = copy(left_end, across: x)
+pivots = hole(rail.top, at: [[-pivot_x, -pivot_y], [pivot_x, -pivot_y]], d: 13.1064)
+lags = hole(rail.back, at: [[-stud, 0, -lag_down], [0, 0, -lag_down], [stud, 0, -lag_down]], d: 14.2875)
+hinge_bolts = hole(rail.top, at: [[-hinge_x - 25.4, bolt_y], [-hinge_x + 25.4, bolt_y], [-25.4, bolt_y], [25.4, bolt_y], [hinge_x - 25.4, bolt_y], [hinge_x + 25.4, bolt_y]], d: 6.7564)
+
+frame corner = [0, 0, 0]
+frame lag_seats = axis(lags, rail.back)
+frame pivot_1 = [-pivot_x, -pivot_y, -t / 2]
+frame pivot_2 = [pivot_x, -pivot_y, -t / 2]

@@ -1,0 +1,13 @@
+part "Bracket upright"
+material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
+color "#2f3a40"
+made by saw then weld
+size tall = 503.2375 "Height"
+size tube = 25.4 "Square tube"
+size wall = 3.048 within 1.651..3.048 "Tube wall"
+// Origin: on the pivot's axis, at the bottom end. The arm points to -Y
+post = extrude(rect(tube, tube, corner: wall) - rect(tube - 2 * wall, tube - 2 * wall) on xy, tall)
+frame foot = [0, 0, 0]
+frame head = [0, 0, tall]
+frame low_bushing = [0, 0, 0]
+frame high_bushing = [0, 0, tall - 38.1]
