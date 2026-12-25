@@ -15,6 +15,7 @@ impl<T: PointeeSized> LegacyReceiver for &mut T {}
 impl<T: PointeeSized> Copy for &T {}
 impl<T: PointeeSized> Copy for *mut T {}
 impl<T: Copy, const N: usize> Copy for [T; N] {}
+impl Copy for u8 {}
 macro_rules! plain { ($($t:ty)*) => { $(
     impl Copy for $t {}
     impl PartialEq for $t { fn eq(&self, o: &$t) -> bool { *self == *o } fn ne(&self, o: &$t) -> bool { *self != *o } }

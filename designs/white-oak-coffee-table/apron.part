@@ -1,0 +1,14 @@
+part "White oak tenoned apron"
+material "white oak" (density: 0.00067 g/mm3)
+color "#BD9064"
+made by saw then plane then tenon
+size span = 834 "Length between the shoulders"
+size height = 80 "Finished apron height"
+size thickness = 22 "Finished apron thickness"
+size tenon_width = 10 "Thickness across the apron"
+size tenon_height = 44 "Height of the centered tenon"
+size tenon_depth = 16 "Projection from each shoulder"
+
+body = extrude(rect(span, thickness, center: [span / 2, 0]) on xy, -height / 2..height / 2)
+tenons = extrude(rect(span + 2 * tenon_depth, tenon_width, center: [span / 2, 0]) on xy, -tenon_height / 2..tenon_height / 2)
+frame shoulder = [0, 0, 0]

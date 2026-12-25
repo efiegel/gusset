@@ -1,10 +1,12 @@
 // From whole designs to forces, stresses and lives, against hand sums and published tests.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { fromFiles, matches } from "../src/design.ts";
 import { Motion } from "../src/motion/study.js";
 import { survey } from "../src/strength/model.js";
-import { Model } from "../src/strength/stress.js";
+import { Model, stress } from "../src/strength/stress.js";
+import { readTest } from "../src/strength/bench.ts";
 
 /** Near enough, as a share of the answer. */
 const say = (name, got, want, within = 0.001) => {
@@ -74,7 +76,7 @@ check strength >= 2`,
   say("  thinnest wall for a factor of 2", w, hi, 0.03);
 });
 
-test("A plate is held where its tube is", async () => {
+test("A part's loads, handed over to a solid test", async () => {
   // A square tube welded on a plate: the plate's test must hold it by the tube's walls, on the side where the tube is.
   const design = fromFiles({
     "main.asm": `assembly "Foot"
@@ -96,7 +98,7 @@ frame under = [0, 0, 0]
 `,
   });
   const found = await survey(design);
-  const t = new Model(
+  const text = new Model(
       found,
       `fem "Foot"
 gravity off
@@ -106,15 +108,19 @@ connect tube to plate at plate.under: rigid
 support tube at bottom: fixed
 case "Push"
   load plate at [90, 0, 20]: 1000 N down
-check strength >= 2`,
+check strength >= 2.5`,
       {},
     )
       .study()
-      .piece("plate").test,
-    wide = (b, k) => b[k][1] - b[k][0];
-  say("Tube on a plate: held in this many places", t.clamps.length, 4);
-  say("  each as wide as the tube's wall", Math.min(...t.clamps.map((c) => Math.min(wide(c.between, "x"), wide(c.between, "y")))), 5, 0.02);
-  say("  on the tube's side of the plate", t.clamps[0].faces[0][2] + 1, 1);
+      .isolate("plate").text,
+    { part, checks, cases } = readTest(text),
+    loads = cases[0].loads,
+    tube = loads.find((l) => l.note === "from tube"),
+    at = (l) => JSON.parse(l.at),
+    about = (l) => l.moment[1] + at(l)[2] * l.force[0] - at(l)[0] * l.force[2];
+  assert.deepEqual([part, checks[0].limit, loads.length, tube.faces], ["plate", 2.5, 2, ["b.bottom"]], text);
+  for (const k of [0, 1, 2]) say(`Pushes along ${"xyz"[k]} cancel`, loads[0].force[k] + loads[1].force[k], 0, 0.5);
+  say("So do the turns", about(loads[0]) + about(loads[1]), 0, 200);
 });
 
 test("A welded tube, pushed to and fro", async () => {
@@ -365,4 +371,12 @@ check strength >= 1`,
   say("  follows when the size changes", await at(800), plain(800), 0.01);
   say("An allowance for one part", await at(500, 'allowance(arm.bar) 0.5 "Weld heat"'), plain(500) / 2, 0.01);
   say("  and for one material", await at(500, 'allowance("Test steel") 0.8 "Rough bar"'), plain(500) * 0.8, 0.01);
+});
+
+test("The landing leg's solid test is up to date with its stress model", async () => {
+  const folder = new URL("../examples/lander-leg/", import.meta.url).pathname,
+    file = readFileSync(`${folder}truss_lugs_0.test`, "utf8"),
+    study = (await stress(folder)).study();
+  assert.equal(study.isolate("truss.lugs[0]").text, file);
+  assert.equal(study.isolate("truss.lugs[0]", file).text, file, "bringing it up to date changes nothing");
 });

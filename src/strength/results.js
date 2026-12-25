@@ -249,6 +249,7 @@ function judge(m, c, r) {
       return {
         note: g.note,
         part: g.part,
+        way: g.way,
         node: g.ends[0],
         at: g.at,
         rests: g.oneway,
@@ -302,88 +303,4 @@ function judge(m, c, r) {
     bows,
     unknowns: r.unknowns,
   };
-}
-
-/**
- * Everything that acts on a joint's first part except the joint itself, in that part's own axes: what a solid test of it
- * needs, with the joint clamped. Its own weight is left out, since a test adds that.
- */
-export function handoff(m, r, i) {
-  const j = r.joints[i],
-    p = m.parts.get(j.a),
-    M = m.matrices.get(j.a),
-    axes = [0, 1, 2].map((k) => [M[k * 4], M[k * 4 + 1], M[k * 4 + 2]]);
-  if (p.body.mirrored || dot(cross(axes[0], axes[1]), axes[2]) < 0) return null; // test the part that it mirrors
-  const own = (v) => axes.map((a) => dot(a, v)),
-    tidy = (name, at, F, T) => ({
-      name,
-      through: own(sub(at, [M[12], M[13], M[14]])).map((v) => +v.toFixed(1) + 0),
-      newtons: own(F).map((v) => +v.toFixed(1) + 0),
-      torque_Nmm: own(T).map((v) => Math.round(v) + 0),
-      supports: false,
-    });
-  const out = [];
-  r.joints.forEach((o, k) => {
-    if (k !== i && (o.a === j.a || o.b === j.a)) {
-      const s = o.a === j.a ? 1 : -1;
-      if (o.open) return;
-      out.push(
-        tidy(
-          `${o.a === j.a ? o.b : o.a}${o.spot ? (o.spot.startsWith("at") ? ` ${o.spot}` : `, ${o.spot}`) : ""}`,
-          o.at,
-          o.F.map((v) => v * s),
-          o.M.map((v) => v * s),
-        ),
-      );
-    }
-  });
-  // A part that's held all along gives a long list. Gather its neighbors into four, each with the same force and moment.
-  for (const name of new Set(out.map((o) => o.name))) {
-    const same = out.filter((o) => o.name === name);
-    if (same.length <= 4) continue;
-    const w = [0, 1, 2].map((d) => Math.max(...same.map((o) => o.through[d])) - Math.min(...same.map((o) => o.through[d]))),
-      k = w.indexOf(Math.max(...w));
-    same.sort((a, b) => a.through[k] - b.through[k]);
-    const four = [0, 1, 2, 3]
-      .map((q) => same.slice(Math.round((q * same.length) / 4), Math.round(((q + 1) * same.length) / 4)))
-      .map((g) => {
-        const at = [0, 1, 2].map((d) => g.reduce((s, o) => s + o.through[d] / g.length, 0)),
-          F = [0, 0, 0],
-          T = [0, 0, 0];
-        for (const o of g) {
-          const c = cross(sub(o.through, at), o.newtons);
-          for (const d of [0, 1, 2]) {
-            F[d] += o.newtons[d];
-            T[d] += o.torque_Nmm[d] + c[d];
-          }
-        }
-        return {
-          name,
-          through: at.map((v) => +v.toFixed(1) + 0),
-          newtons: F.map((v) => +v.toFixed(1) + 0),
-          torque_Nmm: T.map((v) => Math.round(v) + 0),
-          supports: false,
-        };
-      });
-    for (const o of same) out.splice(out.indexOf(o), 1);
-    out.push(...four);
-  }
-  const mine = new Set(p.ids),
-    on = m.cases[r.k].loads.filter(([n, , own]) => mine.has(n) && !own),
-    F = [0, 0, 0],
-    T = [0, 0, 0];
-  for (const [n, f] of on)
-    for (const d of [0, 1, 2]) {
-      F[d] += f[d];
-      T[d] += f[d + 3];
-    }
-  if (length(F) > 1e-6 || length(T) > 1e-6) {
-    const all = on.reduce((s, [, f]) => s + Math.hypot(...f.slice(0, 3)), 0),
-      at = [0, 1, 2].map((d) =>
-        on.reduce((s, [n, f]) => s + m.nodes[n][d] * (all ? Math.hypot(...f.slice(0, 3)) / all : 1 / on.length), 0),
-      );
-    out.push(tidy("Load on it", at, F, T));
-  }
-  for (const f of r.feet) if (f.part === j.a && !f.open) out.push(tidy(f.rests ? "Floor" : "Support", f.at, f.F, f.M));
-  return out;
 }

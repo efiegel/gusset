@@ -1,0 +1,13 @@
+part "Solid white oak tabletop"
+material "white oak" (density: 0.00067 g/mm3)
+color "#C99D71"
+made by saw then glue then plane then route
+size length = 1100 "Run the grain along the length"
+size width = 580 "Finished width of the glued panel"
+size thickness = 25 "Finished thickness after flattening"
+size corner = 22 "Softens the four corners in plan"
+size roundover = 3 "Softens the upper perimeter"
+
+panel = extrude(rect(length, width, corner: corner) on xy, thickness)
+soft = fillet(edges(panel.top), roundover)
+frame underside = [0, 0, 0]

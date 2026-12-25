@@ -17,6 +17,9 @@
   "dependencies": {
     "occt-wasm": "5.28.0"
   },
+  "optionalDependencies": {
+    "@loumalouomega/gmsh-wasm": "0.4.0"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^6.0.0"

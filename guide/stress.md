@@ -131,10 +131,8 @@ Indented lines under a `case` belong to it. `//` starts a comment. Every line bu
 
 ## Solid parts
 
-gusset has no solver for solid parts yet. A block, a lug, a hole's edge or a weld's toe isn't judged here, and `fem` lists what it left out.
-`gusset isolate FOLDER PART` picks the case that loads a part hardest, and writes `PART.test`: which faces hold it, which are pushed, and how
-hard, from the model. Work it out by hand from those, or solve it in a program that can. Run `isolate FOLDER` after a change to bring the loads in
-those files up to date. `gusset export FOLDER part.step --only PART` writes the shape.
+A block, a lug or a hole's edge isn't judged here, and `fem` lists what it left out. `gusset isolate FOLDER PART` hands one part's loads over to a solid test, and
+`gusset test FOLDER` solves it: see `gusset guide solid`.
 
 ## From a script
 

@@ -7,11 +7,13 @@ and draw it. The text is the only source: change it, and everything else follows
     gusset build bracket         sizes, weights, and what's wrong
     gusset check bracket         do any parts share room?
     gusset fem bracket           does it hold? (needs a .fem file)
+    gusset test bracket          how high does one solid part's stress peak? (needs a .test file)
     gusset render bracket a.png  look at it
     gusset view bracket a.html   a page to review it on
     gusset help                  everything else
 
-Guides: `gusset guide language`, about two pages, before you write a part. `gusset guide stress` before you write a `.fem`. `gusset guide motion` only
+Guides: `gusset guide language`, about two pages, before you write a part. `gusset guide stress` before you write a `.fem`, and `gusset guide solid` for a part that
+a beam or a plate can't stand for. `gusset guide motion` only
 if someone asks how a mechanism moves.
 
 ## What helps
@@ -23,5 +25,5 @@ if someone asks how a mechanism moves.
   has frames and no solid: a skeleton. It's optional.
 - **Meet at named frames,** in the assembly and in the `.fem` file, not at typed coordinates. Then a changed size carries everything with it.
 - **Look at it.** Render it from two sides after each real change. A number won't tell you that a part is upside down.
-- **Say what a result rests on.** These are estimates. Report the guesses, what wasn't judged, and what a person should check, beside the headline.
+- **Say what a result rests on.** These are estimates, not proof. Report the guesses, what wasn't judged, and what a person should check, beside the headline.
 - If it holds a person's weight, is for a child, or could badly hurt someone, have someone who didn't design it look for how it would.

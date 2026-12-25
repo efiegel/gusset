@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { models, MORE, stress } from "../strength/stress.js";
 import { amount, readPose } from "../design.ts";
 import { valueOf } from "../strength/read.js";
+import { readTest, tests } from "../strength/bench.ts";
 import { Done, quit } from "./done.ts";
 
 export default async function run(args) {
@@ -15,14 +16,12 @@ export default async function run(args) {
   gusset vary FOLDER [NAME] [GUESS]    which guess matters. GUESS=3,10,30 tries those values
   gusset need FOLDER [NAME] [GUESS]    how far must the guesses go, together, before each check holds?
   gusset vary|need FOLDER SIZE         the same for the design's own sizes, as in wall or strut.wall=2..6, in its units. Changes no files
-  gusset isolate FOLDER [NAME] PART    write a solid test of one part, with its loads from here (--hold NEIGHBOR)
-  gusset isolate FOLDER                after a change, bring the loads in all of those tests up to date
+  gusset isolate FOLDER [NAME] PART    write PART.test, a solid test with every push on it from here. Again, after a change: brings its loads up to date
   gusset against FOLDER OLDER          side by side with another folder's model
 
   --set NAME=VALUE    use this value for a guess or a size (as often as you like)
   --case WORDS        only the cases with these words in their names
   --pose JOINT=10     with a mechanism in another position, in degrees or mm
-  --joint A:B         loads for a solid test of part A where it meets B
   --picture out.png [--show bending|strength], --deck out.bdf (Nastran), --json out.json
 See gusset guide stress.`;
   const word = args.shift(), // the verb, which gusset gives: solve, look, ask, vary, need, against or isolate
@@ -37,7 +36,7 @@ See gusset guide stress.`;
     }
     const k = a.slice(2),
       v = args[++i];
-    if (!["set", "pose", "case", "hold", "joint", "json", "picture", "show", "deck"].includes(k) || v === undefined)
+    if (!["set", "pose", "case", "json", "picture", "show", "deck"].includes(k) || v === undefined)
       quit(`I don't know ${a}${v === undefined ? " without a value" : ""}.\n\n${USE}`);
     if (k === "set") {
       const e = v.indexOf("=");
@@ -389,33 +388,17 @@ See gusset guide stress.`;
           );
         if (rows.length > 6) console.log(`    and ${rows.length - 6} more, all less loaded.`);
       }
-      if (opt.joint) {
-        const [a, b] = opt.joint.split(":"),
-          list = study.runs.flatMap((r) => r.result.joint(a, b, k + 1).map((j) => ({ r, j })));
-        if (!list.length)
-          throw Error(
-            `These two aren't joined that way round: ${opt.joint}. Joints: ${[...pairs.keys()].map((q) => q.replace(" to ", ":")).join(", ")}.`,
-          );
-        for (const { r, j } of list) {
-          console.log(
-            `  ${a} where it meets ${b}${of(r)}: bend ${u.turn(j.bend)}, shear ${u.force(j.shear)}, ${j.pull >= 0 ? "pulled" : "pushed"} ${u.force(Math.abs(j.pull))}.${j.forces ? " Clamp it there, and use these as its forces:" : ` ${a} is a mirror image, so test the part that it mirrors.`}`,
-          );
-          for (const f of j.forces ?? []) console.log(`    ${line(f)}`);
-        }
-      }
     });
     if (study.runs[0].result.cases.length) worked(study, u);
     held(study, u);
     if (m0.spec.repeats.length) lasting(study, u, many);
     console.log("");
     // A check can't speak for a part that has no figure.
-    const tested = readdirSync(folder)
-        .filter((f) => f.endsWith(".test"))
-        .map((f) => JSON.parse(readFileSync(join(folder, f), "utf8")).body),
+    const tested = tests(folder).map((t) => readTest(readFileSync(join(folder, `${t}.test`), "utf8")).part),
       blocks = [...m0.parts.values()].filter((p) => p.kind === "block" && !tested.includes(p.name)).map((p) => p.name);
     if (blocks.length && m0.spec.checks.some((c) => c.kind in MORE))
       console.log(
-        `NOT JUDGED: ${blocks.join(", ")}. Solid blocks have no figure here. To see what each must carry: isolate ${folder} ${blocks[0]}`,
+        `NOT JUDGED: ${blocks.join(", ")}. A block has no stress here. Test one as a solid: gusset isolate ${folder} ${blocks[0]}`,
       );
     let bad = broken;
     const v = study.verdicts();
@@ -439,7 +422,7 @@ See gusset guide stress.`;
       console.log(`Lowest factor: ${f.factor.toFixed(2)}, in ${f.part}, ${f.case}. Add a line such as "check strength >= 2" to judge it.`);
     }
     console.log(
-      `ESTIMATE: it leaves out the joints' own strength (${m0.joints.some((j) => j.joint.weld) ? "glue, tenons, screws, the metal beside a weld" : "glue, welds, tenons, screws"}), sharp corners and splitting. Test the worst joint as a solid: --joint A:B gives its loads.`,
+      `ESTIMATE: it leaves out the joints' own strength (${m0.joints.some((j) => j.joint.weld) ? "glue, tenons, screws, the metal beside a weld" : "glue, welds, tenons, screws"}), sharp corners and splitting. A part's own shape is judged by gusset test.`,
     );
     await save(model, study, m0, u);
     return bad ? 2 : 0;
@@ -784,61 +767,23 @@ See gusset guide stress.`;
 
   // ---------- isolate ----------
   async function isolate(model) {
-    const u = units(model),
-      part = words[0],
-      study = model.study();
-    if (!part) {
-      let n = 0;
-      for (const f of readdirSync(folder).filter((f) => f.endsWith(".test"))) {
-        const was = JSON.parse(readFileSync(join(folder, f), "utf8"));
-        const held = was.clamps?.[0]?.name?.replace(/, area \d+$/, ""),
-          hold = held?.toLowerCase() === "support" ? "support" : held;
-        if (!model.ready.parts.has(was.body) || (hold !== "support" && !model.ready.parts.has(hold))) continue;
-        n++;
-        const size = (t) => Math.hypot(...t.forces.flatMap((o) => o.newtons)),
-          only = f === `${was.body.replace(/\W+/g, "_").replace(/_$/, "")}.test` ? undefined : was.title;
-        const got = study.piece(was.body, { hold, which: only, was });
-        if (got.stale) {
-          console.log(`${f}: what touches ${was.body} has changed. Delete the file, and write it again with isolate ${folder} ${was.body}`);
-          continue;
-        }
-        writeFileSync(join(folder, f), JSON.stringify({ ...got.test, title: got.case }, null, 1) + "\n");
-        console.log(`${f}: "${got.case}", ${u.force(size(was))} in all is now ${u.force(size(got.test))}`);
-      }
-      if (!n) throw Error(`No test here came from this model. Name a part, as in: isolate FOLDER ${[...model.ready.parts.keys()][0]}`);
-      console.log(`Loads are up to date. Solve them again.`);
-      return 0;
-    }
-    const name = `${part.replace(/\W+/g, "_").replace(/_$/, "")}${opt.case ? `_${opt.case.toLowerCase().replace(/\W+/g, "_")}` : ""}`,
+    const part = words[0];
+    if (!part) quit(`Name a part: ${[...model.ready.parts.keys()].join(", ")}.`);
+    const name = part.replace(/\W+/g, "_").replace(/_$/, ""),
       file = join(folder, `${name}.test`),
-      was = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
-    const got = study.piece(part, { hold: opt.hold, which: opt.case, was });
-    if (got.stale) throw Error(`${name}.test exists, and what touches ${part} has changed since. Delete it, and run this again.`);
-    if (was && !opt.case && was.title !== got.case) console.log(`NOTE The hardest case is now "${got.case}". It was "${was.title}".`);
-    writeFileSync(file, JSON.stringify({ ...got.test, title: got.case }, null, 1) + "\n");
+      was = existsSync(file) ? readFileSync(file, "utf8") : undefined,
+      got = model.study().isolate(part, was);
+    writeFileSync(file, got.text);
     console.log(
-      `${was ? `Brought the loads in ${name}.test up to date. Its faces and clamps are as they were` : `Wrote ${name}.test`}: "${got.case}"${got.label ? `, with ${got.label}` : ""}, the case that loads ${part} hardest${opt.case ? " of those you named" : ""}.`,
+      was
+        ? `Brought the loads in ${name}.test up to date. Everything else in it is as you left it.`
+        : `Wrote ${name}.test: every push on ${part}, in each case, on the face where it lands. Read it once, then: gusset test ${folder} ${name}`,
     );
-    console.log(
-      `  Held where ${got.hold === "support" ? "its supports hold it" : `${got.hold} holds it`}, ${plural(
-        got.test.clamps.reduce((n, c) => n + c.faces.length, 0),
-        "place",
-      )}${got.walls ? ", which are its walls" : ""}. To hold it elsewhere: --hold NEIGHBOR`,
-    );
-    if (got.round)
-      console.log(
-        "  WARNING It's a round tube, and all of its outline is clamped, so this can read far too safe. Hold it only where its wall is.",
-      );
-    if (got.vague?.length)
-      console.log(`  WARNING ${got.vague.join(", ")} would press on a whole face. Give each a \`spot\` where it really touches.`);
-    for (const f of got.test.forces)
-      console.log(
-        `  ${f.name}: ${u.force(Math.hypot(...f.newtons))}${Math.hypot(...(f.torque_Nmm ?? [0])) > 100 ? ` and ${u.turn(Math.hypot(...f.torque_Nmm))}` : ""}`,
-      );
-    console.log(
-      "gusset can't solve a solid part yet: these are the loads and faces to give a program that can. Check that each is on the right face. They're found from the joint's place, so a joint that isn't in a hole can miss.",
-    );
-    return 0;
+    for (const g of got.guessed)
+      console.log(`  WARNING I found no hole or face that ${g} touches, so its push is on the nearest spot. Put it where it really goes.`);
+    for (const m of got.missing)
+      console.log(`  WARNING "${m}" is only in one of the two, so it wasn't changed. Delete the file to have it written again.`);
+    return got.missing.length ? 2 : 0;
   }
 
   // ---------- Do it ----------

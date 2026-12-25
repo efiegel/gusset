@@ -15,10 +15,10 @@ import { amount, fromFiles, matches, openDesign, setSize } from "../design.ts";
 import { prepare, survey } from "./model.js";
 import { params, valueOf } from "./read.js";
 import { fatigue } from "./fatigue.js";
-import { handoff, run } from "./results.js";
+import { run } from "./results.js";
 import { looked } from "../catalog/shelf.js";
 import { add, cross, length, sub } from "./measure.js";
-import { pieceTest, toward, touches } from "./piece.js";
+import { testFile, touches } from "./isolate.ts";
 
 /** The names of a folder's stress models. */
 export const models = (folder) =>
@@ -401,16 +401,6 @@ export class Result {
           : null,
     };
   }
-  /** The loads for a solid test of part `a` where it meets `b`: every place they're joined, with its forces. */
-  joint(a, b, which) {
-    const r = this.case(which);
-    return r.tips
-      ? []
-      : r.joints
-          .map((j, i) => ({ ...j, i }))
-          .filter((j) => j.a === a && j.b === b)
-          .map((j) => ({ ...j, forces: handoff(r.m, r, j.i) }));
-  }
   /** Checks side by side with another result's. */
   compare(other) {
     const b = other.checks();
@@ -419,11 +409,8 @@ export class Result {
 }
 
 export class Study {
-  /**
-   * A solid test for one part, from the run and case that load it hardest (or a case by name). Returns { test, case, label, hold }.
-   * The part is held where `hold` touches it: by default the neighbor that's nearest the ground.
-   */
-  piece(name, { hold, which, was } = {}) {
+  /** NAME.test, as text: one part's loads in every case, each from the end of the guesses that loads it hardest. With `was`, an earlier file, only its loads change. */
+  isolate(name, was) {
     const p = this.model.ready.parts.get(name);
     if (!p)
       throw Error(
@@ -433,25 +420,15 @@ export class Study {
       hard = (r) =>
         r.parts[name].factor < Infinity
           ? 1 / r.parts[name].factor
-          : touches(r, name).reduce((s, t) => s + length(t.F) + length(t.M) / size, 0);
-    let best = null;
+          : touches(r, name).reduce((s, t) => s + length(t.F) + length(t.M) / size, 0),
+      best = new Map();
     for (const { label, result } of this.runs)
-      for (const r of which === undefined ? result.cases : [result.case(which)])
-        if (!r.tips) {
-          const h = hard(r);
-          if (!best || h > best.h) best = { h, r, label };
-        }
-    if (!best) throw Error("It tips over in every case, so there's no load to hand over.");
-    const { r, label } = best;
-    hold ??= toward(r, name);
-    const target =
-      Math.max(
-        ...this.model.ready.spec.checks.filter((c) => c.kind === "strength" && matches(c.part ?? "*", name)).map((c) => c.limit),
-        0,
-      ) ||
-      Math.max(...this.model.ready.spec.checks.filter((c) => c.kind === "strength").map((c) => c.limit), 0) ||
-      2;
-    return { ...pieceTest(r, name, hold, { target, title: r.case, was }), case: r.case, label, hold };
+      for (const r of result.cases) if (!r.tips && !(best.get(r.case)?.h >= hard(r))) best.set(r.case, { h: hard(r), r, label });
+    if (!best.size) throw Error("It tips over in every case, so there's no load to hand over.");
+    const limits = this.model.ready.spec.checks.filter((c) => c.kind === "strength"),
+      mine = limits.filter((c) => matches(c.part ?? "*", name)),
+      target = Math.max(0, ...(mine.length ? mine : limits).map((c) => c.limit)) || 2;
+    return testFile(name, [...best.values()], { from: this.model.ready.spec.title, target, was });
   }
   constructor(model, open, runs) {
     this.model = model;

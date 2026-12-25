@@ -8,7 +8,7 @@ const KSI = 6.89476;
 
 const PI = Math.PI;
 /** "100 ft lb" or "20 N m" to N mm. */
-function moment(text, line) {
+export function moment(text, line) {
   const m = new RegExp(`^(${NUMBER})\\s*([A-Za-z]+)[ *-]([A-Za-z]+)$`).exec(text.trim());
   if (m)
     for (const [f, l] of [
@@ -49,7 +49,7 @@ export function direction(text, line, up) {
   return v.map((x) => x / l + 0);
 }
 /** Splits at commas that aren't inside brackets. */
-const split = (text) => {
+export const split = (text) => {
   const out = [""];
   let deep = 0;
   for (const c of text) {

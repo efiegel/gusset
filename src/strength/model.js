@@ -5,7 +5,7 @@ import { direction, read } from "./read.js";
 import { shelf } from "../catalog/shelf.js";
 import { add, beam, cross, dot, figures, length, plate, solid, sub, unit } from "./measure.js";
 
-const WOOD = /oak|\bash\b|walnut|maple|birch|beech|cherry|pine|\bfir\b|cedar|mahogany|teak|poplar|spruce|ply|wood|bamboo/i;
+export const WOOD = /oak|\bash\b|walnut|maple|birch|beech|cherry|pine|\bfir\b|cedar|mahogany|teak|poplar|spruce|ply|wood|bamboo/i;
 const RIGID = 100; // how many times stiffer a rigid joint is than a piece of its beam as long as the beam is deep
 
 /** Builds the design once, and measures its parts as they're asked for. It's the slow half, so keep the result. */
@@ -780,6 +780,7 @@ export function prepare(found, text, values = {}) {
         oneway,
         on: h.k,
         part: h.p.name,
+        way: h.s.hinge,
         grips: h.s.grips,
         note: h.s.note,
       };

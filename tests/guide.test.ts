@@ -6,6 +6,7 @@ import { readPart } from "../src/language/part.ts";
 import { readAssembly } from "../src/language/assembly.ts";
 import { read as study } from "../src/motion/read.js";
 import { read as stressModel } from "../src/strength/read.js";
+import { readTest } from "../src/strength/bench.ts";
 import { CALLS } from "../src/language/evaluate.ts";
 
 const guide = readFileSync(new URL("../guide/language.md", import.meta.url), "utf8");
@@ -38,10 +39,11 @@ test("the guide names every call", () => {
   for (const f of Object.keys(CALLS)) assert.ok(guide.includes(`${f}(`), `${f}() isn't in the guide`);
 });
 
-test("the stress and motion guides' files", () => {
+test("the other guides' files", () => {
   const files = (name: string) =>
     [...readFileSync(new URL(`../guide/${name}.md`, import.meta.url), "utf8").matchAll(/```\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.equal(stressModel(files("stress")[0].replace(/joint "[^"]*"/, "turns 1..7 kN m/rad")).cases.length, 1);
+  assert.equal(readTest(files("solid")[0]).cases[0].loads.length, 2);
   const [lid, wheel] = files("motion");
   assert.equal(study(lid).springs.length, 1);
   assert.equal(study(`motion "M"\nmove j\nspring s = a.b to c.d, 40 N/mm, free 200 mm\n${wheel}`).lands.length, 1);

@@ -1,0 +1,23 @@
+part "White oak leg"
+material "white oak" (density: 0.00067 g/mm3)
+color "#BD9064"
+made by saw then plane then mortise
+size width = 48 "Square leg stock"
+size height = 405 "Floor to underside of the tabletop"
+size apron_height = 80 "Centers the mortises on the aprons"
+size apron_drop = 8 "Sets the apron top below the tabletop"
+size tenon_width = 10 "Matches the apron tenon"
+size tenon_height = 44 "Matches the apron tenon"
+size tenon_depth = 16 "Length of the apron tenon"
+let mortise_depth = tenon_depth + 1
+let mortise_center = width / 2 + (1 - mortise_depth) / 2
+let z = height - apron_drop - apron_height / 2
+let lower = z - tenon_height / 2
+let upper = z + tenon_height / 2
+
+blank = extrude(rect(width, width) on xy, height)
+mortise_x = cut(extrude(rect(mortise_depth + 1, tenon_width, center: [mortise_center, 0]) on xy, lower..upper))
+mortise_y = cut(extrude(rect(tenon_width, mortise_depth + 1, center: [0, mortise_center]) on xy, lower..upper))
+foot = chamfer(edges(blank.bottom), 2)
+frame seat = [0, 0, height]
+frame apron_x = [width / 2, 0, z]

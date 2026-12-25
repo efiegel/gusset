@@ -28,7 +28,8 @@ Strength (NAME.fem)
   vary FOLDER [GUESS or SIZE]     which one matters
   need FOLDER [GUESS or SIZE]     how good, or how big, it must be
   against FOLDER OLDER            side by side with an earlier copy
-  isolate FOLDER PART             the loads and faces for a solid test of one part
+  isolate FOLDER PART             write PART.test: every push on one part, from the stress model
+  test FOLDER [NAME]              solve a solid part: how high its stress peaks, and where (NAME.test)
 
 Only when it's asked for
   motion FOLDER                   how a mechanism moves: curves, springs, landings (NAME.motion)
@@ -49,6 +50,7 @@ const FILES: Record<string, string> = {
   measure: "./measure.ts",
   export: "./export.ts",
   tip: "./tip.js",
+  test: "./test.ts",
   catalog: "./catalog.js",
   motion: "./motion.js",
   view: "../view/view.js",

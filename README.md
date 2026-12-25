@@ -1,6 +1,6 @@
 # gusset
 
-Design physical things in plain text. Made for engineers and for agents that work at a command line.
+Design physical things in plain text, and check that they fit and hold. Made for engineers and for agents that work at a command line.
 
 ```
 part "Arm"
@@ -17,7 +17,14 @@ frame root = [0, 0, 0]
 - **Fit:** clashes and gaps between exact shapes, along a joint's whole travel, and at the ends of each size's range.
 - **Strength:** loads through the whole structure, as beams, plates and joints, solved in a few seconds by a small solver in Rust. What nobody knows is given as
   a range, and each check says whether it holds, fails, or depends on it.
+- **Solid parts:** how high the stress peaks at a hole, a fillet or a lug, by a solver of our own. It makes its mesh finer where it matters, stops when the answer
+  holds still, and says so when it doesn't. Most parts take a few seconds, and it gives the same numbers as CalculiX on the same mesh.
+  [How it works, and how it was checked](validation/README.md).
 - **Something to look at:** pictures, engineering drawings, and a page to review a design on.
+
+| `gusset render` | `gusset test --picture` |
+|---|---|
+| ![A landing leg, rendered](docs/lander-leg.png) | ![Stress in one of its lugs: the whole part, and a close-up of the peak with its mesh](docs/lug.png) |
 
 ## Start
 
@@ -28,17 +35,25 @@ You need Node 22.18 or later.
     gusset new bracket
     gusset build bracket
     gusset fem bracket
+    gusset test bracket
     gusset help
 
-`examples/` has a bench in wood, a fold-down wall bench in wood and steel that hangs from a skeleton, and a landing leg whose linkage folds.
+`examples/` has a bench in wood, a fold-down wall bench in wood and steel that hangs from a skeleton, and a landing leg whose linkage folds, with a solid test of one of its lugs.
 
 To have an agent use it, open a session here, or in any folder once it's linked, and say: *run `gusset guide`, then design me a ...*
 
-## What it doesn't do
+## Not for safety-critical use
 
-It estimates. It has no solver for solid parts yet, so a chunky part, a hole's edge or a weld's toe isn't judged, and it says which ones it left out. Nothing here replaces
-a person who knows the work, or a test, for anything that could hurt someone.
+gusset is for working out ideas, and for finding what's wrong with them early. Its results are estimates. They rest on loads, joints and materials that someone guessed or looked up, on
+simplified models, and on code that may have mistakes. **Don't rely on it alone for anything that could hurt someone or cost a lot if it failed.** Have a
+qualified engineer check it, and test the real thing. As the license says, it comes with no warranty of any kind.
+
+We've tried to earn trust where we can. The [validation notes](validation/README.md) show what was checked, how to run it again, and what's still weak.
 
 ## License
 
-MIT, for the code here. OpenCascade comes with `occt-wasm` under the LGPL 2.1 with an exception, and stays a separate package that you can swap.
+MIT, for the code here. Two parts of it are packages of their own, which `npm install` gets:
+
+- OpenCascade, in `occt-wasm`, under the LGPL 2.1 with an exception.
+- [Gmsh](https://gmsh.info), in `@loumalouomega/gmsh-wasm`, under the GPL. It makes the meshes for solid parts, and runs as a program of its own. It's optional:
+  `npm install --omit=optional` leaves it out, and everything but `gusset test` still works.

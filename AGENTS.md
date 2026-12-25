@@ -8,7 +8,7 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
 # Working on this code
 
 - **The text file is the only source of a design.** Solids are built from it and thrown away. Only the engine knows where a face is: ask it, and never work it out again.
-- **Arrows go one way:** `language` → `geometry` → `assembly` → `design.ts` → `strength`, `motion`, `drawing`, `view` → `commands`. `language` has no engine in
+- **Arrows go one way:** `language` → `geometry` → `assembly` → `design.ts` → `solid`, `strength`, `motion`, `drawing`, `view` → `commands`. `language` has no engine in
   it, and only `geometry` and `assembly/clash.ts` talk to OpenCascade.
 - **Commands hold no engineering.** They read words, call a function and print. A command ends by returning 0 (fine) or 2 (something fails), or by `quit()` (couldn't run).
 - **A mistake in someone's design is a `Fault`** with its line, what's wrong, and what was probably meant.
@@ -24,9 +24,11 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
 | `src/assembly/` | where every part sits, and what clashes |
 | `src/design.ts` | opens a folder and builds it: start here |
 | `src/strength/` | a stress model: `read` the text, `model` it, `solve`, then `stress` for the answers |
+| `src/solid/` | the solver for solid parts. It knows nothing of designs or files, only a shape and its loads, so it could stand alone: `look.ts` is its front door, and `validation/README.md` says how it works |
 | `src/motion/` `drawing/` `view/` `catalog/` `commands/` | as they sound. `view/page.html`, `panel.js`, `scene.js` and `real.js` run in the browser |
-| `solver/` | Rust: numbers in, numbers out. `sh solver/build.sh` makes `solver.wasm`, which is kept here so that nobody needs Rust |
+| `solver/` | Rust: numbers in, numbers out. `sh solver/build.sh` makes `solver.wasm` for frames and `solid.wasm` for solid parts, which are kept here so that nobody needs Rust |
+| `validation/` | how the solid solver was checked: classic cases, 124 real parts, and CalculiX. If you change `src/solid`, run `node validation/known.ts` |
 | `tests/` | textbook answers, published tests, and real designs against what an earlier, separate program said about them |
 
-Run `npm test` (about 20 seconds, or twice that the first time) and `npm run types`. There's no build step: Node runs the TypeScript as it is, so a change works at once.
+Run `npm test` (under a minute, most of it on solid parts) and `npm run types`. There's no build step: Node runs the TypeScript as it is, so a change works at once.
 Publishing to npm would need one, as Node won't run TypeScript from an installed package.
