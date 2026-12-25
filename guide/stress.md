@@ -1,7 +1,7 @@
 # Stress models
 
 A stress model solves the whole structure at once, with long parts as beams and flat ones as plates, so you can see how loads pass from
-part to part. It's quick, so change things and run it again. What it can't see is one chunky part's own shape: see "Solid parts" below.
+part to part. It's quick, so change things and run it again. What it can't see is one chunky part's own shape: see `gusset guide solid`.
 
     gusset look FOLDER              before solving: where every joint, load and support landed. Read it once for a new model
     gusset fem FOLDER               solve every case, at both ends of every guess, and judge the checks
@@ -18,19 +18,6 @@ another position. `--picture loads.png` (`--show strength` colors it by strength
 save results. The page that `view` makes shows the loads bending the design.
 
 The exit code is 2 if a check fails or depends on a guess.
-
-## From a rough design to one that can be built
-
-Size the whole thing first, with plain shapes, and then the parts. The stress model stays the same all the way.
-
-1. **Loads.** Work them out in the file with `let`, from the few numbers that everything rests on, so that a change carries through.
-2. **Rough parts.** Plain tubes, bars and blocks, one file each, with the names they'll keep. Give the sizes that matter
-   ranges. Give each part named frames where things join it (`barrel.pin`), and use those in the model, not coordinates.
-3. **Size them.** One `check strength(PART)` for each, and `check weight(...)`, so that thicker isn't always the answer. Then
-   `need FOLDER SIZE`, one at a time. To try stock sizes together, write a short script (below).
-4. **Keep a copy** of the folder. Then shape the real parts in the same files. The model ignores what carries no load, and takes chunky
-   parts `as block`. Run it again, and `against` with the copy: slimming a part for looks often costs more than you'd think.
-5. **Question the guesses.** When one changes, run `fem` again.
 
 ## The file
 
@@ -115,31 +102,26 @@ Indented lines under a `case` belong to it. `//` starts a comment. Every line bu
 
 ## Doing it well
 
-- **Guesses:** give what nobody knows a range, and mark it `guess`: a joint's stiffness, a load, a distance. Each check then
-  *holds*, *fails*, or *depends* on the guesses that it names. If it depends, `need` says how good they must be. Report
-  that, not a pass. **The 1 to 7 above is measured,**
-  and it has a name in the table: `connect rail to leg: joint "glued mortise and tenon"`. The table also says what bending broke it.
-- **The loads are guesses too,** and usually the biggest ones. If they come from something that no command here covers, such as a landing or
-  a crash, write a small script for it, check that against a sum you can do by hand, and use its worst cases. If you judged a load, make it a `param` with a range, not a number. A rule's minimum isn't the real load. Ask what would really happen, and widen the range.
-- **Supports and joints:** hold no more than the real thing does. A pin with a little play can't resist bending, whatever its
-  drawing says. If a joint carries bending that surprises you, ask whether it really could. Use `rests, grips` for feet on a floor, and if
-  they push sideways, add a case where one end only `rests`, since floors get slippery. It prints the friction that
-  they'd need. Use `pinned` only for a foot that's bolted down or held in a test jig, and say which in the note.
-- **Screws** count as stiff, with no play. Real ones give a little, so sideways loads on a row of them come out high.
+- **Sizing:** give the sizes that matter ranges, write a `check strength(PART)` for each and a `check weight(...)`, and then `need FOLDER SIZE`, one at a time. To try stock sizes together,
+  write a short script (below).
+- **Guesses:** a check *holds*, *fails*, or *depends* on the guesses that it names, and then `need` says how good they must be. Report that, not a pass. Loads are usually the biggest guess, and a rule's minimum isn't the
+  real load. The 1 to 7 above is measured, and has a name in the table: `connect rail to leg: joint "glued mortise and tenon"`. The table also says what bending broke it.
+- **Supports and joints** hold no more than the real thing does. A pin with a little play can't resist bending, whatever its drawing says. Use `rests, grips` for feet on a floor: it prints the
+  friction that they'd need. If they push sideways, add a case where one end only `rests`, since floors get slippery. `pinned` is for a foot that's bolted down.
+- **Screws** count as stiff, with no play. Real ones give a little, so sideways loads on a row of them come out high. Screws into wood often decide a design that hangs on a wall: SUPPORTS at the
+  end lists what each must hold, and `gusset catalog lag` what each can, for each inch of thread, with its margin already in it.
 - **A link between two lugs on one pin:** pin it to both, and add `slides` along the pin to one of them. Two plain `pinned` lugs pry each other
   apart with a force that isn't there. If the lugs are thin, use `turns 0.001 kN m/rad` instead, so that they don't take the link's twist.
-- **Screws into wood** often decide a design that hangs on a wall. SUPPORTS at the end lists what each must hold, and `gusset catalog lag` what each
-  can: the pull for each in of thread, with its margin already in it.
-- **Say places by name,** as in `at skeleton.hinge`, or a typed `[0, -2.3 in, 34 in]` stays behind when a size changes. Points on a part work too.
 - **A frame of welded tubes** is a `.weld` file. One part that holds them all can't become beams.
-- **PARTS** at the end lists what works hardest, and what has weight to spare. If a size changes nothing, it isn't what governs.
-- **Compare it with a hand sum**, such as force times distance at the worst joint: `gusset guide calc`. Loads that take some working out belong there too, and this file can use them by name.
-- **Heed the warnings.** A stubby part makes a poor beam. A volume far from 100% means that the stand-in doesn't fit.
+- **PARTS** at the end lists what works hardest, and what has weight to spare. A volume far from 100% there means that the stand-in doesn't fit. A stubby part makes a poor beam.
+- **Compare it with a hand sum** at the worst joint (`gusset guide calc`). Loads that take some working out belong there too, and this file can use them by name.
 
-## Solid parts
+## Solid parts, welds and fatigue
 
 A block, a lug or a hole's edge isn't judged here, and `fem` lists what it left out. `gusset isolate FOLDER PART` hands one part's loads over to a solid test, and
 `gusset test FOLDER` solves it: see `gusset guide solid`.
+
+Welds, bought parts' ratings and fatigue are in `gusset guide fatigue`. Leave them out unless the person asks, or a joint can't be sized without them.
 
 ## From a script
 
@@ -162,40 +144,6 @@ r.moves("legs"); r.factor("barrel"); r.part("crown", "Side");           // mm, f
 - The strength of glue, tenons and screws, and stress at sharp corners. It says what a joint carries, not whether it holds.
 - Friction between parts, gaps, the ends of slots, large movements, yielding, impact and vibration.
 - A foot touches at the middle of its leg, not its edge, so a model tips a little sooner than the real thing. `tip` uses the edges.
-- Thin plates that wrinkle. Struts are covered: `strength` lets every beam start a little crooked and
-  bend on as it's squeezed, in the shapes in which the whole structure would bow (EN 1993-1-1, 5.3.2). On five steel tubes that were
-  tested until they failed, it fell between where each began to give and where it broke. A deep beam that twists and rolls over is covered the same way, with where the load sits on it, above or below.
-  It's within 1% of Timoshenko's strips. An I-beam that's a named `section()` counts its flanges too. One that's drawn by hand doesn't, so it comes out weaker than it is.
+- Thin plates that wrinkle. Struts that bow (EN 1993-1-1, 5.3.2) and deep beams that roll over are covered. An I-beam that's drawn by hand, not a named `section()`, comes out weaker there than it is.
 - Plates near a screw are rough: the stress there depends on the grid. Look at the wider pattern.
 - For wood, splitting and shear along the grain. Its shear and cross-grain figures are typical ones unless you give them.
-
-## Only when asked: welds, bought parts and fatigue
-
-These judge what a joint is made of, or how long it lasts. Leave them out unless the person asks, or unless a joint can't be sized
-without them.
-
-```
-connect tube to boss at boss.root: rigid, weld 1/16 in E70
-connect arm to bracket at arm.ball: pinned, component "SKF SAKB 8 F" [0, 0, 1]
-
-repeats "Hits a rock": 100000 times
-repeats "Up", "Down": 2e6 times
-allowance fatigue 0.5 "Sawn tube, one 6 mm hole"
-
-check welds >= 2
-check components >= 1.5
-check fatigue >= 1
-```
-
-| | |
-|---|---|
-| `weld LEG [FILLER]` | A fillet all around the end of a beam: a tube on a plate, a boss or another tube. The leg is its size on the drawing, and the filler is `E70` unless you say, or a strength such as `190 MPa`. Judged on breaking, at 60% of the filler's strength, so a factor of 2 is the usual allowable. Prefer `welded`, which takes the size from the weldment, follows the real seam and judges the thinner metal beside it too. The metal beside a weld in aluminum or hard steel is softer, and this doesn't know that: use `allowance`. |
-| `component "NAME" [axis]` | A bought part from the catalog, judged on its maker's rating. The axis is the one it turns about. `gusset catalog bearing` lists them. Put others in `NAME.catalog` in the design's folder. It says whether a rating means "don't pass this in use" or "it breaks here". |
-| `repeats "CASE": N times` | From nothing to that load and back. With two cases, from one to the other. Several lines add up. |
-| `allowance fatigue` | How much of a polished sample's endurance the real part keeps. Beams don't see holes, corners and rough ends, so you must say. Roughly 0.7 for smooth machined parts, 0.5 with an ordinary hole or a sawn end, and less at anything sharp. |
-| `check fatigue >= F` | How many times bigger every load could be and still last. |
-
-Fatigue needs `ultimate` and `endurance` for the metal, from the catalog or a `material` line. Beams use modified Goodman; welds use
-the usual curve for fillets in steel, 36 MPa of swing at two million times. For another metal or a better weld, give its own:
-`weld 5 mm 190 MPa, category 12`. It judges only beams and their welds, and lists what it left out. Lives come out within a factor of
-several at best, so don't pass on a number of cycles as a promise.

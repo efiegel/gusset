@@ -15,9 +15,11 @@ and draw it. The text is the only source: change it, and everything else follows
     gusset parts bracket         what to buy, and what to cut
     gusset help                  everything else
 
-Guides: `gusset guide language`, about two pages, before you write a part. `gusset guide stress` before you write a `.fem`, and `gusset guide solid` for a part that
-a beam or a plate can't stand for. `gusset guide calc` for sizing something with a few sums before you draw it. `gusset guide review` first of all for anything with many parts: it says how to lay one out. `gusset guide motion` only
-if someone asks how a mechanism moves.
+Read a guide when you need it, with `gusset guide NAME`:
+
+- `language` before you write a part, and `review` first for anything with many parts: it says how to lay one out.
+- `calc` for a few sums before you draw, and `stress` before you write a `.fem`.
+- `solid`, `fatigue` and `motion` only when the job calls for one.
 
 ## What helps
 

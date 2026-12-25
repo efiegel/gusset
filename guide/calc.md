@@ -79,6 +79,6 @@ Several answers each get a name: `gives press = ...`, and then `fit.press`.
 
 ## Bolted joints
 
-They look simple and aren't: who carries what hangs on how stiff the plates are and how each bolt was tightened, and nobody knows either well. So nothing here tries to solve one. It shares
+Who carries what hangs on how stiff the plates are and how each bolt was tightened, and nobody knows either well. So nothing here tries to solve one. It shares
 the load simply, and then holds each bolt to the usual rules, with tightening taken as poor. What it checks is in `gusset guide stress`. For a joint that decides the design, `bolt_pull` in the
 handbook is a sum to start from, and a test is better than any of it.

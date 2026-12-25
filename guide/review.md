@@ -1,7 +1,6 @@
 # Layouts and reviews
 
-Something with many parts starts with a layout: where everything goes, before any of it is designed. A layout isn't a separate kind of thing here. It's the same
-folder, early on, and it turns into the finished design part by part.
+Something with many parts starts with a layout: where everything goes, before any of it is designed. It's the same folder, early on.
 
 ## Laying it out
 
@@ -10,12 +9,9 @@ folder, early on, and it turns into the finished design part by part.
 3. **Stand in for what you don't design.** Bought parts as plain blocks with their real `mass` and mounting holes. People, loads and room to keep clear as parts that
    say `stands for "a large driver, 1.88 m"`: they show, they weigh in the brief, and `check` keeps other parts out of them, but they're never drawn, listed or built.
 4. **Rough parts next,** sized by a stress model (`gusset guide stress`). Then `gusset review`, and put right what it finds, before you add detail.
-5. **Before any detail, hold it against two things.** One is how the person will use it: a new limit on size, or an extra step for every piece, is theirs to accept, so ask. The other is
-   one that you can buy. If yours weighs three times as much, some guess is probably three times too careful.
-6. **Detail, and review again.** Moving one thing upsets another. In `examples/kart`, the first review found too little weight on the front wheels. Moving the driver forward fixed
-   that and overloaded the frame, which then needed bigger tubes.
-7. **Before a big change, copy the folder.** Afterwards, `gusset against FOLDER COPY` shows what grew, which limits moved and which questions went away. Show the person that page before you
-   draw anything: a design that got four times heavier, or a question that closed without their answer, is a decision that they haven't made yet.
+5. **Before any detail, and after any big change, show the person what it has become:** how big, how heavy, how it's used, what's still open, and one like it that they could buy.
+   `gusset against FOLDER COPY` sets it beside an earlier copy of the folder.
+6. **Detail, and review again.** Moving one thing upsets another.
 
 ## The brief
 
@@ -44,7 +40,7 @@ open "Who picks the brake's master cylinder?"
 | `distance(axle.middle, skeleton.pivot)` | Between two named points |
 | `wheelbase` | Any size in the main file. `let` works anything else out |
 
-`open` is a question that no figure can answer. Leave it there until someone has, and then put the answer in a `check`, or in a size's reason, and delete it. Use it freely: a gap that's written down is one that somebody can close.
+`open` is a question that no figure can answer. Leave it there until someone has, and then put the answer in a `check`, or in a size's reason, and delete it.
 
 ## The review
 
