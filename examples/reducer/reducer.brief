@@ -1,0 +1,7 @@
+brief "Takes 1.5 kW from a belt at 1450 rpm and turns a conveyor four times slower, for ten years of one shift"
+
+check weight() < 15 kg "One person can lift it"
+check gap(gear, housing) > 3 mm "Clear of the oil's sludge and of rough walls"
+check gap(gear, cover) > 3 mm
+open "Is the belt pull right? It's the largest load on any bearing, and it depends on who tightens it."
+open "Oil or grease? Nothing here says how the bearings and the teeth are fed, or how the shafts are sealed."

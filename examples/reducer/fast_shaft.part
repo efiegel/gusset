@@ -1,0 +1,15 @@
+part "Fast shaft, with its pinion"
+material "4140 steel"
+made by turn, mill, hob
+size pulley_out = 32 "Any farther out and its bearing wears out too soon"
+
+body = revolve(polygon([[-50, 0], [-50, 11], [-14, 11], [-14, 12.5], [7.5, 12.5], [7.5, 16], [22, 16], [22, 20], [42, 20], [42, 16], [56.5, 16], [56.5, 12.5], [71.5, 12.5], [71.5, 0]]) on xz, about: x)
+soft = fillet(edges(concave, circular, near: [7.5, 0, 12.5]), 1)
+keyway = cut(extrude(slot([-44, 0], [-22, 0], width: 6) on xy, 7.5..12))
+note body.sides.near([0, 0, 12.5]) "k6"
+note body.sides.near([64, 0, 12.5]) "k6"
+note body.sides.near([32, 0, 20]) "20 teeth: module 2, 20 degrees. Drawn at the pitch circle"
+frame left = [0, 0, 0]
+frame right = [64, 0, 0]
+frame pinion = [32, 0, 0]
+frame pulley = [-pulley_out, 0, 0]

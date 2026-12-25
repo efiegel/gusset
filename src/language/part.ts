@@ -33,6 +33,8 @@ export type Step = { name: string; line: number } & (
     }
   | { do: "fillet" | "chamfer"; edges: Edges[]; r: number }
   | { do: "copy"; of: string; across: Point }
+  /** In a weldment: cut to fit the pieces above it. */
+  | { do: "fit"; to: { name: string; solid: Solid; across?: Point }[] }
 );
 /** A size that can be changed, in mm or degrees, with the reason for it. */
 export type Size = {
@@ -50,7 +52,12 @@ export type About = {
   made?: string;
   bought?: string;
   designation?: string;
+  /** Not part of what's built: it leaves room for this, such as a driver. */ stands?: string;
   mass?: number;
+  /** In a weldment: the leg of the fillet that joins it to the pieces above it, in mm, and what it's welded with. */ weld?: {
+    leg: number;
+    filler: string;
+  };
 };
 export type Part = {
   kind: "part";
@@ -60,7 +67,7 @@ export type Part = {
   steps: Step[];
   frames: Record<string, Frame | Axis>;
   /** What a drawing says beside a feature's faces. */
-  notes: { on: { of: string; name?: string }; text: string }[];
+  notes: { of: string; face: string; text: string }[];
 };
 
 /** Whether a size is an angle shows in how it's written: 15 deg. */
@@ -111,8 +118,9 @@ export function readPart(file: File | string, given: Record<string, number> = {}
       const values = Object.fromEntries(Object.entries(s.named).map(([k, v]) => [k, scope.number(v)]));
       if (s.word === "material") Object.assign(part.about, { material: s.text, properties: values });
       else if (s.word === "mass") part.about.mass = values.value;
-      else part.about[s.word === "made by" ? "made" : (s.word as "color")] = s.text;
-    } else if (s.is === "frame") {
+      else part.about[s.word === "made by" ? "made" : s.word === "stands for" ? "stands" : (s.word as "color")] = s.text;
+    } else if (s.is === "weld") part.about.weld = { leg: scope.number(s.leg) * scope.mm, filler: s.filler };
+    else if (s.is === "frame") {
       let v = scope.value(s.value);
       if (Array.isArray(v)) v = scope.value({ is: "turned", line: s.line, a: s.value });
       if (typeof v !== "object" || Array.isArray(v) || (v.is !== "frame" && v.is !== "axis"))
@@ -122,7 +130,7 @@ export function readPart(file: File | string, given: Record<string, number> = {}
     } else if (s.is === "note") {
       const made = part.steps.map((p) => p.name);
       if (!made.includes(s.of)) throw new Fault(s.line, `There's no ${s.of} above this line to put a note on.${like(s.of, made)}`);
-      part.notes.push({ on: { of: s.of, name: s.name }, text: s.text });
+      part.notes.push({ of: s.of, face: s.face, text: s.text });
     } else if (s.is === "make") {
       part.steps.push({ name: s.name, line: s.line, ...step(s.value, scope) });
       scope.names.set(s.name, { is: "feature", name: s.name });

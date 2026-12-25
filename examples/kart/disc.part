@@ -1,0 +1,8 @@
+part "Brake disc and its hub"
+bought "200 mm steel brake disc, 1-1/4 in keyed hub"
+mass 1.5 kg
+color "#a8abae"
+plate = extrude(circle(d: 200) on yz(-2.5), 5)
+hub = extrude(circle(d: 60) on plate.left, 34)
+bore = hole(plate.right, at: [0, 0], d: 31.75)
+frame middle = [0, 0, 0] along x

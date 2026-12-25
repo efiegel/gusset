@@ -21,6 +21,10 @@ Fit
   measure FOLDER PART [PART]      one part's faces and frames, or the gap between two
   tip FOLDER                      how easily it tips over
 
+Hand sums (NAME.calc), before there's a design or beside one
+  calc FOLDER [NAME]              work them out: units, free bodies, checks
+  handbook [WORDS]                formulas and tables to use in them, each with its source
+
 Strength (NAME.fem)
   look FOLDER                     before solving: where every joint, load and support landed
   fem FOLDER                      solve every load, at both ends of every guess, and judge the checks
@@ -34,7 +38,11 @@ Strength (NAME.fem)
 Only when it's asked for
   motion FOLDER                   how a mechanism moves: curves, springs, landings (NAME.motion)
 
+Review (NAME.brief says what it has to do)
+  review FOLDER [out.md]          run everything there is, and gather what holds, what fails and what is still open
+
 Hand over
+  parts FOLDER [out.csv]          what to buy, and what to cut each part from
   drawing FOLDER out.pdf          engineering drawings
   export FOLDER out.step          or .stl (--only PART)
 
@@ -49,6 +57,10 @@ const FILES: Record<string, string> = {
   check: "./check.ts",
   measure: "./measure.ts",
   export: "./export.ts",
+  calc: "./calc.ts",
+  handbook: "./handbook.ts",
+  parts: "./parts.ts",
+  review: "./review.ts",
   tip: "./tip.js",
   test: "./test.ts",
   catalog: "./catalog.js",

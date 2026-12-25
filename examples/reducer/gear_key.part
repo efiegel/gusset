@@ -1,0 +1,5 @@
+part "Key, 10 x 8 x 18"
+bought "Key DIN 6885 A 10 x 8 x 18"
+material "1045 cold drawn"
+bar = extrude(slot([-4, 0], [4, 0], width: 10) on xy, 8)
+frame seat = [0, 0, 0]

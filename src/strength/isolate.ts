@@ -3,6 +3,7 @@ import type { Body } from "../design.ts";
 import { closest, nameOf, reach } from "../geometry/pick.ts";
 import type { Mesh } from "../geometry/solid.ts";
 import { add, cross, dot, size, times, type Point } from "../language/shapes.ts";
+import { touch } from "./measure.js";
 
 /** One thing's force on the part, and its moment about `at`: N and N mm, in the design's axes. */
 export type Touch = { from: string; at: Point; /** the way of its pin, if it has one */ way?: Point; F: Point; M: Point };
@@ -132,6 +133,22 @@ export function land(m: Mesh, at: Point, way?: Point, neighbor?: { mesh: Mesh; o
       }
     }
     if (best && best.far < 0.5 * span) return best;
+    // Part of a face, such as where a coped tube is welded to the side of a boss
+    const boxed = (triangles: Point[][]) => ({
+        triangles,
+        low: [0, 1, 2].map((k) => Math.min(...triangles.flat().map((p) => p[k]))),
+        high: [0, 1, 2].map((k) => Math.max(...triangles.flat().map((p) => p[k]))),
+      }),
+      cut = (mesh: Mesh, by: (p: Point) => Point) =>
+        mesh.faces.flatMap((_, i) => {
+          const P = corners(mesh, i).map(by);
+          return Array.from({ length: P.length / 3 }, (_, t) => P.slice(3 * t, 3 * t + 3));
+        }),
+      met = touch(boxed(cut(m, (p) => p)), boxed(cut(neighbor.mesh, neighbor.own)));
+    if (met) {
+      const face = all.map((i) => ({ i, ...reach(m, i, met.at) })).reduce((a, b) => (b.far < a.far ? b : a));
+      return { faces: [face.i], at: face.at, on: face.at, within: met.far * 1.05 };
+    }
   }
   const near = all.map((i) => ({ i, ...reach(m, i, at) })).reduce((a, b) => (b.far < a.far ? b : a));
   return { faces: [near.i], at: near.at, on: near.at, within: 0.06 * span, guess: true };

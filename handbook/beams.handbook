@@ -1,0 +1,83 @@
+handbook "Beams and columns"
+// A stress model does all of this better once there's a design. These are for before, and to check it.
+
+rule round_bar "A round bar or tube's section"
+  source "Any strength of materials text"
+  takes d: mm
+  takes inner: mm = 0 mm
+  gives area = pi / 4 * (d^2 - inner^2)
+  gives I = pi / 64 * (d^4 - inner^4)
+  gives Z = pi / 32 * (d^4 - inner^4) / d
+  gives J = pi / 32 * (d^4 - inner^4)
+  example (d: 25 mm, inner: 21 mm).I = 9628 mm4
+
+rule flat_bar "A rectangle's section, bent along its depth"
+  source "Any strength of materials text. J: Roark, torsion of a rectangle"
+  takes wide: mm
+  takes deep: mm
+  let a = max(wide, deep)
+  let b = min(wide, deep)
+  gives area = wide * deep
+  gives I = wide * deep^3 / 12
+  gives Z = wide * deep^2 / 6
+  gives J = a * b^3 * (1/3 - 0.21 * b / a * (1 - b^4 / (12 * a^4)))
+  example (wide: 10 mm, deep: 40 mm).I = 53333 mm4
+  example (wide: 10 mm, deep: 10 mm).J = 1406 mm4
+
+rule beam_end "A beam held firmly at one end, with a load at the other"
+  source "Roark, beam tables"
+  takes load: N
+  takes long: mm
+  takes E: GPa
+  takes I: mm4
+  gives bend = load * long as N m
+  gives moves = load * long^3 / (3 * E * I)
+  example (load: 1 kN, long: 500 mm, E: 200 GPa, I: 20000 mm4).moves = 10.42 mm
+
+rule beam_between "A beam resting at both ends, with a load somewhere between. Both answers are at the load"
+  source "Roark, beam tables"
+  takes load: N
+  takes long: mm
+  takes E: GPa
+  takes I: mm4
+  takes at: mm "from either end to the load"
+  gives bend = load * at * (long - at) / long as N m
+  gives moves = load * at^2 * (long - at)^2 / (3 * E * I * long)
+  example (load: 1 kN, long: 1 m, E: 200 GPa, I: 20000 mm4, at: 500 mm).moves = 5.208 mm
+
+rule beam_spread "A beam resting at both ends, loaded evenly all along"
+  source "Roark, beam tables"
+  takes load: N/mm "for each length"
+  takes long: mm
+  takes E: GPa
+  takes I: mm4
+  gives bend = load * long^2 / 8 as N m
+  gives moves = 5 * load * long^4 / (384 * E * I)
+  example (load: 1 N/mm, long: 1 m, E: 200 GPa, I: 20000 mm4).moves = 3.255 mm
+
+rule column "The squeeze at which a real, slightly crooked column gives way"
+  source "EN 1993-1-1, 6.3.1"
+  takes long: mm
+  takes area: mm2
+  takes I: mm4 "about its weak way"
+  takes E: GPa
+  takes yield: MPa
+  takes ends: number = 1 "how long it acts: 1 pinned at both ends, 2 free at one, 0.7 held at one, 0.5 held at both"
+  takes crooked: number = 0.49 "0.21 for tube finished hot, 0.49 for most else"
+  let euler = pi^2 * E * I / (ends * long)^2
+  let slender = sqrt(area * yield / euler)
+  let half = 0.5 * (1 + crooked * (slender - 0.2) + slender^2)
+  gives load = min(1, 1 / (half + sqrt(max(0, half^2 - slender^2)))) * area * yield as kN
+  gives euler as kN
+  example (long: 2 m, area: 600 mm2, I: 200000 mm4, E: 200 GPa, yield: 355 MPa).load = 69.18 kN
+
+rule rollover "The bending at which a deep beam rolls over sideways, bent evenly and held upright only at its ends"
+  source "Timoshenko and Gere, Theory of Elastic Stability, chapter 6"
+  takes long: mm "between the places that stop it from leaning"
+  takes E: GPa
+  takes G: GPa
+  takes I_weak: mm4
+  takes J: mm4
+  takes flanges: mm = 0 mm "an I-beam's, from middle to middle"
+  gives bend = pi / long * sqrt(E * I_weak * G * J + (pi * E / long)^2 * I_weak^2 * flanges^2 / 4) as kN m
+  example (long: 2 m, E: 200 GPa, G: 77 GPa, I_weak: 7200 mm4, J: 6927 mm4).bend = 1.377 kN m

@@ -4,7 +4,7 @@ import { Fault } from "../language/words.ts";
 import type { Part, Step } from "../language/part.ts";
 import type { Axis, Edges, Face, Frame, Place, Sketch, Solid } from "../language/evaluate.ts";
 import { frame } from "../language/evaluate.ts";
-import { add, cross, dot, size, times, unit, type Area, type Mixed, type Point } from "../language/shapes.ts";
+import { add, cross, dot, runs, size, times, unit, type Area, type Mixed, type Point } from "../language/shapes.ts";
 import { base, facing, lift, onto, point, vec, type Base, type Shape } from "./engine.ts";
 
 /** Which feature a face came from, and which of its faces it is. A face where two meet flush has both. */
@@ -260,28 +260,9 @@ export class Builder {
       const tools = s.inner > 0 ? [this.join(1, outside, [this.rod(name, first, along, s.inner, size(add(last, first, -1)))])] : [outside];
       return { tools, axes: [{ at: first, along }] };
     }
-    // Straight runs, with an arc of the bend's radius in each corner. With no bend, the runs meet in a miter.
-    const spine: Shape[] = [];
-    let from = first;
-    path.slice(1).forEach((p, i) => {
-      const next = path[i + 2];
-      if (!next || !s.bend) {
-        spine.push(k.makeLineEdge(vec(from), vec(p)));
-        from = p;
-        return;
-      }
-      const u = unit(add(path[i], p, -1)),
-        v = unit(add(next, p, -1)),
-        half = Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) / 2;
-      if (half > Math.PI / 2 - 1e-4) return;
-      const back = s.bend / Math.tan(half),
-        a = add(p, u, back),
-        b = add(p, v, back),
-        middle = add(p, unit(add(u, v)), s.bend / Math.sin(half));
-      if (size(add(a, from, -1)) > 1e-6) spine.push(k.makeLineEdge(vec(from), vec(a)));
-      spine.push(k.makeArcEdge(vec(a), vec(add(middle, unit(add(p, middle, -1)), s.bend)), vec(b)));
-      from = b;
-    });
+    const spine = runs(path, s.bend).map(({ from, to, via }) =>
+      via ? k.makeArcEdge(vec(from), vec(via), vec(to)) : k.makeLineEdge(vec(from), vec(to)),
+    );
     const sweep = (r: number): Tagged => {
       const shape = k.sweep(k.makeWire([k.makeCircleEdge(vec(first), vec(along), r)]), k.makeWire(spine), s.bend ? 0 : 1);
       return { shape, tags: this.ends(shape, name, first, last) };
@@ -359,6 +340,13 @@ export class Builder {
     else this.solid = this.join(1, solid, made.tools);
     if (!this.k.subShapeCount(this.solid!.shape, "face")) throw new Fault(line, `Nothing is left after ${name}.`);
   }
+  /** The middles of the faces that a step has just left on the solid. */
+  private left(name: string): Point[] {
+    const { shape, tags } = this.solid!;
+    return this.k
+      .getSubShapes(shape, "face")
+      .flatMap((f, i) => (tags[i].some((t) => t.of === name) ? [point(this.k.getSurfaceCenterOfMass(f))] : []));
+  }
   /** Longer than the solid, whichever way it's crossed. */
   private far(from: Point) {
     const b = this.k.getBoundingBox(this.solid!.shape);
@@ -369,12 +357,32 @@ export class Builder {
     );
   }
 
+  /** An end that's cut to fit can leave a stub on its neighbor's far side. That goes. */
+  private stub(name: string, s: Extract<Step, { do: "fit" }>, line: number) {
+    const { k } = this,
+      { shape, tags } = this.solid!,
+      lumps = k
+        .getSubShapes(shape, "solid")
+        .map((shape) => ({ shape, volume: k.getVolume(shape) }))
+        .sort((a, b) => b.volume - a.volume);
+    if (lumps.length < 2) return;
+    if (lumps[1].volume > 0.2 * lumps[0].volume)
+      throw new Fault(
+        line,
+        `${name.replace(/_fit$/, "")} is cut in two by ${s.to.map((t) => t.name).join(" or ")}. List it above that one, or make it two pieces.`,
+      );
+    this.solid = { shape: lumps[0].shape, tags: k.subShapesIndexed(shape, lumps[0].shape, "face").map((i) => tags[i]) };
+  }
+
   private step(s: Step) {
     const { k } = this,
       { name, line } = s;
     if (s.do !== "add" && !this.solid) throw new Fault(line, `There's nothing to cut yet. Make something solid before ${name}.`);
-    if (s.do === "add" || s.do === "cut" || s.do === "keep")
-      return this.apply(name, { do: s.do, ...this.solidOf(name, s.solid, line) }, line);
+    if (s.do === "add" || s.do === "cut" || s.do === "keep") {
+      this.apply(name, { do: s.do, ...this.solidOf(name, s.solid, line) }, line);
+      if (s.do === "cut" && !this.left(name).length) throw new Fault(line, `${name} cuts nothing: it misses the part.`);
+      return;
+    }
     if (s.do === "through") {
       const b = this.where(s.sketch.on, line),
         far = this.far(b.at),
@@ -438,7 +446,25 @@ export class Builder {
           ...(sink ? [{ shape: sink, tags: k.getSubShapes(sink, "face").map(() => [{ of: name, name: "side" }]) }] : []),
         ];
       });
-      return this.apply(name, { do: "cut", tools, axes: spots.map((at) => ({ at, along: b.z })) }, line);
+      this.apply(name, { do: "cut", tools, axes: spots.map((at) => ({ at, along: b.z })) }, line);
+      // One that's off the part changes nothing, so nobody would notice
+      const walls = this.left(name),
+        wide = Math.max(s.d, s.counterbore?.[0] ?? 0, s.countersink?.[0] ?? 0);
+      const lost = spots.findIndex((at) => !walls.some((c) => size(cross(add(c, at, -1), b.z)) < 0.51 * wide));
+      if (lost >= 0)
+        throw new Fault(
+          line,
+          `${spots.length > 1 ? `${name}[${lost}]` : name} misses the part, at [${spots[lost].map((v) => +v.toFixed(1)).join(", ")}] mm. On a face, x runs right and y runs up as you look at it from outside.`,
+        );
+      return;
+    }
+    if (s.do === "fit") {
+      const tools = s.to.flatMap((t) => {
+        const { tools } = this.solidOf(name, t.solid, line);
+        return t.across ? tools.map((x) => ({ ...x, shape: k.mirror(x.shape, vec([0, 0, 0]), vec(t.across!)) })) : tools;
+      });
+      this.apply(name, { do: "cut", tools, axes: [] }, line);
+      return this.stub(name, s, line);
     }
     if (s.do === "copy") {
       const from = this.made.get(s.of);

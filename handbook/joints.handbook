@@ -1,0 +1,55 @@
+handbook "Pins, lugs, bolts and welds"
+
+rule lug "A plate with a pin through it, pulled straight: how far it is from each way to break"
+  source "The plain, careful form of the lug methods in Bruhn, and AISC 360 section D5"
+  takes load: N
+  takes thick: mm
+  takes hole: mm
+  takes wide: mm
+  takes edge: mm "from the hole's middle to the end"
+  takes ultimate: MPa
+  gives tears_beside = min(1, 2 * (2 * thick + 16 mm) / (wide - hole)) * (wide - hole) * thick * ultimate / load
+  gives shears_out = 2 * thick * (edge - hole / 2) * 0.6 * ultimate / load
+  gives crushes = hole * thick * ultimate / load
+  example (load: 20 kN, thick: 10 mm, hole: 12 mm, wide: 36 mm, edge: 18 mm, ultimate: 400 MPa).shears_out = 2.88
+
+rule pin "A pin through a fork and the lug between: in double shear, and bent"
+  source "Shigley, chapter 8, and the usual pin sum in aircraft texts"
+  takes load: N
+  takes d: mm
+  takes middle: mm "how thick the lug is"
+  takes side: mm "each side of the fork"
+  takes gap: mm = 0 mm "between them"
+  let bend = load / 2 * (side / 2 + middle / 4 + gap)
+  gives shear = load / 2 / (pi / 4 * d^2) as MPa
+  gives bending = 32 * bend / (pi * d^3) as MPa
+  example (load: 10 kN, d: 12 mm, middle: 10 mm, side: 6 mm, gap: 1 mm).bending = 191.6 MPa
+
+rule bolt_pull "A tightened bolt that something tries to pull apart. Give it what the joint pulls on this one bolt"
+  source "The simple joint of Shigley, chapter 8, and NASA-STD-5020"
+  takes tight: N "how hard it was tightened"
+  takes load: N
+  takes share: number = 0.25 "how much of the load the bolt feels while the joint is shut. Stiff plates and a short bolt: 0.15 to 0.35"
+  takes loose: number = 0.35 "how far a torque wrench can be out"
+  gives bolt = tight * (1 + loose) + share * load as kN
+  gives opens = tight * (1 - loose) / ((1 - share) * load)
+  example (tight: 20 kN, load: 8 kN).opens = 2.17
+
+rule bolt_twist "The torque that tightens a bolt"
+  source "The usual nut factor"
+  takes tight: N
+  takes d: mm
+  takes nut: number = 0.2 "dry. About 0.15 oiled, and any of it is only good to a third"
+  gives nut * d * tight as N m
+  example (tight: 30 kN, d: 10 mm) = 60 N m
+
+rule weld_least "The smallest fillet that doesn't cool too fast to be sound"
+  source "AISC 360, table J2.4"
+  takes thick: mm "the thinner part"
+  columns leg
+  row 0 in to 1/4 in: 1/8 in
+  row 1/4 in to 1/2 in: 3/16 in
+  row 1/2 in to 3/4 in: 1/4 in
+  row 3/4 in to 12 in: 5/16 in
+  gives leg
+  example (thick: 3/8 in).leg = 3/16 in

@@ -67,18 +67,19 @@ Indented lines under a `case` belong to it. `//` starts a comment. Every line bu
 | `idealize A, B as beam` | A line through the middle of the part's sections, which are measured all along it. Curves and tapers are fine. `(pieces: 20)` makes it finer than 12. |
 | `idealize A as plate (size: 1 in, grain: y)` | A grid through the middle of a flat or gently curved part, with the thickness found at each place. Solid wood needs its `grain`, in the part's own axes. |
 | `idealize A as block` | One rigid lump, for a part that's too chunky for either. It passes its loads on, but has no stress here. |
-| `ignore A, B "why"` | Leaves parts out. Every part must be idealized or ignored, so that none is forgotten. |
+| `ignore A, B "why"` | Leaves parts out. Every part must be idealized or ignored, so that none is forgotten. A narrower name wins: `ignore frame.bumper*` after `idealize frame.* as beam`. Stand-ins are left out by themselves. |
 | `connect A to B: HOW` | Joins two beams where they come closest. With `*`, or several parts on both sides, only the pairs that meet. If A ends inside B, as a tenon does, A's beam starts where it comes out. Offsets between their middles are kept. |
+| `connect frame.* to frame.*: rigid` | A welded frame, in one line: every pair of its pieces that meets. A block and its neighbor join where they touch. |
 | `connect A to B at PLACE, PLACE: HOW` | Joins them at those places, such as screws. A plate needs `at` or `along`. |
 | `connect A to B along: HOW` | Joins them all along, such as a glued or closely screwed edge. |
-| `support A at PLACE: rests, grips` | A foot on the floor: it can lift, and friction stops it from sliding. Plain `rests` slides freely. `fixed`, `pinned` (can turn) and `hold z` or `hold x, y` (only those ways) are bolted down: they pull as well as push. `hinge [1, 0, 0]` turns only about that axis, and `pinned, slides [0, 0, 1]` is a sleeve. |
-| `load A: 200 lb down` | Spread over the part by its volume. Several parts share one load. |
+| `support A at PLACE: rests, grips` | A foot on the floor: it can lift, and friction stops it from sliding. Plain `rests` slides freely. `fixed`, `pinned` (can turn) and `hold z`, `hold x, y` or `hold turn x` (only those ways) are bolted down: they pull as well as push. `hinge [1, 0, 0]` turns only about that axis, and `pinned, slides [0, 0, 1]` is a sleeve. |
+| `load A: 200 lb down` | Spread over the part by its volume. Several parts share one load. Sums work here, and commas join loads: `weight down, 1.5 * weight left`. |
 | `load A at PLACE within 6 in: 50 N toward [0, 1, 0]` | At a place, or spread within a distance of it. `20 ft lb about [0, 0, 1]` is a moment. |
 | `gravity off` | Leaves out the parts' own weight, which otherwise counts. |
 | `allowance 0.7 "why"` | The share of strength that's left. Several multiply. For some parts only, `allowance(arms, posts) 0.6 "Weld heat"`, or for a material, `allowance("6061-T6") 0.6 "Weld heat"`. |
 | `joint "NAME"` | A measured joint's stiffness, from `gusset catalog joint`, or a `.catalog` file in the design's folder. It goes where `turns 1..7 kN m/rad` would. |
 | `material "White oak" (E: 12.3 GPa, across: 1 GPa, G: 0.8 GPa, strength: 50 MPa)` | Overrides figures. Otherwise they come from the part's own `material` line. |
-| `check strength >= 2`, `check strength(legs) >= 2`, `check moves(top) < 5 mm`, `check bolts >= 2`, `check breaking >= 1.5`, `check weight < 20 lb` | Judged over every case, at every end of every guess. `strength` counts yielding and bowing out sideways, and `breaking` counts tearing apart, for rules that ask for both. |
+| `check strength >= 2`, `check strength(legs) >= 2`, `check moves(top) < 5 mm`, `check bolts >= 2`, `check breaking >= 1.5`, `check weight < 20 lb` | Judged over every case, at every end of every guess. `strength` counts yielding, bowing out sideways and rolling over, and `breaking` counts tearing apart, for rules that ask for both. |
 
 - **HOW** says how a joint holds:
 
@@ -90,17 +91,20 @@ Indented lines under a `case` belong to it. `//` starts a comment. Every line bu
       connect top to rail along: bears                                 rests on it: pushes, but never pulls or rubs
 
       connect link to crown at pin: hinge [1, 0, 0]                    turns only about that axis
-      connect leg to crown at bolts: pinned, bolt 3/8-16 grade 8 [1, 0, 0]  judged as that bolt, which points along x
+      connect plate to post: bolted                                    at every bolt that the assembly puts through both
+      connect rail to post: welded                                     as their weldment says
+      connect leg to crown at bolts: pinned, bolt 3/8-16 grade 8 [1, 0, 0]  judged as a bolt that isn't in the assembly
 
 - **`bolt`** goes with any joint but `bears`: its standard name, then the way it points: `M8 8.8`, `3/8-24 grade 5`, `#10-24
   grade 2`, `1/2-20 AN`, or `0.5 in grade 8` for a smooth pin or shank. Without a grade it's taken as 8.8 or grade 5. Areas
   and strengths come from the usual tables. A named thread is taken to cross the joint. Shear (at 60% of its strength) and pull are
-  judged on breaking. The holes aren't: check bearing and edge distance by hand.
+  judged on breaking together. If the holes are drawn, so is the metal round them: crushed, torn out to the nearest edge (AISC 360, J3), or stripped of its thread. `check clamped >= 1.2` asks for more: that the
+  joint neither slips nor opens, tightened no better than a wrench manages. Prying and uneven tightening aren't counted.
 - **Only `bears` and `rests` can let go.** Everything else also pulls. The command finds what really touches and prints
   `LIFTS` for the rest. If nothing is left to hold the design, the case fails with "it tips over". `bears` pushes along a
   plate's thickness, or the line between two beams. Give a direction if it can't tell, as in `bears [0, 0, 1]`.
 - **PLACE** is `top`, `bottom`, `left`, `right`, `front`, `back` or `middle` of the part, a named frame such as
-  `rail.screw_1`, a part such as `clips[0]`, or a point such as `[0, 10 in, 0]` in the whole design's axes.
+  `rail.screw_1`, a part such as `clips[0]`, or a point such as `[0, 10 in, 0]` in the whole design's axes. `rail.screw_1 + [0, 0, 20]` is moved in that frame's own directions.
 - **Copies:** `legs` means every copy, and `legs[0]` means one. `*_rail` means every part whose name ends so.
 - A load or support sits at its real place. If that's away from the part's middle line, the force also turns the part.
 - A note on a line tells the command that you mean it, and silences its warnings about that line.
@@ -124,9 +128,9 @@ Indented lines under a `case` belong to it. `//` starts a comment. Every line bu
 - **Screws into wood** often decide a design that hangs on a wall. SUPPORTS at the end lists what each must hold, and `gusset catalog lag` what each
   can: the pull for each in of thread, with its margin already in it.
 - **Say places by name,** as in `at skeleton.hinge`, or a typed `[0, -2.3 in, 34 in]` stays behind when a size changes. Points on a part work too.
-- **A frame of welded tubes** needs each tube as its own part. One part that holds them all can't become beams.
+- **A frame of welded tubes** is a `.weld` file. One part that holds them all can't become beams.
 - **PARTS** at the end lists what works hardest, and what has weight to spare. If a size changes nothing, it isn't what governs.
-- **Compare it with a hand sum**, such as force times distance at the worst joint.
+- **Compare it with a hand sum**, such as force times distance at the worst joint: `gusset guide calc`. Loads that take some working out belong there too, and this file can use them by name.
 - **Heed the warnings.** A stubby part makes a poor beam. A volume far from 100% means that the stand-in doesn't fit.
 
 ## Solid parts
@@ -152,12 +156,13 @@ r.moves("legs"); r.factor("barrel"); r.part("crown", "Side");           // mm, f
 
 ## What it leaves out
 
-- The strength of glue, tenons, screws and welds, and stress at sharp corners. It says what a joint carries, not whether it holds.
+- The strength of glue, tenons and screws, and stress at sharp corners. It says what a joint carries, not whether it holds.
 - Friction between parts, gaps, the ends of slots, large movements, yielding, impact and vibration.
 - A foot touches at the middle of its leg, not its edge, so a model tips a little sooner than the real thing. `tip` uses the edges.
-- Thin plates that wrinkle, and a deep beam that rolls over. Struts are covered: `strength` lets every beam start a little crooked and
+- Thin plates that wrinkle. Struts are covered: `strength` lets every beam start a little crooked and
   bend on as it's squeezed, in the shapes in which the whole structure would bow (EN 1993-1-1, 5.3.2). On five steel tubes that were
-  tested until they failed, it fell between where each began to give and where it broke.
+  tested until they failed, it fell between where each began to give and where it broke. A deep beam that twists and rolls over is covered the same way, with where the load sits on it, above or below.
+  It's within 1% of Timoshenko's strips. An I-beam that's a named `section()` counts its flanges too. One that's drawn by hand doesn't, so it comes out weaker than it is.
 - Plates near a screw are rough: the stress there depends on the grid. Look at the wider pattern.
 - For wood, splitting and shear along the grain. Its shear and cross-grain figures are typical ones unless you give them.
 
@@ -181,7 +186,7 @@ check fatigue >= 1
 
 | | |
 |---|---|
-| `weld LEG [FILLER]` | A fillet all around the end of a beam: a tube on a plate, a boss or another tube. The leg is its size on the drawing, and the filler is `E70` unless you say, or a strength such as `190 MPa`. Judged on breaking, at 60% of the filler's strength, so a factor of 2 is the usual allowable. The metal beside a weld in aluminum or hard steel is softer, and this doesn't know that: use `allowance`. |
+| `weld LEG [FILLER]` | A fillet all around the end of a beam: a tube on a plate, a boss or another tube. The leg is its size on the drawing, and the filler is `E70` unless you say, or a strength such as `190 MPa`. Judged on breaking, at 60% of the filler's strength, so a factor of 2 is the usual allowable. Prefer `welded`, which takes the size from the weldment, follows the real seam and judges the thinner metal beside it too. The metal beside a weld in aluminum or hard steel is softer, and this doesn't know that: use `allowance`. |
 | `component "NAME" [axis]` | A bought part from the catalog, judged on its maker's rating. The axis is the one it turns about. `gusset catalog bearing` lists them. Put others in `NAME.catalog` in the design's folder. It says whether a rating means "don't pass this in use" or "it breaks here". |
 | `repeats "CASE": N times` | From nothing to that load and back. With two cases, from one to the other. Several lines add up. |
 | `allowance fatigue` | How much of a polished sample's endurance the real part keeps. Beams don't see holes, corners and rough ends, so you must say. Roughly 0.7 for smooth machined parts, 0.5 with an ordinary hole or a sawn end, and less at anything sharp. |

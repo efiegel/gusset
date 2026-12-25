@@ -1,0 +1,15 @@
+weldment "Crane boom"
+units in
+material "A992"
+color "#e0a82e"
+made by saw, drill, then weld
+size long = 120 "Reach, with the trolley's stop"
+weld 5/16 in "E70"
+beam = bar([[0, -3/4, 0], [0, -long, 0]], section("W10x22"))
+material "A36"
+plate = extrude(rect(8, 17, corner: 1/2) on xz(-3/4), 3/4)
+holes = hole(plate.front, at: [[-2.75, -6.5], [2.75, -6.5], [-2.75, 2], [2.75, 2], [-2.75, 6.5], [2.75, 6.5]], d: 13/16)
+stop = extrude(rect(4, 3, center: [0, -3.4]) on xz(-long - 1/2), 1/2)
+frame back = [0, 0, 0] along -y
+frame bolts = axis(holes, plate.front)
+frame hook = [0, 6 - long, -5.1]

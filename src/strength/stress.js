@@ -30,13 +30,34 @@ export const models = (folder) =>
 
 export async function stress(folder, name = models(folder)[0], { pose } = {}) {
   if (!name) throw Error(`${folder} has no stress model yet. Write one as NAME.fem: see gusset guide stress.`);
-  const found = await survey(openDesign(folder), pose);
-  return new Model(found, readFileSync(join(folder, `${name}.fem`), "utf8"), {});
+  const text = await worked(folder, readFileSync(join(folder, `${name}.fem`), "utf8"));
+  return new Model(await survey(openDesign(folder), pose), text, {});
+}
+/** A model's text with every result that it takes from a calc sheet written out: with sizing.calc, sizing.mesh.along is 617.4 N. */
+async function worked(folder, text) {
+  const sheets = readdirSync(folder).flatMap((f) => (f.endsWith(".calc") ? [f.slice(0, -5)] : []));
+  for (const sheet of sheets) {
+    const use = new RegExp(String.raw`(?<![\w."])${sheet}((?:\.[A-Za-z_]\w*)+)(?=[^"]*(?:"[^"]*"[^"]*)*$)`, "gm");
+    if (!use.test(text)) continue;
+    if (/\bsolved\s*\(/.test(readFileSync(join(folder, `${sheet}.calc`), "utf8")))
+      throw Error(
+        `${sheet}.calc looks at a stress model with solved(), so a stress model can't take its loads from it. Compare in a sheet of its own.`,
+      );
+    const { calc } = await import("../hand/calc.ts"), // which reads stress models too
+      { result } = await calc(folder, sheet);
+    text = text.replace(use, (all, path) => {
+      const got = result(path.slice(1));
+      if (!got) throw Error(`${sheet}.calc has no amount called ${path.slice(1)}.`);
+      return got;
+    });
+  }
+  return text;
 }
 
 const HOLDS = {
-  bolts: "No joint has a bolt. Add one, as in: pinned, bolt 0.25 inch [1, 0, 0].",
-  welds: "No joint has a weld. Add one, as in: rigid, weld 3 mm E70.",
+  bolts: "No joint has a bolt. Put it in the assembly and say bolted, or add one here, as in: pinned, bolt 0.25 inch [1, 0, 0].",
+  clamped: "No joint has a bolt with a thread and a grade. Put it in the assembly, and say bolted.",
+  welds: "No joint has a weld. Put it in the weldment and say welded, or add one here, as in: rigid, weld 3 mm E70.",
   components: 'No joint has a component. Add one, as in: pinned, component "SKF 6004" [1, 0, 0].',
 };
 /** Checks where more is better: they give a factor. */
@@ -85,7 +106,7 @@ export class Model {
   /** What the design weighs, in N: all of it, ignored parts included, or the parts that match. */
   weight(part = "*") {
     let g = 0;
-    for (const [n, b] of this.found.bodies) if (matches(part, n)) g += b.grams ?? 0;
+    for (const [n, b] of this.found.bodies) if (matches(part, n) && (part !== "*" || b.part.about.stands === undefined)) g += b.grams ?? 0;
     return (g / 1000) * 9.80665;
   }
   /** Points, beams, plates and joints, ready to solve. */

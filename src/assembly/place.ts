@@ -2,10 +2,13 @@
 import { cross, dot, add, size, times, type Point } from "../language/shapes.ts";
 import { parse, type File } from "../language/parse.ts";
 import { Fault, UNITS } from "../language/words.ts";
-import { readAssembly, type Link } from "../language/assembly.ts";
+import { readAssembly, type BoltAt, type Buy, type Link } from "../language/assembly.ts";
 import { readPart, type Part, type Size } from "../language/part.ts";
+import { readWeldment } from "../language/weldment.ts";
 import { out, type Axis, type Frame } from "../language/evaluate.ts";
 
+/** Where a design starts. */
+export const ENTRIES = ["main.asm", "main.part", "main.weld"];
 /** Files by name, such as "arm.part", with their text. */
 export type Files = Record<string, string>;
 export type Placed = {
@@ -33,12 +36,22 @@ const back = (f: Frame): Frame => {
   const to = (p: Point) => [dot(p, f.x), dot(p, y(f)), dot(p, f.z)];
   return { is: "frame", at: times(to(f.at), -1), z: to([0, 0, 1]), x: to([1, 0, 0]) };
 };
-const move = (l: Link, q: number): Frame =>
-  l.does === "slides"
-    ? { ...START, at: [0, 0, q] }
-    : l.does === "turns"
-      ? { ...START, x: [Math.cos(q * rad), Math.sin(q * rad), 0] }
-      : START;
+const move = (l: Link, q: number, turn: Point): Frame =>
+  l.does === "any"
+    ? spun(turn)
+    : l.does === "slides"
+      ? { ...START, at: [0, 0, q] }
+      : l.does === "turns"
+        ? { ...START, x: [Math.cos(q * rad), Math.sin(q * rad), 0] }
+        : START;
+/** Turned about a direction, by its length in radians. */
+function spun(turn: Point): Frame {
+  const a = size(turn);
+  if (a < 1e-12) return START;
+  const n = times(turn, 1 / a),
+    by = (v: Point) => add(add(times(v, Math.cos(a)), cross(n, v), Math.sin(a)), n, dot(n, v) * (1 - Math.cos(a)));
+  return { ...START, z: by([0, 0, 1]), x: by([1, 0, 0]) };
+}
 const FACING: Frame = { is: "frame", at: [0, 0, 0], z: [0, 0, -1], x: [1, 0, 0] };
 
 /** A size set by the file above takes that file's reason. */
@@ -47,11 +60,15 @@ const because = <T extends { sizes: Size[] }>(a: T, whys: Record<string, string>
   return a;
 };
 
-type Built = { parts: Placed[]; joints: Joint[]; frames: Map<string, Frame> };
+type Built = { parts: Placed[]; joints: Joint[]; frames: Map<string, Frame>; buys: Buy[]; bolts: BoltAt[] };
 
-export function place(files: Files, findAxis: FindAxis, pose: Record<string, number> = {}): { parts: Placed[]; joints: Joint[] } {
-  const main = ["main.asm", "main.part"].find((f) => f in files);
-  if (!main) throw Error("A design needs a main.asm or a main.part.");
+export function place(
+  files: Files,
+  findAxis: FindAxis,
+  pose: Record<string, number> = {},
+): { parts: Placed[]; joints: Joint[]; buys: Buy[]; bolts: BoltAt[] } {
+  const main = ENTRIES.find((f) => f in files);
+  if (!main) throw Error("A design needs a main.asm, or a main.part or main.weld.");
   /** Reads a file. A mistake in it says which file it's in. */
   const read = <T>(name: string, work: () => T): T => {
     try {
@@ -71,9 +88,27 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
       const key = JSON.stringify([name, given, whys]),
         have = alike.get(key);
       if (have) return have;
+      if (file.kind === "weldment") {
+        const w = because(readWeldment(file, given), whys),
+          made: Built = { parts: [], joints: [], frames: new Map(Object.entries(w.frames)), buys: [], bolts: [] };
+        // Its own points stand on a skeleton with the weldment's name
+        if (made.frames.size)
+          made.parts.push({
+            name: "",
+            file: name,
+            part: { ...readPart(`part "${w.title}"`), sizes: w.sizes, frames: w.frames },
+            at: START,
+          });
+        for (const { name: n, part, mirror } of w.pieces) {
+          made.parts.push({ name: n, file: name, part: because(part, whys), at: START, ...(mirror && { mirror }) });
+          for (const [k, f] of Object.entries(part.frames)) if (!mirror) made.frames.set(k, f.is === "axis" ? findAxis(part, f) : f);
+        }
+        alike.set(key, made);
+        return made;
+      }
       const part = because(readPart(file, given), whys),
         frames = new Map(Object.entries(part.frames).map(([k, f]) => [k, f.is === "axis" ? findAxis(part, f) : f]));
-      const made: Built = { parts: [{ name: "", file: name, part, at: START }], joints: [], frames };
+      const made: Built = { parts: [{ name: "", file: name, part, at: START }], joints: [], frames, buys: [], bolts: [] };
       alike.set(key, made);
       return made;
     });
@@ -83,12 +118,12 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
       mm = UNITS[source.units][1],
       built = new Map<string, Built>();
     for (const u of a.uses) {
-      const file = [`${u.file}.part`, `${u.file}.asm`].find((f) => f in files);
-      if (!file) throw new Fault(u.line, `There's no file called ${u.file}.part or ${u.file}.asm.`);
+      const file = ["part", "weld", "asm"].map((k) => `${u.file}.${k}`).find((f) => f in files);
+      if (!file) throw new Fault(u.line, `There's no file called ${u.file}.part, ${u.file}.weld or ${u.file}.asm.`);
       // What a size is given is a plain number here. Only the other file knows whether it's a length, to turn into mm.
       const kinds = read(file, () => {
         const inner = text(file);
-        return new Map((inner.kind === "part" ? readPart(inner) : readAssembly(inner)).sizes.map((s) => [s.name, s.kind]));
+        return new Map((inner.kind === "assembly" ? readAssembly(inner) : readPart(inner)).sizes.map((s) => [s.name, s.kind]));
       });
       const sizes = Object.fromEntries(Object.entries(u.given).map(([k, v]) => [k, kinds.get(k) === "length" ? v * mm : v]));
       const names = u.copies ? Array.from({ length: u.copies }, (_, k) => `${u.name}[${k}]`) : [u.name];
@@ -100,14 +135,20 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
         );
         const b = one(file, sizes, u.whys, below),
           m = u.mirror;
-        if (m && b.parts.length > 1) throw new Fault(u.line, "Only a part can be mirrored, not an assembly.");
+        if (m && !file.endsWith(".part") && !file.endsWith(".weld"))
+          throw new Fault(u.line, "A part or a weldment can be mirrored, but not an assembly.");
         const over = (p: Point) => add(p, m!, -2 * dot(p, m!));
         built.set(
           n,
           m
             ? {
                 ...b,
-                parts: b.parts.map((p) => ({ ...p, mirror: m })),
+                parts: b.parts.map((p) => {
+                  const n = p.mirror; // turned over twice is only turned round
+                  if (!n) return { ...p, mirror: m };
+                  const round = (v: Point) => over(add(v, n, -2 * dot(v, n)));
+                  return { ...p, mirror: undefined, at: { ...START, z: round(START.z), x: round(START.x) } };
+                }),
                 frames: new Map([...b.frames].map(([k, f]) => [k, { is: "frame", at: over(f.at), z: over(f.z), x: over(f.x) }])),
               }
             : b,
@@ -129,6 +170,8 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
     };
     const top = (r: Link["base"]) => /^\w+(?:\[\d+\])?/.exec(r.part)?.[0] ?? "",
       ends = a.links.map((l) => ({ l, base: frameOf(l.base, l.line), moving: frameOf(l.moving, l.line) }));
+    /** How each ball joint stands. It has no angle that anyone sets: it follows. */
+    const balls = new Map(a.links.filter((l) => l.does === "any" && !l.closes).map((l) => [l, [0, 0, 0]]));
     const lay = (q: Map<Link, number>) => {
       const at = new Map<string, Frame>([["", START]]),
         held = new Set(ends.filter((e) => !e.l.closes).map((e) => top(e.l.moving))),
@@ -138,7 +181,7 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
         more = false;
         for (const { l, base, moving } of ends) {
           if (l.closes || at.has(top(l.moving)) || !at.has(top(l.base))) continue;
-          const joint = inside(inside(at.get(top(l.base))!, base), move(l, q.get(l) ?? l.at));
+          const joint = inside(inside(at.get(top(l.base))!, base), move(l, q.get(l) ?? l.at, balls.get(l) ?? [0, 0, 0]));
           at.set(top(l.moving), inside(l.facing ? inside(joint, FACING) : joint, back(moving)));
           more = true;
         }
@@ -152,6 +195,11 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
         throw Error(`There's no joint called ${k}. Joints: ${a.links.flatMap((l) => l.name ?? []).join(", ") || "none"}.`);
     const closing = ends.filter((e) => e.l.closes),
       free = a.links.filter((l) => l.free && !l.closes);
+    /** Everything that closing the linkages may change. */
+    const loose: { get: () => number; set: (v: number) => void }[] = [
+      ...free.filter((l) => l.does !== "any").map((l) => ({ get: () => q.get(l)!, set: (v: number) => void q.set(l, v) })),
+      ...[...balls.values()].flatMap((b) => [0, 1, 2].map((i) => ({ get: () => b[i], set: (v: number) => void (b[i] = v) }))),
+    ];
     if (closing.length) {
       const gaps = () => {
         // each closing joint's ends must meet, with their axes in line
@@ -161,6 +209,7 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
             o = inside(at.get(top(l.moving))!, moving),
             tilt = cross(p.z, times(o.z, l.facing ? -1 : 1)),
             off = add(o.at, p.at, -1);
+          if (l.does === "any") return off;
           return [...(l.does === "slides" ? add(off, p.z, -dot(off, p.z)) : off), ...times(tilt, 100)];
         });
       };
@@ -168,23 +217,23 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
       const close = () => {
         now = gaps();
         for (let k = 0; k < 60 && size(now) > 1e-9; k++) {
-          const slope = free.map((l) => {
-            const was = q.get(l)!;
-            q.set(l, was + 1e-5);
+          const slope = loose.map((l) => {
+            const was = l.get();
+            l.set(was + 1e-5);
             const g = gaps();
-            q.set(l, was);
+            l.set(was);
             return g.map((v, i) => (v - now[i]) / 1e-5);
           });
           const by = least(slope, times(now, -1)),
-            was = free.map((l) => q.get(l)!);
+            was = loose.map((l) => l.get());
           let better = false;
           for (let step = 1; step > 1e-4 && !better; step /= 2) {
-            free.forEach((l, i) => q.set(l, was[i] + step * by[i]));
+            loose.forEach((l, i) => l.set(was[i] + step * by[i]));
             const g = gaps();
             if ((better = size(g) < size(now))) now = g;
           }
           if (!better) {
-            free.forEach((l, i) => q.set(l, was[i]));
+            loose.forEach((l, i) => l.set(was[i]));
             break;
           }
         }
@@ -201,22 +250,24 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
     }
     for (const l of asked) q.set(l, pose[l.name!]);
     const at = lay(q),
-      loose = [...built.keys()].filter((n) => !at.has(n));
-    if (loose.length)
+      adrift = [...built.keys()].filter((n) => !at.has(n));
+    if (adrift.length)
       throw new Fault(
-        a.uses.find((u) => loose[0].startsWith(u.name))!.line,
-        `Nothing holds ${loose.join(", ")}. Put it on something, or give it a joint.`,
+        a.uses.find((u) => adrift[0].startsWith(u.name))!.line,
+        `Nothing holds ${adrift.join(", ")}. Put it on something, or give it a joint.`,
       );
-    const all: Built = { parts: [], joints: [], frames: new Map() };
+    const all: Built = { parts: [], joints: [], frames: new Map(), buys: [...a.buys], bolts: [...a.bolts] };
     for (const [n, b] of built) {
       const here = at.get(n)!;
+      all.buys.push(...b.buys);
+      all.bolts.push(...b.bolts.map((o) => ({ ...o, name: `${n}.${o.name}`, at: { ...o.at, part: o.at.part ? `${n}.${o.at.part}` : n } })));
       all.parts.push(...b.parts.map((p) => ({ ...p, name: p.name ? `${n}.${p.name}` : n, at: inside(here, p.at) })));
       for (const [k, f] of b.frames) all.frames.set(`${n}.${k}`, inside(here, f));
       all.joints.push(...b.joints.map((j) => ({ ...j, name: `${n}.${j.name}` })));
     }
     for (const [k, r] of Object.entries(a.frames)) all.frames.set(k, inside(at.get(top(r))!, frameOf(r, 1)));
     for (const l of a.links)
-      if (l.name && l.does !== "holds" && !l.closes)
+      if (l.name && (l.does === "turns" || l.does === "slides") && !l.closes)
         all.joints.push({
           name: l.name,
           does: l.does,
@@ -226,8 +277,8 @@ export function place(files: Files, findAxis: FindAxis, pose: Record<string, num
         });
     return all;
   };
-  const { parts, joints } = one(main, {}, {}, pose);
-  return { parts: parts.map((p) => ({ ...p, name: p.name || p.part.title })), joints };
+  const { parts, joints, buys, bolts } = one(main, {}, {}, pose);
+  return { parts: parts.map((p) => ({ ...p, name: p.name || p.part.title })), joints, buys, bolts };
 }
 
 /** The smallest change that comes closest to `want`, for columns `a`. */

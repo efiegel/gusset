@@ -1,7 +1,7 @@
 // Real designs made with an earlier, separate program, against what it said about their volumes, places, stresses and motion.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build, openDesign, type Built } from "../src/design.ts";
 import { clashes } from "../src/assembly/clash.ts";
@@ -17,7 +17,7 @@ const here = new URL(".", import.meta.url),
 const places = new Map(
     ["designs/", "../examples/"].flatMap((p) => readdirSync(new URL(p, here)).map((n) => [n, fileURLToPath(new URL(p + n, here))])),
   ),
-  names = [...places.keys()],
+  names = [...places.keys()].filter((n) => existsSync(new URL(`expected/${n}.json`, here))), // the others came later
   folder = (n: string) => places.get(n)!;
 /** Not the same on purpose. */
 const CHANGED: Record<string, string> = {

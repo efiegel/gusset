@@ -1,0 +1,8 @@
+part "Rear hub"
+bought "Rear hub, 1-1/4 in bore, keyed, for a 5 in rim"
+mass 0.7 kg
+color "#b9bcc0"
+flange = extrude(circle(d: 100) on yz, 8)
+barrel = extrude(circle(d: 50) on yz(-60), 60)
+bore = hole(flange.right, at: [0, 0], d: 31.75)
+frame face = [8, 0, 0] along x

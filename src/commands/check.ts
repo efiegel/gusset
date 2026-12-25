@@ -1,5 +1,6 @@
 // Whether everything fits: as it stands, through a joint's travel, or at both ends of every size's range.
-import { clashes, type Clash } from "../assembly/clash.ts";
+import { clashes, loose, type Clash } from "../assembly/clash.ts";
+import { troubles } from "../assembly/bolts.ts";
 import { build, openDesign, readPose, setSize, sizes, type Design } from "../design.ts";
 import { quit } from "./done.ts";
 import { long, split, spot } from "./words.ts";
@@ -21,11 +22,18 @@ export default async function run(args: string[]) {
     found = await clashes(built);
   for (const p of built.problems) console.log(`WARNING ${p}`);
   for (const c of found) console.log(`CLASH ${say(design, c)}`);
+  const adrift = await loose(built);
+  for (const { name, near } of adrift)
+    console.log(
+      `LOOSE ${name} isn't joined to the rest of its weldment${near ? `: it's ${long(design, near.gap)} from ${near.pair.find((n) => n !== name)}` : ""}.`,
+    );
+  const amiss = troubles(built, (v) => long(design, v));
+  for (const { text, count } of amiss) console.log(`BOLT ${text}${count > 1 ? `, on ${count} of them` : ""}`);
   if (!found.length)
     console.log(
-      `No clashes: ${built.bodies.length} parts, checked by their exact shapes, ${opt.pose ? `at ${opt.pose}` : "as they stand"}.`,
+      `No clashes: ${built.bodies.length} parts, checked by their exact shapes, ${built.bolts.length && !amiss.length ? "with every bolt in its hole, " : ""}${opt.pose ? `at ${opt.pose}` : "as they stand"}.`,
     );
-  return found.length ? 2 : 0;
+  return found.length || adrift.length || amiss.length ? 2 : 0;
 }
 
 const say = (d: Design, c: Clash) => `${c.pair.join(" and ")}: about ${long(d, c.deep)} deep, near ${spot(d, c.at)}`;

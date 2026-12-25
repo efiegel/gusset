@@ -1,0 +1,24 @@
+// The post, with its foot and the plate that the boom bolts to
+weldment "Crane post"
+units in
+material "A500-C"
+color "#e0a82e"
+made by saw, drill, then weld
+size tall = 120 "Floor to the top"
+size boom_z = 110 "Middle of the boom"
+weld 5/16 in "E70"
+post = bar([[0, 0, 1], [0, 0, tall]], section("HSS 10x10x3/8"))
+material "A36"
+foot = extrude(rect(22, 22, corner: 1) on xy, 1)
+anchors = hole(foot.top, at: [[-9, -9], [9, -9], [-9, 9], [9, 9]], d: 15/16)
+head = extrude(rect(9, 17, center: [0, boom_z], corner: 1/2) on xz(-5), -3/4)
+rib_f = extrude(polygon([[-10.5, 1], [-5, 1], [-5, 11]]) on yz(-1/4), 1/2)
+rib_b = copy(rib_f, across: y)
+rib_l = extrude(polygon([[-10.5, 1], [-5, 1], [-5, 11]]) on xz(-1/4), 1/2)
+rib_r = copy(rib_l, across: x)
+frame anchor_1 = [-9, -9, 0]
+frame anchor_2 = [9, -9, 0]
+frame anchor_3 = [-9, 9, 0]
+frame anchor_4 = [9, 9, 0]
+frame face = [0, -5.75, boom_z] along -y
+bolts = hole(head.front, at: [[-2.75, boom_z - 6.5], [2.75, boom_z - 6.5], [-2.75, boom_z + 2], [2.75, boom_z + 2], [-2.75, boom_z + 6.5], [2.75, boom_z + 6.5]], d: 13/16)

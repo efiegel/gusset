@@ -1,0 +1,12 @@
+part "Gear, 80 teeth"
+material "4140 steel"
+made by turn, broach, hob
+size bore = 32
+
+rim = extrude(circle(d: 160) - circle(d: bore) on yz, -10..10)
+web = cut(extrude(circle(d: 136) - circle(d: 56) on yz, 4..10))
+web_back = cut(extrude(circle(d: 136) - circle(d: 56) on yz, -10..-4))
+keyway = cut(extrude(rect(10, 10, center: [0, bore / 2 - 1.7]) on yz, -10..10))
+note rim.sides "Module 2, 20 degrees. Drawn at its pitch circle"
+frame middle = [0, 0, 0]
+frame pitch = [0, -80, 0]

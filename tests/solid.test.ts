@@ -1,8 +1,10 @@
 // Solid parts: against answers that are known, against CalculiX, and that it owns up when it isn't sure. How the rest was checked is in validation/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { build, exact, fromFiles, type Body } from "../src/design.ts";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { build, exact, fromFiles, openDesign, type Body } from "../src/design.ts";
 import { engine } from "../src/geometry/engine.ts";
 import { nameOf, pick, reach } from "../src/geometry/pick.ts";
 import { look, type Limits } from "../src/solid/look.ts";
@@ -13,7 +15,7 @@ import { Growing } from "../src/solid/grow.ts";
 import { Levels, room } from "../src/solid/levels.ts";
 import { prepare } from "../src/solid/solve.ts";
 import { land } from "../src/strength/isolate.ts";
-import { readTest } from "../src/strength/bench.ts";
+import { readTest, runTest } from "../src/strength/bench.ts";
 
 const near = (got: number, want: number, within: number, what: string) =>
   assert.ok(Math.abs(got / want - 1) <= within, `${what}: ${got}, expected ${want}`);
@@ -82,6 +84,34 @@ test("A bar held at one end", async () => {
   near(f.peak, (6 * 500 * 200) / (20 * 30 ** 2), 0.07, "bending"); // right at the wall there's a sharp rim, so it's read a little way out
   near(f.moves, (500 * 200 ** 3) / (3 * 200000 * ((20 * 30 ** 3) / 12)) + (1.2 * 500 * 200) / (76923 * 600), 0.01, "movement, with shear");
   await assert.rejects(solve(body, F, ["b.left"], {}, [0]), /Nothing stops this part/);
+});
+
+test("How far the loads move, on a part that nothing holds", async () => {
+  const body = await made("b = extrude(rect(200, 20) on xy, 20)"),
+    {
+      found: [f],
+    } = await solve(body, pull(body, 40000));
+  near(f.moves, 0.1, 0.02, "it stretches by F L / A E"); // 40 kN * 200 mm / (400 mm2 * 200 GPa)
+});
+
+test("A load that acts well off its face gets a note", async () => {
+  const says = async (at: string) => {
+    const folder = mkdtempSync(join(tmpdir(), "gusset-"));
+    writeFileSync(join(folder, "main.part"), 'part "Bar"\nmaterial "mild steel"\nb = extrude(rect(200, 20) on xy, 20)');
+    writeFileSync(
+      join(folder, "pull.test"),
+      `test "Pull"\ncase "Pull"\n  load b.left at ${at}: [-1, 0, 0] kN\n  load b.right: [1, 0, 0] kN\ncheck moves < 0.5 mm`,
+    );
+    const design = openDesign(folder),
+      { notes, verdicts } = await runTest(design, await build(design), "pull");
+    assert.deepEqual(
+      verdicts.map((v) => [v.kind, v.ok]),
+      [["moves", "holds"]],
+    );
+    return notes.join(" ");
+  };
+  assert.match(await says("[-100, 60, 10]"), /Line 3: this load acts 50 mm away from b.left/);
+  assert.doesNotMatch(await says("[-100, 2, 10]"), /acts/);
 });
 
 test("Out of time, it says so, and how high it might be", async () => {

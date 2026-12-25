@@ -36,11 +36,11 @@ export default async function run(args) {
     );
     throw new Done(1);
   }
-  const { build, openDesign, readPose } = await import("../design.ts");
+  const { build, matches, openDesign, readPose } = await import("../design.ts");
   const { bodies, problems } = await build(openDesign(folder), { pose: readPose(opt.pose) });
   for (const p of problems) console.log(`WARNING ${p}`);
   const only = opt.only?.split(",");
-  const missing = [...(only ?? []), ...Object.keys(chosen)].filter((n) => !bodies.some((b) => b.name === n));
+  const missing = [...(only ?? []), ...Object.keys(chosen)].filter((n) => !bodies.some((b) => matches(n, b.name)));
   if (missing.length) {
     console.log(`ERROR There's no part called ${missing.join(" or ")}. Parts: ${bodies.map((b) => b.name).join(", ")}`);
     throw new Done(2);
@@ -53,7 +53,7 @@ export default async function run(args) {
     B = [],
     looks = [];
   for (const b of bodies) {
-    if (only && !only.includes(b.name)) continue;
+    if (only && !matches(opt.only, b.name)) continue;
     const m = b.mesh,
       M = b.matrix,
       k = looks.length;

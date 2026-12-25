@@ -10,10 +10,11 @@ export default async function run(args: string[]) {
     design = openDesign(folder),
     built = await build(design, { pose: readPose(opt.pose) });
   const size = (b: (typeof built.bodies)[0]) => b.solid.high.map((v, k) => v - b.solid.low[k]);
+  const real = built.bodies.filter((b) => b.part.about.stands === undefined);
   console.log(
-    `${design.title}: ${built.bodies.length} part${built.bodies.length === 1 ? "" : "s"}, ${weight(
+    `${design.title}: ${real.length} part${real.length === 1 ? "" : "s"}, ${weight(
       design,
-      built.bodies.reduce((s, b) => s + b.grams, 0),
+      real.reduce((s, b) => s + b.grams, 0),
     )}`,
   );
   for (const { name, count, item: b } of alike(
@@ -26,7 +27,7 @@ export default async function run(args: string[]) {
         .map((v) => long(design, v))
         .join(
           " x ",
-        )}, ${weight(design, b.grams)}${count > 1 ? " each" : ""}, ${b.material ?? "no material"}${b.solid.pieces > 1 ? `, in ${b.solid.pieces} separate pieces` : ""}`,
+        )}, ${weight(design, b.grams)}${count > 1 ? " each" : ""}, ${b.part.about.stands !== undefined ? `stands for ${b.part.about.stands}, and isn't counted` : (b.material ?? (b.part.about.bought !== undefined ? "bought" : "no material"))}${b.solid.pieces > 1 ? `, in ${b.solid.pieces} separate pieces` : ""}`,
     );
   if (built.joints.length)
     console.log(

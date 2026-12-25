@@ -1,0 +1,15 @@
+part "Housing"
+material "6061-T6"
+made by mill
+size apart = 100
+size wall = 16 "Room for an M6 thread with metal all round it"
+
+box = extrude(rect(220 + 2 * wall, 176 + 2 * wall, center: [80, 0], corner: 16) on yz, -14..52)
+pocket = cut(extrude(rect(220, 176, center: [80, 0], corner: 12) on yz, 12..52))
+seats = cut(extrude(repeat(circle(d: 52), at: [[0, 0], [apart, 0]]) on yz, -7.5..12))
+way_out = cut(extrude(circle(d: 38) on yz, -14..-7.5))
+rim = hole(box.right, at: [[-22, -96], [80, -96], [182, -96], [-38, 0], [198, 0], [-22, 96], [80, 96], [182, 96], [-38, 60], [198, 60], [-38, -60], [198, -60]], tap: "M6", depth: 16)
+feet = hole(box.bottom, at: [[-4, 20], [-4, -180], [42, 20], [42, -180]], tap: "M8", depth: 12)
+note seats.sides "K7, both bored in one setting"
+frame fast = [0, 0, 0]
+frame slow = [0, apart, 0]

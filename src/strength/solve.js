@@ -6,7 +6,7 @@
 //   joints: [{ ends: [i, j], at: [x, y, z], axes: [[..], [..], [..]], k: [6] }]    N/mm and N mm/rad
 //   plates: [{ corners: [i, j, k, l], t, E1, E2, nu, G12, G13, G23, along: [..] }]
 //   held:   [[node, movement 0 to 5], ...]
-//   loads:  [[node, [fx, fy, fz, mx, my, mz]], ...]                                N and N mm
+//   loads:  [[node, [fx, fy, fz, mx, my, mz]], ...]                                N and N mm. Buckling also reads a fourth item: how far off the node it acts
 // }
 import { readFileSync } from "node:fs";
 

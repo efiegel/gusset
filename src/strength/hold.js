@@ -1,6 +1,9 @@
 // What holds a joint together, judged by what goes through it: a bolt, a weld or a bought component.
 // Each gives { kind, text, factor, across, along }: how many times bigger the joint's force could be.
+import { clear } from "../assembly/bolts.ts";
+import { preload } from "../catalog/bolts.js";
 import { add, cross, dot, length, sub, unit } from "./measure.js";
+import { carried } from "./seam.js";
 
 /** How a joint's force splits along a direction and across it. */
 const parted = (F, way) => {
@@ -16,20 +19,66 @@ const parted = (F, way) => {
   };
 };
 
-/** A bolt is judged on breaking: across it, at 60% of its strength in pull, and along it, through the thread. */
-export function bolt(o, { a, b }, F) {
-  const apart = sub(b.real.center, a.real.center),
+/** How hard the parts are pulled apart along a bolt, and how hard they're pushed across it. */
+function pulled(o, { a, b }, F) {
+  const apart = o.on?.every(Boolean) ? o.way.map((v) => v * (o.on[1].low - o.on[0].low)) : sub(b.real.center, a.real.center),
     side = dot(apart, o.way),
     aimed = Math.abs(side) > 0.05 * length(apart);
   // Being squeezed doesn't load a bolt: the parts press on each other.
-  const along = aimed ? Math.max(0, dot(F, o.way) * Math.sign(side)) : Math.abs(dot(F, o.way)),
-    { across } = parted(F, o.way);
+  return { along: aimed ? Math.max(0, dot(F, o.way) * Math.sign(side)) : Math.abs(dot(F, o.way)), across: parted(F, o.way).across };
+}
+
+/**
+ * A bolt is judged on breaking, and so is the metal around it. The bolt: across it at 60% of its strength in pull, and along it through the thread. Each part:
+ * bearing in its hole, tearing out to the nearest edge that way (AISC 360, J3.11), and its thread, if it has one.
+ */
+export function bolt(o, joint, F) {
+  const { along, across } = pulled(o, joint, F),
+    ways = [{ use: Math.hypot(across / (0.6 * o.strength * o.shear), along / (o.strength * o.pull)), what: "" }];
+  for (const [i, ply] of (o.on ?? []).entries()) {
+    const part = i ? joint.b : joint.a;
+    if (!ply || (part.kind === "block" && !part.material.name)) continue; // a bought part answers for itself
+    const { ultimate, strength: yields } = part.material,
+      strong = ultimate ?? yields,
+      thick = ply.high - ply.low,
+      push = sub(
+        F,
+        o.way.map((v) => v * dot(F, o.way)),
+      ).map((v) => (i ? -v : v));
+    if (across > 1e-6 * length(F)) {
+      const room = clear(ply, o, push),
+        bears = 2.4 * o.d * thick * strong,
+        tears = 1.2 * room * thick * strong;
+      ways.push(
+        { use: across / bears, what: `, the hole in ${part.name} crushing` },
+        { use: across / Math.max(1e-9, tears), what: `, tearing out of ${part.name}` },
+      );
+    }
+    // Threads cut in the part shear at a little under the bolt's outside, and the bolt's own at their middle
+    if (ply.tap) {
+      const deep = Math.min(thick, o.engaged ?? 1.5 * o.d);
+      ways.push(
+        { use: along / (0.6 * strong * 0.875 * Math.PI * o.d * deep), what: `, stripping the thread in ${part.name}` },
+        { use: along / (0.6 * o.strength * 0.75 * Math.PI * (o.d - 0.65 * (o.pitch ?? 0)) * deep), what: ", stripping its own thread" },
+      );
+    }
+  }
+  const worst = ways.reduce((a, b) => (b.use > a.use ? b : a));
+  return { kind: "bolts", text: o.text + worst.what, along, across, factor: 1 / Math.max(1e-9, worst.use) };
+}
+
+const RUBS = 0.15, // clean steel on steel, with a trace of oil
+  LEAST = 0.7; // a torque wrench can leave a third less than was meant
+/** Whether a tightened bolt still clamps: how many times bigger the force could be before the parts slip or open. */
+export function clamped(o, joint, F) {
+  const { along, across } = pulled(o, joint, F),
+    grip = LEAST * preload(o);
   return {
-    kind: "bolts",
+    kind: "clamped",
     text: o.text,
     along,
     across,
-    factor: 1 / Math.max(1e-9, Math.hypot(across / (0.6 * o.strength * o.shear), along / (o.strength * o.pull))),
+    factor: (RUBS * grip) / Math.max(1e-9, across + RUBS * along),
   };
 }
 
@@ -46,17 +95,33 @@ export function component(o, F) {
   };
 }
 
-/** A fillet weld all around a beam's end, treated as a line. It's judged on breaking, at 60% of the filler's strength. */
+/** A length in the unit that the weld is written in. */
+const said = (long, text) => (/ in\b/.test(text) ? `${(long / 25.4).toFixed(1)} in` : `${Math.round(long)} mm`);
+/** A fillet weld, treated as a line where it really runs. It's judged on breaking: its throat at 60% of the filler's strength, and the thinner part beside it. */
 export function weld(o, joint, at, F, M) {
-  const g = (joint.ring ??= ring(joint)),
-    throat = o.leg * Math.SQRT1_2,
-    stress = Math.max(...flow(g.line, g, at, F, M).map(length)) / throat;
+  const line = o.line?.(),
+    ring_ = line ? undefined : (joint.ring ??= ring(joint)),
+    most = line ? carried(line, at, F, M) : Math.max(...flow(ring_.line, ring_, at, F, M).map(length)),
+    stress = most / (o.leg * Math.SQRT1_2),
+    beside = (o.thin ?? [])
+      .map((p) => ({ name: p.name, factor: (0.6 * p.strength * p.t) / Math.max(1e-9, most) }))
+      .sort((a, b) => a.factor - b.factor)[0],
+    own = (0.6 * o.strength) / Math.max(1e-9, stress),
+    by = beside && beside.factor < own;
   return {
     kind: "welds",
-    text: `${o.text} around ${g.name}`,
-    ...parted(F, g.n),
+    text: by
+      ? `${beside.name}, beside its ${o.text} weld`
+      : line
+        ? `${o.text}, ${said(
+            line.reduce((s, l) => s + l.long, 0),
+            o.text,
+          )} of it`
+        : `${o.text} around ${ring_.name}`,
+    across: length(F),
+    along: 0,
     stress,
-    factor: (0.6 * o.strength) / Math.max(1e-9, stress),
+    factor: by ? beside.factor : own,
   };
 }
 /** The biggest stress, in MPa, that a change of force does to a weld's throat, or to the beam's wall beside it. */

@@ -18,27 +18,47 @@ export type Tree = { line: number } & (
 
 export type Statement = { line: number } & (
   | { is: "size"; kind: "size" | "count"; name: string; value: Tree; within?: Tree; why: string }
-  | { is: "let"; name: string; value: Tree }
+  | { is: "let"; name: string; value: Tree; as?: string; why: string }
   | { is: "frame"; name: string; value: Tree }
   | { is: "make"; name: string; value: Tree }
   | { is: "about"; word: string; text: string; named: Record<string, Tree> }
-  | { is: "note"; of: string; name?: string; text: string }
+  | { is: "note"; of: string; face: string; text: string }
   | { is: "use"; name: string; file: string; named: Record<string, Tree> }
   | { is: "put"; moving: Tree; onto: Tree; facing: boolean }
   | { is: "joint"; name: string; value: Tree; closes: boolean }
   | { is: "pose"; name: string; named: Record<string, Tree> }
+  | { is: "bolt"; name: string; size: string; at: Tree; why: string }
+  | { is: "weld"; leg: Tree; filler: string }
+  | { is: "buy"; count: Tree; what: string; why: string }
+  | { is: "check"; text: string; value: Tree; sign: "<" | ">" | "within"; limit: Tree; why: string }
+  | { is: "open"; what: string }
+  // On a calc sheet
+  | { is: "body"; name: string; why: string }
+  | { is: "act"; kind: "force" | "moment"; name: string; value: Tree; at?: Tree; why: string }
+  | { is: "unknown"; kind: "force" | "moment"; name: string; at?: Tree; along: Tree[]; why: string }
+  | { is: "cut"; name: string; of: string; at: Tree; along: Tree }
+  // In a handbook
+  | { is: "rule"; name: string; title: string }
+  | { is: "source"; text: string }
+  | { is: "takes"; name: string; unit: string; or?: Tree; why: string }
+  | { is: "gives"; name?: string; value?: Tree; as?: string; why: string }
+  | { is: "columns"; names: string[] }
+  | { is: "row"; over?: Tree; upto: Tree; values: Tree[] }
+  | { is: "example"; named: Record<string, Tree>; value: Tree; of?: string; why: string }
 );
 
 export type File = {
-  kind: "part" | "assembly";
+  kind: "part" | "assembly" | "weldment" | "brief" | "calc" | "handbook";
   title: string;
   units: string;
   /** What reports are written in: "in" also means pounds. */ show: string;
   statements: Statement[];
 };
 
-export function parse(text: string): File {
-  const all = words(text);
+/** `units` is for files that count in more than lengths: see words(). */
+export function parse(text: string, units?: (text: string) => string): File {
+  const all = words(text, units),
+    lines = text.split("\n");
   let i = 0;
   const here = () => all[i] ?? { is: "end" as const, line: all.at(-1)?.line ?? 1 };
   const isSign = (s: string) => {
@@ -101,7 +121,7 @@ export function parse(text: string): File {
   const one = (): Tree => {
     const w = here(),
       { line } = w;
-    if (take("-")) return { line, is: "minus", a: one() };
+    if (take("-")) return { line, is: "minus", a: units ? power() : one() };
     let a: Tree;
     if (take("(")) {
       a = whole();
@@ -122,11 +142,16 @@ export function parse(text: string): File {
       else if (take("[")) {
         a = { line, is: "pick", of: a, which: sum() };
         need("]");
-      } else if (take(".")) a = { line, is: "part", of: a, name: name("a name") };
+      } else if (take(".")) a = { line, is: "part", of: a, name: take("*") ? "*" : name("a name") };
       else return a;
     }
   };
-  const product = chain(one, ["*", "/"]),
+  const power = (): Tree => {
+    const { line } = here(),
+      a = one();
+    return units && take("^") ? { line, is: "sum", sign: "^", a, b: power() } : a;
+  };
+  const product = chain(power, ["*", "/"]),
     sum = chain(product, ["+", "-", "&"]);
   /** What's in a call's brackets: values, and values with a name. */
   const inside = () => {
@@ -146,10 +171,94 @@ export function parse(text: string): File {
   };
   const only = () => (isSign("(") ? inside().named : {});
 
+  /** What to write an amount in: as kN m */
+  const unit = () => {
+    if (!units || !take("as")) return undefined;
+    let text = "";
+    for (let w = here(); w.is === "name" || w.is === "number" || (w.is === "sign" && w.value === "/"); w = here()) {
+      text += w.is === "name" && text && !text.endsWith("/") ? ` ${w.value}` : w.value;
+      i++;
+    }
+    return text;
+  };
+  /** Lines that only a calc sheet or a handbook has. */
+  const HAND: Record<string, (line: number) => Statement> = {
+    body: (line) => ({ line, is: "body", name: name("a name"), why: quoted() ?? "" }),
+    force: (line) => act(line, "force"),
+    moment: (line) => act(line, "moment"),
+    unknown: (line) => {
+      const kind = take("moment") ? "moment" : "force",
+        own = name("a name"),
+        at = take("at") ? sum() : undefined,
+        along: Tree[] = [];
+      if (!take(kind === "moment" ? "about" : "along"))
+        throw new Fault(line, "An unknown is written: unknown left at shaft.left along y, z   or: unknown moment brake about x");
+      do along.push(product());
+      while (take(","));
+      return { line, is: "unknown", kind, name: own, at, along, why: quoted() ?? "" };
+    },
+    cut: (line) => {
+      const own = name("a name");
+      need("=");
+      const of = name("a body"),
+        at = take("at") ? sum() : undefined,
+        along = take("along") ? product() : undefined;
+      if (!at || !along) throw new Fault(line, `A cut is written: cut ${own} = ${of} at shaft.gear along x`);
+      return { line, is: "cut", name: own, of, at, along };
+    },
+    rule: (line) => ({ line, is: "rule", name: name("a name"), title: quoted() ?? "" }),
+    source: (line) => ({ line, is: "source", text: quoted() ?? "" }),
+    takes: (line) => {
+      const own = name("a name");
+      need(":");
+      i--;
+      const w = all[i];
+      if (w.is === "sign") w.value = "as"; // what follows is a unit
+      const text = unit() ?? "";
+      return { line, is: "takes", name: own, unit: text, or: take("=") ? sum() : undefined, why: quoted() ?? "" };
+    },
+    gives: (line) => {
+      const next = all[i + 1],
+        own =
+          here().is === "name" &&
+          ((next.is === "sign" && next.value === "=") ||
+            next.is === "end" ||
+            next.is === "text" ||
+            (next.is === "name" && next.value === "as"));
+      const called = own ? name("a name") : undefined,
+        value = !own || take("=") ? sum() : undefined;
+      return { line, is: "gives", name: called, value, as: unit(), why: quoted() ?? "" };
+    },
+    columns: (line) => {
+      const names = [name("a name")];
+      while (take(",")) names.push(name("a name"));
+      return { line, is: "columns", names };
+    },
+    row: (line) => {
+      const a = sum(),
+        upto = take("to") ? sum() : undefined;
+      need(":");
+      const values = [sum()];
+      while (take(",")) values.push(sum());
+      return { line, is: "row", over: upto && a, upto: upto ?? a, values };
+    },
+    example: (line) => {
+      const { named } = inside(),
+        of = take(".") ? name("what it gives") : undefined;
+      need("=");
+      return { line, is: "example", named, of, value: sum(), why: quoted() ?? "" };
+    },
+  };
+  const act = (line: number, kind: "force" | "moment"): Statement => {
+    const own = name("a name");
+    need("=");
+    return { line, is: "act", kind, name: own, value: sum(), at: take("at") ? sum() : undefined, why: quoted() ?? "" };
+  };
+
   while (here().is === "end" && i < all.length) i++;
-  const kind = name(`"part" or "assembly"`);
-  if (kind !== "part" && kind !== "assembly")
-    throw new Fault(here().line, `A file starts with "part" or "assembly", and then its title in quotes.`);
+  const kind = name(`"part", "weldment" or "assembly"`);
+  if (kind !== "part" && kind !== "assembly" && kind !== "weldment" && kind !== "brief" && kind !== "calc" && kind !== "handbook")
+    throw new Fault(here().line, `A file starts with "part", "weldment", "assembly", "brief" or "calc", and then its title in quotes.`);
   const file: File = { kind, title: quoted() ?? "", units: "mm", show: "", statements: [] },
     put = file.statements;
   while (i < all.length) {
@@ -176,10 +285,16 @@ export function parse(text: string): File {
       const value = sum(),
         within = take("within") ? range() : undefined;
       put.push({ line, is: "size", kind: word, name: own, value, within, why: quoted() ?? "" });
-    } else if (word === "let" || word === "frame") {
+    } else if (word === "let") {
+      const own = name("a name");
+      need("=");
+      put.push({ line, is: word, name: own, value: whole(), as: unit(), why: quoted() ?? "" });
+    } else if (word === "frame") {
       const own = name("a name");
       need("=");
       put.push({ line, is: word, name: own, value: whole() });
+    } else if (units && word in HAND) {
+      put.push(HAND[word](line));
     } else if (["material", "color", "bought", "designation"].includes(word)) {
       const text = quoted() ?? "";
       put.push({ line, is: "about", word, text, named: only() });
@@ -192,11 +307,16 @@ export function parse(text: string): File {
         i++;
       }
       put.push({ line, is: "about", word: "made by", text: text.trim(), named: {} });
+    } else if (word === "stands") {
+      need("for");
+      put.push({ line, is: "about", word: "stands for", text: quoted() ?? "", named: {} });
     } else if (word === "mass") put.push({ line, is: "about", word, text: "", named: { value: sum() } });
     else if (word === "note") {
-      const of = name("a feature"),
-        side = take(".") ? name("one of its faces") : undefined;
-      put.push({ line, is: "note", of, name: side, text: quoted() ?? "" });
+      const of = here(),
+        face = /^\s*note\s+([^"]*?)\s*"/.exec(lines[line - 1])?.[1] ?? "";
+      if (of.is !== "name") throw new Fault(line, `A note is written: note bore.sides "H7, reamed"`);
+      one();
+      put.push({ line, is: "note", of: of.value, face, text: quoted() ?? "" });
     } else if (word === "use") {
       const own = name("a name"),
         other = take("=") ? name("a file's name") : own;
@@ -211,6 +331,27 @@ export function parse(text: string): File {
       const own = name("a name");
       need("=");
       put.push({ line, is: "joint", name: own, value: one(), closes: word === "close" });
+    } else if (word === "bolt") {
+      const own = name("a name");
+      need("=");
+      const size = quoted();
+      if (size === undefined || !take("at"))
+        throw new Fault(line, `A bolt is written: bolt ${own} = "M10 10.9" at hub.bolts "Why this size"`);
+      put.push({ line, is: "bolt", name: own, size, at: turned(), why: quoted() ?? "" });
+    } else if (word === "weld") put.push({ line, is: "weld", leg: product(), filler: quoted() ?? "" });
+    else if (word === "buy") {
+      const count = sum(),
+        what = quoted();
+      if (what === undefined) throw new Fault(line, 'Write what to buy as: buy 8 "M10 x 35 bolt, 10.9" "Axle bearings"');
+      put.push({ line, is: "buy", count, what, why: quoted() ?? "" });
+    } else if (word === "open") put.push({ line, is: "open", what: quoted() ?? "" });
+    else if (word === "check") {
+      const text = (lines[line - 1] ?? "").replace(/^\s*check\s+/, "").replace(/\s*("[^"]*"\s*)?(\/\/.*)?$/, ""),
+        value = sum(),
+        sign = (["<", ">", "within"] as const).find(take);
+      if (!sign) throw new Fault(line, `Expected <, > or within here, as in: check weight() < 85 kg "Two people can lift it"`);
+      take("="); // at a real thing's size, < and <= are the same
+      put.push({ line, is: "check", text, value, sign, limit: range(), why: quoted() ?? "" });
     } else if (word === "pose") put.push({ line, is: "pose", name: name("a name"), named: only() });
     else
       throw new Fault(line, `I don't know "${word}" at the start of a line.${like(word, STARTS)} To name something, write ${word} = ...`);
@@ -221,7 +362,13 @@ export function parse(text: string): File {
 }
 
 const STARTS = [
+  "body",
+  "force",
+  "moment",
+  "unknown",
+  "cut",
   "part",
+  "weldment",
   "assembly",
   "units",
   "size",
@@ -232,11 +379,17 @@ const STARTS = [
   "color",
   "made",
   "bought",
+  "stands",
   "designation",
   "mass",
   "use",
   "put",
   "joint",
+  "bolt",
+  "weld",
+  "buy",
+  "check",
+  "open",
   "close",
   "pose",
   "note",

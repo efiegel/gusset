@@ -1,0 +1,6 @@
+part "Bearing"
+bought "SKF 6205"
+mass 0.13 kg
+ring = extrude(circle(d: 52) - circle(d: 25) on xy, 15)
+frame middle = [0, 0, 7.5]
+corners = chamfer(edges(ring.start, ring.sides) + edges(ring.end, ring.sides), 1)

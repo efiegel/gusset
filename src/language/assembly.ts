@@ -20,7 +20,7 @@ export type Use = {
 export type Link = {
   name?: string;
   line: number;
-  does: "holds" | "turns" | "slides";
+  does: "holds" | "turns" | "slides" | "any";
   base: Ref;
   moving: Ref;
   facing: boolean;
@@ -29,6 +29,9 @@ export type Link = {
   free: boolean;
   closes: boolean;
 };
+/** A fastener at a named point, or at each hole of a row. What it goes through is measured from the parts. */
+export type BoltAt = { name: string; size: string; at: Ref; why: string; line: number };
+export type Buy = { count: number; what: string; why: string };
 export type Assembly = {
   kind: "assembly";
   title: string;
@@ -37,9 +40,11 @@ export type Assembly = {
   links: Link[];
   frames: Record<string, Ref>;
   poses: Record<string, Record<string, number>>;
+  /** What has to be bought and has no shape here, such as bolts. */ buys: Buy[];
+  bolts: BoltAt[];
 };
 
-const JOINTS: Record<string, "turns" | "slides"> = { revolute: "turns", prismatic: "slides" };
+const JOINTS: Record<string, "turns" | "slides" | "any"> = { revolute: "turns", prismatic: "slides", ball: "any" };
 const LIKE = "joint swing = revolute(post.seat, arm.bore, 0..90 deg, at: 30 deg)";
 
 export function readAssembly(file: File | string, given: Record<string, number> = {}, whys: Record<string, string> = {}): Assembly {
@@ -53,6 +58,8 @@ export function readAssembly(file: File | string, given: Record<string, number> 
       links: [],
       frames: {},
       poses: {},
+      buys: [],
+      bolts: [],
     },
     { mm } = scope;
   const ref = (t: Tree): Ref => {
@@ -123,9 +130,11 @@ export function readAssembly(file: File | string, given: Record<string, number> 
       const t = s.value,
         does = t.is === "call" && t.of.is === "name" ? JOINTS[t.of.value] : undefined;
       if (t.is !== "call" || !does || t.given.length < 2)
-        throw new Fault(s.line, `A joint is written: ${LIKE}. It's revolute or prismatic. To hold a part still, use put.`);
+        throw new Fault(s.line, `A joint is written: ${LIKE}. It's revolute, prismatic or ball. To hold a part still, use put.`);
       for (const k of Object.keys(t.named))
         if (!["at", "free", "facing"].includes(k)) throw new Fault(s.line, `A joint has no "${k}:". It has at, free and facing.`);
+      if (does === "any" && (t.given.length > 2 || t.named.at))
+        throw new Fault(s.line, "A ball joint turns any way and just follows, so it has no range and no at.");
       const k = does === "slides" ? mm : 1,
         limit = t.given[2] && scope.value(t.given[2]);
       if (limit !== undefined && !is(limit, "range"))
@@ -139,10 +148,12 @@ export function readAssembly(file: File | string, given: Record<string, number> 
         facing: !!scope.number(t.named.facing, 0),
         at: scope.number(t.named.at, 0) * k,
         ...(limit && { limit: [limit.from * k, limit.to * k] as [number, number] }),
-        free: !!scope.number(t.named.free, 0),
+        free: does === "any" || !!scope.number(t.named.free, 0),
         closes: s.closes,
       });
-    } else if (s.is === "pose") {
+    } else if (s.is === "bolt") a.bolts.push({ name: s.name, size: s.size, at: ref(s.at), why: s.why, line: s.line });
+    else if (s.is === "buy") a.buys.push({ count: scope.number(s.count), what: s.what, why: s.why });
+    else if (s.is === "pose") {
       a.poses[s.name] = Object.fromEntries(
         Object.entries(s.named).map(([k, v]) => {
           const j = a.links.find((l) => l.name === k);

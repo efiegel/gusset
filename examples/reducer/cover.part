@@ -1,0 +1,14 @@
+part "Cover"
+material "6061-T6"
+made by mill
+size apart = 100
+
+plate = extrude(rect(252, 208, center: [80, 0], corner: 16) on yz, 52..76)
+seats = cut(extrude(repeat(circle(d: 52), at: [[0, 0], [apart, 0]]) on yz, 52..71.5))
+way_out = cut(extrude(circle(d: 38, center: [apart, 0]) on yz, 71.5..76))
+rim = hole(plate.right, at: [[-22, -96], [80, -96], [182, -96], [-38, 0], [198, 0], [-22, 96], [80, 96], [182, 96], [-38, 60], [198, 60], [-38, -60], [198, -60]], d: 6.6)
+note seats.sides "K7, bored bolted to the housing"
+frame fast = [0, 0, 0]
+frame far_fast = [64, 0, 0]
+frame far_slow = [64, apart, 0]
+frame bolts = axis(rim, plate.right)

@@ -1,0 +1,10 @@
+part "Steering wheel"
+bought "330 mm kart steering wheel, three M6 bolts"
+mass 1.0 kg
+color "#26282b"
+rim = revolve(circle(d: 26, center: [152, 12]) on xz, about: z)
+plate = extrude(circle(d: 74) on xy, 4)
+spokes = extrude(rect(290, 30) + rect(30, 145, center: [0, 72]) on xy, 4)
+bolts = hole(plate.top, at: [[0, 25], [21.65, -12.5], [-21.65, -12.5]], d: 6.5)
+frame back = [0, 0, 0]
+frame holes = axis(bolts, plate.top)

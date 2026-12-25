@@ -12,19 +12,36 @@ tube = extrude(rect(30, 30) - rect(30 - 2 * wall, 30 - 2 * wall) on yz, length)
 frame root = [0, 0, 0]
 ```
 
-- **Parts and assemblies** in one small language, with joints, linkages and assemblies inside assemblies. The guide is about two pages.
+- **Parts, welded frames and assemblies** in one small language, with joints, linkages and assemblies inside assemblies. The guide is about two pages.
 - **Exact solids** from [OpenCascade](https://dev.opencascade.org), through [occt-wasm](https://www.npmjs.com/package/occt-wasm). STEP and STL out.
 - **Fit:** clashes and gaps between exact shapes, along a joint's whole travel, and at the ends of each size's range.
+- **Hand sums:** a page of calculations with units that must agree, free bodies that must balance, and a small handbook of formulas, each with its source and a tested example.
+  It works before anything is drawn, and reads the real parts once they are.
 - **Strength:** loads through the whole structure, as beams, plates and joints, solved in a few seconds by a small solver in Rust. What nobody knows is given as
-  a range, and each check says whether it holds, fails, or depends on it.
+  a range, and each check says whether it holds, fails, or depends on it. Bolts and welds are judged where the design puts them.
 - **Solid parts:** how high the stress peaks at a hole, a fillet or a lug, by a solver of our own. It makes its mesh finer where it matters, stops when the answer
   holds still, and says so when it doesn't. Most parts take a few seconds, and it gives the same numbers as CalculiX on the same mesh.
   [How it works, and how it was checked](validation/README.md).
-- **Something to look at:** pictures, engineering drawings, and a page to review a design on.
+- **Layouts and reviews:** a brief says what the design has to do. One command then checks everything, and lists what fails and what a person still has to answer.
+- **Ready for a shop:** engineering drawings, with cut lengths, bends and copes for tubes, and a list of what to buy and cut.
+- **Something to look at:** pictures, and a page to review a design on.
 
 | `gusset render` | `gusset test --picture` |
 |---|---|
 | ![A landing leg, rendered](docs/lander-leg.png) | ![Stress in one of its lugs: the whole part, and a close-up of the peak with its mesh](docs/lug.png) |
+
+A larger one: [a go-kart](examples/kart) in 35 small files, laid out around its driver, with a frame of bent tube and steering that turns.
+
+| `gusset render` | `gusset drawing` |
+|---|---|
+| ![A go-kart, with a figure where the driver sits](docs/kart.png) | ![The frame's sheet: its pieces, numbered in the order to fit them up, with their cut lengths](docs/kart-frame.png) |
+
+A machine: [a gear reducer](examples/reducer), which began as [a page of sums](examples/reducer/sizing.calc) that still checks its teeth, shafts, keys and bearings against the parts.
+And a structure: [a jib crane](examples/crane) from standard sections, bolted and welded.
+
+| `gusset render` | `gusset drawing` |
+|---|---|
+| ![A gear reducer with its cover off](docs/reducer.png) | ![The slow shaft's sheet, with each shoulder and fit](docs/reducer-shaft.png) |
 
 ## Start
 
@@ -38,7 +55,7 @@ You need Node 22.18 or later.
     gusset test bracket
     gusset help
 
-`examples/` has a bench in wood, a fold-down wall bench in wood and steel that hangs from a skeleton, and a landing leg whose linkage folds, with a solid test of one of its lugs.
+`examples/` has a bench in wood, a fold-down wall bench in wood and steel that hangs from a skeleton, a landing leg whose linkage folds, with a solid test of one of its lugs, the kart, the crane and the reducer.
 
 To have an agent use it, open a session here, or in any folder once it's linked, and say: *run `gusset guide`, then design me a ...*
 

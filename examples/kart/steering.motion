@@ -1,0 +1,5 @@
+motion "Steering, lock to lock"
+move steer
+watch left = heading of front_wheels[0].middle "Where each front axle points"
+watch right = heading of front_wheels[1].middle
+check left -30..30 deg

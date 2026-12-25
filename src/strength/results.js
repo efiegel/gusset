@@ -1,7 +1,7 @@
 // Turns a solver's answers into stresses, joint loads and margins.
 import { cross, dot, length, sub, unit } from "./measure.js";
 import { numbers } from "./model.js";
-import { bolt, component, weld } from "./hold.js";
+import { bolt, clamped, component, weld } from "./hold.js";
 import { buckling } from "./buckling.js";
 import { settle } from "./contact.js";
 
@@ -34,7 +34,15 @@ export function run(m, k) {
   const size = length([0, 1, 2].map((d) => Math.max(...m.nodes.map((p) => p[d])) - Math.min(...m.nodes.map((p) => p[d])))),
     far = Math.max(...r.moved.map((u) => length(u.slice(0, 3))));
   if (far > size) throw Error(`Case "${c.name}" isn't held: it can fold or spin freely. ${loosest(m, r.moved)}`);
-  return { m, case: c.name, k, ...judge(m, c, { ...r, bow: buckling(model, r) }) };
+  return { m, case: c.name, k, ...judge(m, c, { ...r, bow: bowing(model, r) }) };
+}
+
+/** An I-beam's flanges bend as it twists, which holds it upright longer. That only shows in how it rolls over, so it's added just for that. */
+function bowing(model, r) {
+  const bow = buckling(model, r);
+  if (!(bow.factor < 50) || !bow.rolled.some((v) => v > 0) || !model.beams.some((b) => b.flanges)) return bow;
+  const stiff = { ...model, beams: model.beams.map((b) => ({ ...b, J: b.J + (b.flanges ?? 0) })) };
+  return buckling(stiff, settle(stiff));
 }
 
 /** The joint that turns the most, for a model that folds up. */
@@ -168,7 +176,12 @@ function judge(m, c, r) {
     const pull = dot(F, x),
       twist = dot(M, x);
     const { bolt: b1, component: c1, weld: w1 } = j.joint,
-      holds = [b1 && bolt(b1, j.joint, F), c1 && component(c1, F), w1 && weld(w1, j.joint, j.at, F, M)].filter(Boolean);
+      holds = [
+        b1 && bolt(b1, j.joint, F),
+        c1 && component(c1, F),
+        w1 && weld(w1, j.joint, j.at, F, M),
+        b1?.proof && clamped(b1, j.joint, F),
+      ].filter(Boolean);
     return {
       holds,
       way: j.joint.bolt?.way ?? j.joint.component?.way ?? j.joint.hinge,
@@ -211,7 +224,9 @@ function judge(m, c, r) {
     back = [0, 0, 0];
   for (const [, f] of c.loads) for (const d of [0, 1, 2]) on[d] += f[d];
   for (const [n, d] of c.held) if (d < 3) back[d] += r.react[n][d];
-  const gap = length(on.map((v, d) => v + back[d])) / Math.max(length(on), 1e-9);
+  // Pushes that cancel out, as in a twist, still count
+  const applied = c.loads.reduce((s, [, f]) => s + length(f), 0),
+    gap = length(on.map((v, d) => v + back[d])) / Math.max(applied, 1);
   // A strut that's neither short nor slender fails before it would yield, and before a perfectly straight one would bow out. So bend
   // it on, in the shapes in which the structure bows, and start it a little crooked, as EN 1993-1-1, 5.3.2 (11), does.
   for (const p of Object.values(parts)) p.yields = p.factor;
@@ -226,15 +241,18 @@ function judge(m, c, r) {
     const [cause] = [...by].sort((u, v) => v[1] - u[1])[0],
       at = m.beams.reduce((w, b, i) => (b.part === cause && !(bend[i] <= bend[w]) ? i : w), -1),
       strength = cause.material.strength * cause.keep,
-      perfect = (bows.factor * Math.max(0, -beams[at].pull)) / m.beams[at].net.A,
+      own = m.beams.reduce((s, b, i) => (b.part === cause ? s + r.bow.rolled[i] : s), 0),
+      rolls = own > 0.5 * by.get(cause),
+      perfect = bows.factor * (rolls ? beams[at].stress : Math.max(0, -beams[at].pull) / m.beams[at].net.A),
       crooked = perfect > 0 ? (Math.max(0, CROOKED * (Math.sqrt(strength / perfect) - 0.2)) * perfect) / bend[at] : 0;
     bows.part = cause.name;
+    bows.rolls = rolls;
     m.beams.forEach((b, i) => {
       const { strength, ultimate, wood } = b.part.material,
         bow = shapes.map((s) => ({ factor: s.factor, by: s.by, faces: s.faces[i] })),
         p = parts[b.part.name],
         f = grown(cuts[i], bow, crooked, strength * b.part.keep, wood);
-      note(b.part.name, f, beams[i].stress, m.nodes[b.ends[0]], f < 0.93 * p.yields ? "buckling" : undefined);
+      note(b.part.name, f, beams[i].stress, m.nodes[b.ends[0]], f < 0.93 * p.yields ? (rolls ? "rolling" : "buckling") : undefined);
       if (ultimate) p.breaks = Math.min(p.breaks ?? Infinity, grown(cuts[i], bow, crooked, ultimate * b.part.keep, wood));
     });
   }
@@ -299,7 +317,7 @@ function judge(m, c, r) {
     moved: r.moved,
     most,
     gap,
-    applied: length(on),
+    applied,
     bows,
     unknowns: r.unknowns,
   };

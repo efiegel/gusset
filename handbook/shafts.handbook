@@ -1,0 +1,146 @@
+handbook "Shafts, keys and fits"
+
+rule shaft_fatigue "A turning shaft under steady load: how far it is from tiring and from yielding, at one section"
+  source "Shigley, Mechanical Engineering Design, chapter 7: distortion energy with Goodman's line"
+  takes d: mm
+  takes bend: N m
+  takes twist: N m = 0 N m
+  takes endurance: MPa "of this shaft, not of a polished sample: see endurance_limit"
+  takes ultimate: MPa
+  takes yield: MPa
+  takes Kf: number = 1 "what a notch there does to bending: see notch"
+  takes Kfs: number = 1 "and to twist"
+  let bends = 32 * bend / (pi * d^3)
+  let twists = 16 * twist / (pi * d^3)
+  gives tires = 1 / (Kf * bends / endurance + sqrt(3) * Kfs * twists / ultimate)
+  gives yields = yield / sqrt((Kf * bends)^2 + 3 * (Kfs * twists)^2)
+  example (d: 25 mm, bend: 80 N m, twist: 100 N m, endurance: 200 MPa, ultimate: 600 MPa, yield: 400 MPa, Kf: 1.7, Kfs: 1.5).tires = 1.711
+
+rule endurance_limit "The stress to and fro that a machined steel shaft can take for ever"
+  source "Shigley, chapter 6: Marin's factors for finish, size and reliability"
+  takes ultimate: MPa
+  takes d: mm
+  takes sure: number = 0.814 "99 in 100 survive. 0.897 is 90 in 100, and 1 is half"
+  let finish = min(1, 4.51 * (ultimate / 1 MPa)^-0.265)
+  let scale = min(1, 1.24 * (d / 1 mm)^-0.107, 1.51 * (d / 1 mm)^-0.157)
+  gives finish * scale * sure * min(0.5 * ultimate, 700 MPa) as MPa
+  example (ultimate: 690 MPa, d: 32 mm, sure: 1) = 235 MPa
+
+rule shoulder_bend "How much a shoulder's fillet raises bending stress in the thinner part"
+  source "Peterson, Stress Concentration Factors, as curves in Norton, Machine Design"
+  takes step: number "larger diameter over smaller"
+  takes r: mm
+  takes d: mm "the smaller"
+  columns a, b
+  row 1.01: 0.9194, -0.1703
+  row 1.02: 0.9605, -0.1771
+  row 1.05: 0.9814, -0.1965
+  row 1.1: 0.9512, -0.2376
+  row 1.2: 0.9710, -0.2180
+  row 1.5: 0.9384, -0.2576
+  row 2: 0.9088, -0.2860
+  row 3: 0.8932, -0.3086
+  check r / d within 0.01..0.3
+  gives a * (r / d)^b
+  example (step: 1.5, r: 2 mm, d: 20 mm) = 1.70
+
+rule shoulder_twist "How much a shoulder's fillet raises the stress of a twist in the thinner part"
+  source "Peterson, Stress Concentration Factors, as curves in Norton, Machine Design"
+  takes step: number "larger diameter over smaller"
+  takes r: mm
+  takes d: mm "the smaller"
+  columns a, b
+  row 1.09: 0.9034, -0.1269
+  row 1.2: 0.8343, -0.2165
+  row 1.33: 0.8490, -0.2316
+  row 2: 0.8633, -0.2387
+  check r / d within 0.01..0.3
+  gives a * (r / d)^b
+  example (step: 2, r: 2 mm, d: 20 mm) = 1.50
+
+rule notch "What a notch does to a steel part's life: less than to its stress, as small notches hurt less than their shape says"
+  source "Shigley, chapter 6: Neuber's constant for steels"
+  takes Kt: number "how much it raises the stress"
+  takes r: mm
+  takes ultimate: MPa
+  let u = ultimate / 1 ksi
+  let a = 0.246 - 0.00308 * u + 0.0000151 * u^2 - 0.0000000267 * u^3
+  check ultimate within 340 MPa..1700 MPa
+  gives 1 + (Kt - 1) / (1 + a / sqrt(r / 1 in))
+  example (Kt: 1.65, r: 3 mm, ultimate: 690 MPa) = 1.55
+
+rule key_size "A parallel key for a shaft"
+  source "ISO 773, the same as DIN 6885-1"
+  takes d: mm "the shaft"
+  columns wide, high, into_shaft, into_hub
+  row 6 mm to 8 mm: 2 mm, 2 mm, 1.2 mm, 1 mm
+  row 8 mm to 10 mm: 3 mm, 3 mm, 1.8 mm, 1.4 mm
+  row 10 mm to 12 mm: 4 mm, 4 mm, 2.5 mm, 1.8 mm
+  row 12 mm to 17 mm: 5 mm, 5 mm, 3 mm, 2.3 mm
+  row 17 mm to 22 mm: 6 mm, 6 mm, 3.5 mm, 2.8 mm
+  row 22 mm to 30 mm: 8 mm, 7 mm, 4 mm, 3.3 mm
+  row 30 mm to 38 mm: 10 mm, 8 mm, 5 mm, 3.3 mm
+  row 38 mm to 44 mm: 12 mm, 8 mm, 5 mm, 3.3 mm
+  row 44 mm to 50 mm: 14 mm, 9 mm, 5.5 mm, 3.8 mm
+  row 50 mm to 58 mm: 16 mm, 10 mm, 6 mm, 4.3 mm
+  row 58 mm to 65 mm: 18 mm, 11 mm, 7 mm, 4.4 mm
+  row 65 mm to 75 mm: 20 mm, 12 mm, 7.5 mm, 4.9 mm
+  gives wide
+  gives high
+  gives into_shaft
+  gives into_hub
+  example (d: 25 mm).wide = 8 mm
+
+rule key_holds "How far a key is from shearing off, and from crushing where it bears"
+  source "Shigley, chapter 7"
+  takes twist: N m
+  takes d: mm
+  takes wide: mm
+  takes high: mm
+  takes long: mm "that bears, without round ends"
+  takes yield: MPa "the weakest of key, shaft and hub"
+  let push = 2 * twist / d
+  gives shears = yield / sqrt(3) * wide * long / push
+  gives crushes = yield * high / 2 * long / push
+  example (twist: 100 N m, d: 25 mm, wide: 8 mm, high: 7 mm, long: 20 mm, yield: 300 MPa).crushes = 2.625
+
+rule tolerance "Limits for fits: how much a grade allows, and how far a shaft's letter stands off"
+  source "ISO 286-1 and -2"
+  takes d: mm
+  // An H hole runs from 0 up to its grade. A shaft runs down from -f, -g or 0 for h, and up from k, n, p or s, by its own grade
+  columns grade6, grade7, grade8, f, g, k, n, p, s
+  row 3 mm to 6 mm: 8 um, 12 um, 18 um, 10 um, 4 um, 1 um, 8 um, 12 um, 19 um
+  row 6 mm to 10 mm: 9 um, 15 um, 22 um, 13 um, 5 um, 1 um, 10 um, 15 um, 23 um
+  row 10 mm to 18 mm: 11 um, 18 um, 27 um, 16 um, 6 um, 1 um, 12 um, 18 um, 28 um
+  row 18 mm to 30 mm: 13 um, 21 um, 33 um, 20 um, 7 um, 2 um, 15 um, 22 um, 35 um
+  row 30 mm to 50 mm: 16 um, 25 um, 39 um, 25 um, 9 um, 2 um, 17 um, 26 um, 43 um
+  row 50 mm to 65 mm: 19 um, 30 um, 46 um, 30 um, 10 um, 2 um, 20 um, 32 um, 53 um
+  row 65 mm to 80 mm: 19 um, 30 um, 46 um, 30 um, 10 um, 2 um, 20 um, 32 um, 59 um
+  row 80 mm to 100 mm: 22 um, 35 um, 54 um, 36 um, 12 um, 3 um, 23 um, 37 um, 71 um
+  row 100 mm to 120 mm: 22 um, 35 um, 54 um, 36 um, 12 um, 3 um, 23 um, 37 um, 79 um
+  gives grade6 as um
+  gives grade7 as um
+  gives grade8 as um
+  gives f as um
+  gives g as um
+  gives k as um
+  gives n as um
+  gives p as um
+  gives s as um
+  example (d: 40 mm).p = 26 um
+
+rule press_fit "A hub pressed onto a shaft of the same metal: what it holds, and how hard the hub is stretched"
+  source "Lame's thick cylinders. Shigley, chapters 3 and 7"
+  takes tight: um "how much larger the shaft is than the hole, across"
+  takes d: mm
+  takes outside: mm "the hub's"
+  takes long: mm
+  takes E: GPa
+  takes bore: mm = 0 mm "through the shaft, if it's hollow"
+  takes friction: number = 0.12
+  let press = E * tight / (2 * d^3) * (outside^2 - d^2) * (d^2 - bore^2) / (outside^2 - bore^2)
+  gives press as MPa
+  gives twist = friction * press * pi * d * long * d / 2 as N m
+  gives push = friction * press * pi * d * long as kN
+  gives hoop = press * (outside^2 + d^2) / (outside^2 - d^2) as MPa
+  example (tight: 30 um, d: 30 mm, outside: 60 mm, long: 25 mm, E: 205 GPa).press = 76.9 MPa

@@ -23,7 +23,7 @@ export type Found = {
     at: number[];
     reads: number;
   };
-  moves: number;
+  /** How far the loads move, mm, along the way that they push: against the supports, or against each other. */ moves: number;
   /** The share of its loads that didn't balance, if nothing holds it. */ adrift: number;
 };
 export type Limits = {
@@ -167,6 +167,9 @@ export async function look(
         const answer = levels.answer((moves[i] = levels.solve(forces, moves[i]))),
           { risks: mine, node } = judge(found[i], fine[i], m, answer, near, { keep, current, coarse: 1.5 * usual });
         risks.push(...mine);
+        // The work that they do, over how hard they push. Unlike any one point's movement, it's the same however the part drifts as a whole
+        const hard = c.loads.reduce((s, l) => s + Math.hypot(...l.force), 0) / (held.length ? 1 : 2);
+        found[i].moves = hard ? forces.reduce((s, f, j) => s + f * answer.moves[j], 0) / hard : 0;
         if (dented(node, 1.5 * current[node])) {
           lost = true;
           unsure(found[i]);

@@ -1,0 +1,65 @@
+handbook "Pressure, contact and shaking"
+
+rule cylinder "A tube or a cylinder with pressure inside, at its inner wall"
+  source "Lame's thick cylinders. Thin ones come out right too"
+  takes pressure: MPa
+  takes inside: mm
+  takes outside: mm
+  let k = (outside / inside)^2
+  gives hoop = pressure * (k + 1) / (k - 1) as MPa
+  gives along = pressure / (k - 1) as MPa "if its ends are shut"
+  gives both = sqrt(3) * pressure * k / (k - 1) as MPa "to hold against yield"
+  example (pressure: 20 MPa, inside: 50 mm, outside: 60 mm).hoop = 110.9 MPa
+
+rule tube_crush "The outside pressure that folds up a long round tube"
+  source "Bresse's formula, in Timoshenko and Gere"
+  takes d: mm "the middle of its wall"
+  takes wall: mm
+  takes E: GPa
+  takes poisson: number = 0.3
+  // A tube that's a little out of round gives way sooner, and stiff ends or ribs help
+  gives 2 * E / (1 - poisson^2) * (wall / d)^3 as MPa
+  example (d: 160 mm, wall: 5 mm, E: 69 GPa) = 4.63 MPa
+
+rule round_plate "A round flat plate with even pressure on it"
+  source "Roark, circular plates"
+  takes pressure: MPa
+  takes r: mm
+  takes thick: mm
+  takes E: GPa
+  takes poisson: number = 0.3
+  let D = E * thick^3 / (12 * (1 - poisson^2))
+  gives stress_held = 0.75 * pressure * r^2 / thick^2 as MPa "at the rim, held firmly all round"
+  gives stress_resting = 3 * (3 + poisson) / 8 * pressure * r^2 / thick^2 as MPa "in the middle, only resting on its rim"
+  gives moves_held = pressure * r^4 / (64 * D)
+  gives moves_resting = (5 + poisson) / (1 + poisson) * pressure * r^4 / (64 * D)
+  example (pressure: 1 MPa, r: 50 mm, thick: 5 mm, E: 200 GPa).moves_resting = 0.174 mm
+
+rule ball_contact "A ball pressed on a flat of the same metal. Use a hollow's r as negative for a ball in a cup"
+  source "Hertz. Roark, bodies in contact"
+  takes load: N
+  takes r: mm
+  takes on: mm = 1e9 mm "the other's radius. Flat if it's left out"
+  takes E: GPa = 205 GPa
+  let R = 1 / (1 / r + 1 / on)
+  let stiff = E / (2 * (1 - 0.3^2))
+  gives press = (6 * load * stiff^2 / (pi^3 * R^2))^(1 / 3) as MPa
+  gives across = 2 * (3 * load * R / (4 * stiff))^(1 / 3)
+  example (load: 100 N, r: 5 mm).press = 2141 MPa
+
+rule roller_contact "A roller pressed on a flat of the same metal"
+  source "Hertz. Roark, bodies in contact"
+  takes load: N
+  takes long: mm
+  takes r: mm
+  takes on: mm = 1e9 mm "the other's radius. Flat if it's left out"
+  takes E: GPa = 205 GPa
+  let R = 1 / (1 / r + 1 / on)
+  gives sqrt(load / long * E / (2 * (1 - 0.3^2)) / (pi * R)) as MPa
+  example (load: 2 kN, long: 20 mm, r: 10 mm) = 599 MPa
+
+rule sag_shake "How fast something swings on its spring, or a shaft whips, from how far it sags under its own weight"
+  source "Rayleigh's method, for one mass. Exact for a mass on a light spring"
+  takes sag: mm
+  gives sqrt(gravity / sag) as Hz
+  example (sag: 1 mm) = 15.76 Hz

@@ -1,0 +1,107 @@
+handbook "Bearings, gears, belts, screws and springs"
+
+rule bearing_life "How long a rolling bearing runs. Nine in ten last longer"
+  source "ISO 281, basic rating life"
+  takes load: N "across it. With a push along it too, use the maker's X and Y first"
+  takes rating: N "the maker's dynamic rating, C"
+  takes speed: rpm
+  takes shape: number = 3 "3 for balls, 10/3 for rollers"
+  check load < rating / 2 "Heavier than that, it isn't the metal's tiredness that ends it"
+  gives (rating / load)^shape * 1e6 rev / speed as h
+  example (load: 2 kN, rating: 14 kN, speed: 1000 rpm) = 5717 h
+
+rule bearing_needs "The dynamic rating to look for in a maker's list"
+  source "ISO 281, basic rating life"
+  takes load: N
+  takes speed: rpm
+  takes life: h
+  takes shape: number = 3 "3 for balls, 10/3 for rollers"
+  gives load * (life * speed / 1e6 rev)^(1 / shape) as kN
+  example (load: 2 kN, speed: 1000 rpm, life: 5717 h) = 14 kN
+
+rule gear_push "What a pair of straight teeth do to each other"
+  source "Shigley, chapter 13"
+  takes twist: N m
+  takes d: mm "the pitch diameter, module times teeth"
+  takes angle: rad = 20 deg
+  gives along = 2 * twist / d as N
+  gives apart = 2 * twist / d * tan(angle) as N
+  example (twist: 50 N m, d: 100 mm).apart = 364 N
+
+rule gear_tooth "The stress at the root of a straight 20 degree tooth, with the load at its tip"
+  source "Lewis, with Barth's factor for cut teeth: Shigley, chapter 14"
+  takes teeth: number
+  takes push: N "along the pitch circle"
+  takes module: mm
+  takes wide: mm
+  takes speed: m/s = 0 m/s "of the pitch circle"
+  columns Y
+  row 12: 0.245
+  row 14: 0.277
+  row 16: 0.296
+  row 18: 0.309
+  row 20: 0.322
+  row 22: 0.331
+  row 24: 0.337
+  row 26: 0.346
+  row 28: 0.353
+  row 30: 0.359
+  row 34: 0.371
+  row 38: 0.384
+  row 43: 0.397
+  row 50: 0.409
+  row 60: 0.422
+  row 75: 0.435
+  row 100: 0.447
+  row 150: 0.460
+  row 300: 0.472
+  gives push * (6.1 m/s + speed) / 6.1 m/s / (wide * module * Y) as MPa
+  example (teeth: 20, push: 1 kN, module: 2.5 mm, wide: 25 mm, speed: 3 m/s) = 74.1 MPa
+
+rule gear_contact "How hard two steel gears press on each other's teeth. This is what pits them, and often governs"
+  source "Buckingham's contact stress: Shigley, chapter 14"
+  takes push: N "along the pitch circle"
+  takes wide: mm
+  takes d1: mm "pitch diameters"
+  takes d2: mm
+  takes speed: m/s = 0 m/s
+  takes angle: rad = 20 deg
+  takes E: GPa = 205 GPa
+  let curve = 2 / sin(angle) * (1 / d1 + 1 / d2)
+  let press = push * (6.1 m/s + speed) / 6.1 m/s / (wide * cos(angle))
+  gives sqrt(press * curve * E / (2 * pi * (1 - 0.3^2))) as MPa
+  example (push: 1 kN, wide: 25 mm, d1: 50 mm, d2: 150 mm, speed: 3 m/s) = 595.8 MPa
+
+rule belt_grip "How much harder a belt or rope can pull on its tight side before it slips"
+  source "The capstan equation"
+  takes wrap: rad
+  takes friction: number
+  takes groove: rad = 180 deg "a V-belt's groove, side to side: 38 deg or so"
+  gives exp(friction * wrap / sin(groove / 2))
+  example (wrap: 180 deg, friction: 0.3) = 2.566
+
+rule screw_twist "Turning a square or trapezoidal screw against a load"
+  source "Shigley, chapter 8"
+  takes load: N
+  takes d: mm "the middle of the thread"
+  takes lead: mm "how far one turn takes it"
+  takes friction: number = 0.15
+  takes flank: rad = 0 deg "half of the thread's angle: 15 deg for trapezoidal, 14.5 deg for Acme"
+  let f = friction / cos(flank)
+  gives lift = load * d / 2 * (lead + pi * f * d) / (pi * d - f * lead) as N m
+  gives lower = load * d / 2 * (pi * f * d - lead) / (pi * d + f * lead) as N m
+  gives efficiency = load * lead / (2 * pi) / (load * d / 2 * (lead + pi * f * d) / (pi * d - f * lead))
+  example (load: 5 kN, d: 18 mm, lead: 4 mm, friction: 0.15).lift = 10.03 N m
+
+rule coil_spring "A coil spring that's squeezed or pulled"
+  source "Shigley, chapter 10"
+  takes wire: mm
+  takes d: mm "the middle of the coil"
+  takes turns: number "that work"
+  takes load: N
+  takes G: GPa = 79 GPa
+  let c = d / wire
+  check c within 4..12 "Tighter is hard to wind, and looser tangles"
+  gives rate = wire^4 * G / (8 * d^3 * turns)
+  gives stress = (4 * c + 2) / (4 * c - 3) * 8 * load * d / (pi * wire^3) as MPa
+  example (wire: 3 mm, d: 24 mm, turns: 8, load: 200 N).rate = 7.23 N/mm

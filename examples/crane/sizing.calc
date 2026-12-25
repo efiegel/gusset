@@ -1,0 +1,28 @@
+calc "Jib crane, by hand"
+units in
+
+let load = 1.25 * 1000 lb + 80 lb "A hoist's usual jerk, and the hoist"
+let arm = 114 in "From the post's face to the hook"
+let E = 29000 ksi
+let beam = section("W10x22")
+let post = section("HSS 10x10x3/8")
+
+// The boom bends, and the post's lean swings it down as well. The lean is the larger part
+let boom_bends = beam_end(load: load, long: arm, E: E, I: beam.I).moves
+let post_leans = load * arm * 110 in / (E * post.I) * arm
+check boom_bends + post_leans < 120 in / 150 "The usual limit for a jib"
+
+let M = load * arm as ft lb
+check material("A992").yield / (M / beam.Z) > 3
+let tips = rollover(long: 2 * arm, E: E, G: 11200 ksi, I_weak: beam.I_weak, J: beam.J, flanges: 9.8 in).bend as ft lb "Free at one end, so it's half of a beam twice as long"
+check tips / M > 2.5
+
+// Six bolts: the plate turns about its lower edge, and the top four pull in proportion to their height
+let h1 = 15 in
+let h2 = 10.5 in
+let h3 = 2 in
+let top = M * h1 / (2 * (h1^2 + h2^2 + h3^2)) as lb
+let b = bolt("3/4-10 grade 5")
+let joint = bolt_pull(tight: b.tight, load: top)
+check joint.opens > 1.5 "Tightened with a wrench that can be a third out"
+check b.area * b.ultimate / joint.bolt > 1.2

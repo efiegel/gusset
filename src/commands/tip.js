@@ -8,7 +8,9 @@ export default async function run(args) {
     console.log("Use: gusset tip FOLDER [--pose JOINT=90]");
     throw new Done(1);
   }
-  const { bodies } = await build(openDesign(folder), { pose: flag === "--pose" ? readPose(pose) : undefined });
+  const design = openDesign(folder),
+    built = await build(design, { pose: flag === "--pose" ? readPose(pose) : undefined });
+  const bodies = built.bodies.filter((b) => b.part.about.stands === undefined);
 
   let grams = 0;
   const moment = [0, 0, 0],
@@ -32,8 +34,8 @@ export default async function run(args) {
     top = edge(points, 2, Math.max),
     feet = points.filter((p) => p[2] < floor + 1);
 
-  const inch = (mm) => `${(mm / 25.4).toFixed(1)} in (${mm.toFixed(0)} mm)`,
-    force = (n) => `${(n / 4.44822).toFixed(1)} lbf (${n.toFixed(0)} N)`;
+  const inch = (mm) => (design.inches ? `${(mm / 25.4).toFixed(1)} in (${mm.toFixed(0)} mm)` : `${mm.toFixed(0)} mm`),
+    force = (n) => (design.inches ? `${(n / 4.44822).toFixed(1)} lbf (${n.toFixed(0)} N)` : `${n.toFixed(0)} N`);
   const weight = (grams / 1000) * 9.81;
   console.log(`Weighs ${force(weight)}, with its center of mass ${inch(center[2] - floor)} up. Stands ${inch(top - floor)} tall.`);
   if (unweighed.length) console.log(`Left out, with no material: ${unweighed.slice(0, 6).join(", ")}`);

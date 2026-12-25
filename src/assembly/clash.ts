@@ -159,10 +159,68 @@ export async function clashes({ bodies }: Built): Promise<Clash[]> {
 }
 
 /** Every pair closer than `by` mm that doesn't touch, or all of them with `touching`. */
-export async function near({ bodies }: Built, by: number, touching = false): Promise<Near[]> {
+export async function near({ bodies }: Pick<Built, "bodies">, by: number, touching = false): Promise<Near[]> {
   const pairs = [...close(bodies, by)],
     s = pairs.some(([, , key]) => !gaps.has(key)) ? await shapes() : undefined;
   return pairs
     .map(([a, b, key]): Near => ({ pair: [a.name, b.name], gap: gaps.get(key, () => s!.k.distanceBetween(s!.at(a), s!.at(b))) }))
     .filter((n) => n.gap <= by && (touching || n.gap > 1e-3));
+}
+
+/** Pieces of a weldment that nothing joins to the rest of it, and how far off the nearest piece is, if it's close. */
+export async function loose({ bodies }: Pick<Built, "bodies">): Promise<{ name: string; near?: Near }[]> {
+  const sets = new Map<string, Body[]>();
+  for (const b of bodies.filter((b) => b.file.endsWith(".weld"))) {
+    const whole = b.name.replace(/\.?\w+$/, "");
+    sets.set(whole, [...(sets.get(whole) ?? []), b]);
+  }
+  const out: { name: string; near?: Near }[] = [];
+  for (const own of sets.values()) {
+    const pairs = await near({ bodies: own }, 50, true),
+      joined = new Set([own.reduce((a, b) => (b.solid.volume > a.solid.volume ? b : a)).name]);
+    for (let more = true; more;) {
+      more = false;
+      for (const { pair, gap } of pairs)
+        if (gap < 0.2 && joined.has(pair[0]) !== joined.has(pair[1])) {
+          pair.forEach((n) => joined.add(n));
+          more = true;
+        }
+    }
+    for (const b of own)
+      if (!joined.has(b.name))
+        out.push({
+          name: b.name,
+          near: pairs.filter(({ pair }) => pair.includes(b.name) && pair.some((n) => joined.has(n))).sort((p, q) => p.gap - q.gap)[0],
+        });
+  }
+  return out;
+}
+
+/** Gives a function for the least gap between two groups of parts. 0 means that they touch or overlap. */
+export async function gapper() {
+  const { k, at } = await shapes();
+  return (a: Body[], b: Body[]) => {
+    const boxes = (list: Body[]) => list.map((o) => ({ o, box: box(corners(o).map((p) => moved(o.matrix, p))) })),
+      B = boxes(b),
+      pairs = boxes(a)
+        .flatMap((p) =>
+          B.filter((q) => q.o !== p.o).map((q) => ({
+            p,
+            q,
+            far: Math.hypot(...[0, 1, 2].map((i) => Math.max(0, p.box.low[i] - q.box.high[i], q.box.low[i] - p.box.high[i]))),
+          })),
+        )
+        .sort((x, y) => x.far - y.far);
+    let least = Infinity;
+    for (const { p, q, far } of pairs) {
+      if (far >= least) break; // no pair after this can be nearer
+      least = Math.min(
+        least,
+        gaps.get(hash([p.o.key, q.o.key, between(p.o, q.o).map((v) => Math.round(v * 1e4)), "gap"]), () =>
+          k.distanceBetween(at(p.o), at(q.o)),
+        ),
+      );
+    }
+    return least;
+  };
 }

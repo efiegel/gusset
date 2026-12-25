@@ -8,6 +8,7 @@ import { shelf } from "../catalog/shelf.js";
 import { exact, matches, type Body, type Built, type Design } from "../design.ts";
 import { engine } from "../geometry/engine.ts";
 import { known, pick, reach } from "../geometry/pick.ts";
+import type { Mesh } from "../geometry/solid.ts";
 import { Fault } from "../language/words.ts";
 import { like } from "../language/parse.ts";
 import { times, type Point } from "../language/shapes.ts";
@@ -22,7 +23,7 @@ export type Test = {
   supports: (Line & { faces: string[]; ways: number[] })[];
   cases: (Line & { name: string; loads: (Line & { faces: string[]; at?: string; within?: number; force: Point; moment: Point })[] })[];
   allowances: (Line & { share: number })[];
-  checks: (Line & { kind: "strength" | "breaking"; limit: number })[];
+  checks: (Line & { kind: "strength" | "breaking" | "moves"; limit: number })[];
 };
 
 const UP = [0, 0, 1];
@@ -114,10 +115,12 @@ export function readTest(text: string): Test {
     } else if ((m = /^allowance\s+([\d.]+)$/.exec(s)) && +m[1] > 0 && +m[1] <= 1) test.allowances.push({ share: +m[1], line, note });
     else if ((m = /^check\s+(strength|breaking)\s*>=\s*([\d.]+)$/.exec(s)))
       test.checks.push({ kind: m[1] as "strength", limit: +m[2], line, note });
+    else if ((m = /^check\s+moves\s*<\s*(.+)$/.exec(s)))
+      test.checks.push({ kind: "moves", limit: amount(m[1], "length", line, "mm"), line, note });
     else
       throw new Fault(
         line,
-        `I can't read "${s}".${like(s.split(/\s/)[0], ["part", "support", "case", "load", "allowance", "check"])} Lines are: part, support FACE: fixed, case "Name", load FACE: 200 lb down, allowance 0.7, check strength >= 2.`,
+        `I can't read "${s}".${like(s.split(/\s/)[0], ["part", "support", "case", "load", "allowance", "check"])} Lines are: part, support FACE: fixed, case "Name", load FACE: 200 lb down, allowance 0.7, check strength >= 2, check moves < 0.5 mm.`,
       );
   });
   if (!test.cases.some((c) => c.loads.length))
@@ -209,6 +212,14 @@ export async function runTest(design: Design, built: Built, name: string, { time
             `${l.faces.join(", ")} is ${near.far.toFixed(1)} mm from there, so nothing is within ${+l.within.toFixed(1)} mm. Its nearest point is [${near.at.map((v) => +v.toFixed(1)).join(", ")}].`,
           );
       }
+      if (at && !l.within) {
+        const [low, high] = span(body.mesh, faces),
+          off = Math.hypot(...at.map((v, k) => Math.max(low[k] - v, v - high[k], 0)));
+        if (off > 0.25 * Math.hypot(...high.map((v, k) => v - low[k])))
+          notes.push(
+            `Line ${l.line}: this load acts ${design.inches ? `${+(off / 25.4).toFixed(2)} in` : `${+off.toFixed(1)} mm`} away from ${l.faces.join(", ")}, so it bends the part as if it came through an arm. If that isn't meant, leave out "at ${l.at}".`,
+          );
+      }
       return { faces, at, within: l.within, force: l.force, moment: l.moment };
     }),
   }));
@@ -239,6 +250,18 @@ export async function runTest(design: Design, built: Built, name: string, { time
       );
   const verdicts = found.found.flatMap((f) =>
     checks.map((c): Verdict => {
+      if (c.kind === "moves") {
+        if (!f.moves) throw new Fault(c.line, `Every load in "${f.name}" is a turning one, so there's no distance to check.`);
+        return {
+          kind: c.kind,
+          limit: c.limit,
+          case: f.name,
+          factor: c.limit / f.moves,
+          most: c.limit / f.moves,
+          ok: f.moves < c.limit ? "holds" : "fails",
+          line: c.line,
+        };
+      }
       const limit = (c.kind === "strength" ? m.yields : m.breaks!) * keep,
         most = limit / f.peak,
         factor = limit / f.upTo;
@@ -261,6 +284,20 @@ export async function runTest(design: Design, built: Built, name: string, { time
   if (Math.max(...found.found.map((f) => f.peak)) > m.yields)
     notes.push("Past its yield, the part bends for good and the stress stops rising like this. Read it only as too much.");
   return { test, body, yields: m.yields, breaks: m.breaks, keep, look: found, verdicts, notes, new: !had };
+}
+
+/** The box around some faces. */
+function span({ positions, indices, faces }: Mesh, which: number[]): [Point, Point] {
+  const low = [Infinity, Infinity, Infinity],
+    high = low.map((v) => -v);
+  for (const f of which)
+    for (let i = faces[f].first * 3; i < (faces[f].first + faces[f].count) * 3; i++)
+      for (let k = 0; k < 3; k++) {
+        const v = positions[indices[i] * 3 + k];
+        low[k] = Math.min(low[k], v);
+        high[k] = Math.max(high[k], v);
+      }
+  return [low, high];
 }
 
 /** What a part is made of, for a solver that takes it as the same in every direction. */

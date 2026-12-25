@@ -34,23 +34,26 @@ check strength >= 2
 | `case "Name"` | Loads that act together. The lines under it are indented. More cases cost almost nothing |
 | `allowance 0.7 "why"` | The share of strength that's left |
 | `check strength >= 2`, `check breaking >= 1.5` | Yield, or ultimate strength, over the peak |
+| `check moves < 0.5 mm` | How far the loads move their own faces, which is how springy the part is |
 
 **Leave out supports if you can.** Give every push on the part, from every neighbor, and they balance, as in the real thing. A support is stiffer than anything
 real, and makes a false peak at its rim. If the loads don't balance, it says by how much. A sideways push in a hole bears on one side, as a pin does.
 
 **Read what `isolate` wrote before you believe the answer:** is each push on the face where it really goes? It finds holes, and faces that touch. Where it finds neither, it takes the nearest spot and warns
-you. A push on the wrong face is the likeliest way to get this wrong.
+you. A push on the wrong face is the likeliest way to get this wrong. If a load's `at` is well away from its face, the test says so, since the load then also bends the part.
 
 After the design or its loads change, run `isolate` again. It brings the loads in the file up to date, and leaves the rest as you wrote it.
 
 ## Reading the answer
 
     Hard stop  132 MPa at bore.sides [6.1, 0, 12] mm  settled: 118 > 129 > 131 > 132
+               its loads move 0.21 mm
                and 260 MPa right in a sharp corner at rib.front [40, 3, 8] mm, which only grows with a finer mesh
     HOLDS  strength >= 1.5: 1.89
 
 It solves a rough mesh, makes it finer wherever the stress is high or might be, and goes on until the peak stops moving. There's nothing to set. Most parts take a few seconds.
 
+- **its loads move** says how far the pushes travel, on average, as the part gives way. Stiffness is force over that. A press frame can be strong enough and still open too far to be of use.
 - **settled** means that the peak held still while the mesh around it got finer, and that nowhere else could be much higher. Starting from other meshes gave the
   same peak within a few percent on nearly every part it was tried on.
 - **NOT SETTLED** gives the most that it could be. If a check holds even then, it holds. If not, it says `UNSURE`: read why it stopped. If it ran out of time, give it

@@ -1,7 +1,7 @@
 // The solver and the sums around it, against answers from textbooks and published tables.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fastener } from "../src/strength/bolts.js";
+import { fastener } from "../src/catalog/bolts.js";
 import { buckling } from "../src/strength/buckling.js";
 import { settle } from "../src/strength/contact.js";
 import { work } from "../src/strength/read.js";
@@ -340,4 +340,60 @@ test("Euler's columns", async () => {
   say("  fixed at one, pinned at the other", go([...all(0), ...slide]), 2.0457);
   say("  fixed at both", go([...all(0), ...slide, [N, 4], [N, 5]]), 4, 0.002);
   say("  pulled instead: it never bows", go(pinned, 1000) === Infinity ? 1 : 0, 1);
+});
+
+test("Beams that roll over, against Timoshenko", async () => {
+  // A deep narrow strip. P L^2 / sqrt(E I G J), for a load at its middle line: Timoshenko and Gere, Theory of Elastic Stability, chapter 6
+  const L = 2000,
+    s = { ...flat(100, 6), Ay: 1e9, Az: 1e9 }, // 100 deep, along z
+    N = 24,
+    weak = Math.min(s.Iy, s.Iz),
+    G = E / 2.6,
+    root = Math.sqrt(E * weak * G * s.J) / L ** 2,
+    nodes = Array.from({ length: N + 1 }, (_, i) => [(L * i) / N, 0, 0]),
+    beams = Array.from({ length: N }, (_, i) => ({ ends: [i, i + 1], ...s, E, G, y: [0, 1, 0] }));
+  const go = (held, loads) => {
+    const model = { nodes, beams, held, loads };
+    return buckling(model, solve(model)).factor;
+  };
+  // Held upright at both ends, free to turn there: it can't twist, but it can bow both ways
+  const ends = [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3],
+    [N, 1],
+    [N, 2],
+    [N, 3],
+  ];
+  const none = go(all(0), [[N, [0, -1, 0, 0, 0, 0]]]);
+  assert.ok(none > 60 * root, `bent flat, it is nowhere near rolling over: ${none / root}`);
+  say("Strip, a load at its free end", go(all(0), [[N, [0, 0, -1, 0, 0, 0]]]) / root, 4.013, 0.01);
+  say("  held at both ends, a load in the middle", go(ends, [[N / 2, [0, 0, -1, 0, 0, 0]]]) / root, 16.94, 0.01);
+  // Standing on top, it rolls over sooner. For a small height h: 4.013 (1 - (h / L) sqrt(E I / G J)), from the same book
+  const h = 40,
+    high = (up) => go(all(0), [[N, [0, 0, -1, 0, 0, 0], undefined, [0, 0, up]]]) / root,
+    less = 1 - (h / L) * Math.sqrt((E * weak) / (G * s.J));
+  say("  a load that stands on top", high(h), 4.013 * less, 0.01);
+  say("  or hangs below", high(-h), 4.013 * (2 - less), 0.01);
+  say(
+    "  bent evenly",
+    go(ends, [
+      [0, [0, 0, 0, 0, 1, 0]],
+      [N, [0, 0, 0, 0, -1, 0]],
+    ]) /
+      (root * L),
+    Math.PI,
+    0.01,
+  );
+  say(
+    "  bent evenly the other way",
+    go(ends, [
+      [0, [0, 0, 0, 0, -1, 0]],
+      [N, [0, 0, 0, 0, 1, 0]],
+    ]) /
+      (root * L),
+    Math.PI,
+    0.01,
+  );
 });

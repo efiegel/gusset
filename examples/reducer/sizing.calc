@@ -1,0 +1,54 @@
+calc "Gear reducer: teeth, shafts, keys and bearings"
+let power = 1.5 kW "The motor's plate"
+let rpm1 = 1450 rpm
+let service = 1.25 "Some shock: a conveyor"
+let module = 2 mm
+let z1 = 20 "Above 17, so its teeth aren't undercut"
+let z2 = 80
+let wide = wide(gear)
+let d1 = module * z1
+let d2 = module * z2
+check apart / ((d1 + d2) / 2) within 0.9999..1.0001 "The teeth meet where the bores put them"
+let rpm2 = rpm1 * z1 / z2
+let twist1 = service * power / rpm1 as N m
+let twist2 = twist1 * z2 / z1 as N m
+
+// Teeth. 4140 at 300 HB: about 1000 MPa ultimate. AGMA allows about 280 MPa at the root and 870 on the flank
+let mesh = gear_push(twist: twist1, d: d1)
+let v = rpm1 * d1 / 2
+let root = gear_tooth(teeth: z1, push: mesh.along, module: module, wide: wide, speed: v)
+let flank = gear_contact(push: mesh.along, wide: wide, d1: d1, d2: d2, speed: v)
+check 280 MPa / root > 2
+check 870 MPa / flank > 1.2 "Pitting grows with the square root of the load, so this is 1.4 on load"
+
+// The rpm2 shaft: gear in the middle, coupling at the end
+body slow_shaft "Cut free of its bearings and its coupling"
+  force teeth = [0, mesh.apart, mesh.along] at gear.pitch
+  unknown left at slow.left along x, y, z
+  unknown right at slow.right along y, z
+  unknown moment coupling at slow.coupling about x
+check size(coupling) / twist2 within 0.99..1.01 "What the teeth put in has to come out"
+cut at_gear = slow_shaft at slow.gear along x
+cut at_shoulder = slow_shaft at slow.shoulder along x
+
+// The rpm1 shaft: a belt pulley hangs out 45 mm past its bearing
+let belt = 600 N "Belt maker's rule: about 3 times what drives, at 100 mm"
+body fast_shaft "Cut free of its bearings"
+  force teeth1 = [0, -mesh.apart, -mesh.along] at fast.pinion + [0, d1 / 2, 0]
+  force pulley = [0, 0, -belt] at fast.pulley
+  unknown a at fast.left along x, y, z
+  unknown b at fast.right along y, z
+  unknown moment motor at fast.pulley about x
+cut bearing_a = fast_shaft at fast.left along x
+
+let steel = material(slow)
+let d_out = section(slow, at: slow.coupling, along: x).wide "At the coupling, through its keyway"
+let d = 25 mm
+let Kf = notch(Kt: shoulder_bend(step: 32 / 25, r: 1 mm, d: d), r: 1 mm, ultimate: steel.ultimate)
+let s = shaft_fatigue(d: d, bend: bearing_a.bend, twist: bearing_a.twist, endurance: endurance_limit(ultimate: steel.ultimate, d: d), ultimate: steel.ultimate, yield: steel.yield, Kf: Kf)
+check s.tires > 1.5
+let life_a = bearing_life(load: size(a), rating: component("SKF 6205").dynamic, speed: rpm1) as h
+check life_a > 20000 h "Ten years of one shift"
+let k = key_size(d: d)
+let key_safe = key_holds(twist: twist2, d: d, wide: k.wide, high: k.high, long: 16 mm, yield: 250 MPa)
+check key_safe.crushes > 2

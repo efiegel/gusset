@@ -1,0 +1,9 @@
+part "Front wheel and tire"
+bought "10 x 4.50-5 tire on a 4.5 in rim, 17 mm bearings"
+mass 3.1 kg
+color "#26282b"
+tire = revolve(polygon([[-50, 72], [50, 72], [66, 95], [64, 122], [50, 132], [-50, 132], [-64, 122], [-66, 95]]) on xz, about: x)
+rim = revolve(polygon([[-52, 62], [52, 62], [52, 72], [-52, 72]]) on xz, about: x)
+web = revolve(polygon([[-4, 20], [4, 20], [4, 62], [-4, 62]]) on xz, about: x)
+hub = revolve(polygon([[-38, 9], [38, 9], [38, 26], [-38, 26]]) on xz, about: x)
+frame middle = [0, 0, 0] along x

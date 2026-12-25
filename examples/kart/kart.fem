@@ -1,0 +1,64 @@
+// The whole kart on its tires, as beams. The driver and the engine push on their mounts, and the tires' footprints hold it up.
+fem "Sprint kart"
+
+param corner = guess 1.3..2.0 "Cornering, in g. Lap data from karts on slicks reaches the high end"
+param bump = guess 2..4 "Landing off a curb, as a multiple of rest. Nobody measured it"
+param grip = guess 0.8..1.2 "Rear tires under braking"
+let man = 981 N
+let motor = 200 N "With its clutch, chain and plate"
+
+idealize frame.* as beam
+idealize frame.yoke*, frame.hanger*, frame.tab_*, frame.brake_tab, frame.bush, frame.pin as block
+ignore frame.bumper* "They carry nothing until something hits them"
+idealize axle as beam
+idealize spindle.shaft, spindle_r.shaft, spindle.axle, spindle_r.axle as beam
+idealize spindle.boss, spindle_r.boss, seat, engine_plate as block
+ignore bushes, spindle.lever, spindle_r.lever, column.*, steering_wheel, tie_*, ends "Steering: worked out by itself"
+ignore engine, disc, caliper, sprocket, chain, clutch, guard, clamps, hubs, floor_pan, brake, gas "Their weight and forces are loads"
+ignore front_wheels, rear_wheels, bearings "Forces come in at the tires' footprints"
+
+connect frame.* to frame.*: welded
+connect seat to frame.strut_l, frame.strut_r at frame.mount_l, frame.mount_r: rigid
+connect seat to frame.tab_l, frame.tab_r: rigid "Bolted through big washers. A real seat bends, and the frame then carries less evenly"
+connect engine_plate to frame.rail_r, frame.outrigger: rigid "Clamped at both ends"
+connect axle to frame.hanger at skeleton.rear_axle + [0, 0, 282]: pinned, component "UC206-20" [1, 0, 0] "It lines itself up"
+connect axle to frame.hanger_r at skeleton.rear_axle + [0, 0, -282]: pinned, slides [1, 0, 0], component "UC206-20" [1, 0, 0] "One end floats"
+connect spindle.shaft to spindle.boss: welded
+connect spindle.shaft to spindle.axle: rigid
+connect spindle_r.shaft to spindle_r.boss: welded
+connect spindle_r.shaft to spindle_r.axle: rigid
+connect spindle.boss to frame.yoke at skeleton.king_l: rigid "The tie rod stops it turning"
+connect spindle_r.boss to frame.yoke_r at skeleton.king_r: rigid
+
+case "Turning left"
+  load seat at driver.middle: man down, corner * man toward [-1, 0, 0]
+  load engine_plate at engine.foot + [0, 0, 160]: motor down, corner * motor toward [-1, 0, 0]
+  support axle at skeleton.rear_ground_r: hold x, y, z
+  support spindle_r.axle at skeleton.front_ground_r: hold x, z
+  support axle at skeleton.rear_ground_l: rests
+  support spindle.axle at skeleton.front_ground_l: rests
+
+case "Landing off a curb"
+  load seat at driver.middle: bump * man down
+  load engine_plate at engine.foot + [0, 0, 160]: bump * motor down
+  support axle at skeleton.rear_ground_r: hold x, y, z
+  support spindle_r.axle at skeleton.front_ground_r: hold x, z
+  support axle at skeleton.rear_ground_l: rests
+  support spindle.axle at skeleton.front_ground_l: rests
+
+case "Braking"
+  load seat at driver.middle: man down, 0.6 * grip * man front
+  load engine_plate at engine.foot + [0, 0, 160]: motor down, 0.6 * grip * motor front
+  load frame.brake_tab at disc.middle: grip * 97 N m about [1, 0, 0] "All of the braking is at the back. The disc's drag turns the tab"
+  load axle at disc.middle: grip * 97 N m about [-1, 0, 0] "and holds the axle back"
+  support axle at skeleton.rear_ground_r: hold x, y, z
+  support axle at skeleton.rear_ground_l: hold y, z
+  support frame.hanger, frame.hanger_r at skeleton.rear_axle + [0, 0, 282], skeleton.rear_axle + [0, 0, -282]: hold y "Only steadies it: the tires carry the push"
+  support spindle.axle at skeleton.front_ground_l: hold z
+  support spindle_r.axle at skeleton.front_ground_r: rests
+
+check strength >= 1.5
+check strength(axle) >= 1.5
+check welds >= 2
+check components >= 1.5
+check moves(frame.*) < 25 mm

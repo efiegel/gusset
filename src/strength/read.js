@@ -2,7 +2,7 @@
 
 import { NUMBER, UNITS, amount } from "../catalog/amounts.js";
 import { Fault } from "../language/words.ts";
-import { fastener } from "./bolts.js";
+import { fastener } from "../catalog/bolts.js";
 
 const KSI = 6.89476;
 
@@ -173,8 +173,9 @@ export function work(text, get, line) {
       return { ...v, n: -v.n };
     }
     if (/^[\d.]/.test(t ?? "")) {
-      const u = T[i] && KIND(T[i]) ? T[i++] : "";
-      return { n: Number(t), u };
+      const u = [];
+      while (T[i] && KIND(T[i])) u.push(T[i++]); // "20 N m" has two
+      return { n: Number(t), u: u.join(" ") };
     }
     const v = t && get(t);
     if (v === undefined || v === null) no(t ? `${t} isn't a number, a unit or a name from an earlier line` : "it stops too soon");
@@ -228,6 +229,8 @@ export function read(text, up = [0, 0, 1], values = {}) {
     if (!/^let\b/.test(s)) return;
     const m = /^let\s+([A-Za-z]\w*)\s*=\s*(.+?)(?:\s*"([^"]*)")?$/.exec(s);
     if (!m) throw new Fault(i + 1, 'Write a formula as: let vertical = 2.25 * static "Why".');
+    if (/^(load|support|connect|idealize|material|case|check|repeats|gravity|ignore|allowance|at|to|as|down|up)$/.test(m[1]))
+      throw new Fault(i + 1, `${m[1]} is a word that this file uses. Call the value something else, such as ${m[1]}_1.`);
     if (chosen.has(m[1])) throw new Fault(i + 1, `There are two values called ${m[1]}.`);
     chosen.set(
       m[1],
@@ -353,6 +356,13 @@ export function read(text, up = [0, 0, 1], values = {}) {
           how++;
           c.turns = stiffness(k[1], line);
           if (!(c.turns > 0)) no("A stiffness is more than zero. For none, use pinned.");
+        } else if (w === "bolted") {
+          how++;
+          c.turns = 0;
+          c.pinned = c.bolted = true;
+        } else if (w === "welded") {
+          how++;
+          c.welded = true;
         } else if ((k = /^bolt\s+([^[]+?)\s+(\[.+?\]|up|down|left|right|front|back)(?:\s+(.+))?$/.exec(w))) {
           const f = fastener(k[1]);
           if (!f)
@@ -375,12 +385,12 @@ export function read(text, up = [0, 0, 1], values = {}) {
         else if ((k = /^slides\s+(.+)$/.exec(w))) c.slides.push(direction(k[1], line, up));
         else
           no(
-            `I don't know "${w}". A connection is rigid, pinned, hinge [1, 0, 0], bears or turns 5 kN m/rad. All but bears can also slide, as in: pinned, slides [0, 1, 0], and be judged as what holds it, as in: pinned, bolt M8 8.8 [1, 0, 0], or rigid, weld 3 mm E70, or pinned, component "SKF 6004" [1, 0, 0].`,
+            `I don't know "${w}". A connection is rigid, pinned, hinge [1, 0, 0], bears or turns 5 kN m/rad, or bolted or welded as the design says. All but bears can also slide, as in: pinned, slides [0, 1, 0], and be judged as what holds it, as in: pinned, bolt M8 8.8 [1, 0, 0], or rigid, weld 3 mm E70, or pinned, component "SKF 6004" [1, 0, 0].`,
           );
       }
       if (how !== 1)
         no(
-          "Say how it holds, once: rigid, pinned, hinge with its axis, bears (pushes but can't pull), or turns with a stiffness. If you aren't sure, give a range, as in turns 2..20 kN m/rad.",
+          "Say how it holds, once: bolted, welded, rigid, pinned, hinge with its axis, bears (pushes but can't pull), or turns with a stiffness. If you aren't sure, give a range, as in turns 2..20 kN m/rad.",
         );
       if (c.bears && c.slides.length) no("bears already lets it slide and lift, so leave out slides.");
       model.connects.push(c);
@@ -403,15 +413,15 @@ export function read(text, up = [0, 0, 1], values = {}) {
       }
       if (h === "fixed") holds = [0, 1, 2, 3, 4, 5];
       else if (h === "pinned") holds = [0, 1, 2];
-      else if (/^hold\s+[xyz](\s*,\s*[xyz])*$/.test(h))
+      else if (/^hold\s+(turn\s+)?[xyz](\s*,\s*(turn\s+)?[xyz])*$/.test(h))
         holds = h
           .slice(4)
           .split(",")
-          .map((v) => x[v.trim()]);
+          .map((v) => x[v.trim().at(-1)] + (/^\s*turn\s/.test(v) ? 3 : 0));
       else if (/^rests(\s*,\s*grips)?$/.test(h)) holds = [];
       else
         no(
-          "A support is fixed, pinned, hinge [1, 0, 0] (turns only about that axis), rests (can lift), rests, grips (can lift but not slide), or hold with the ways that it can't move, as in hold x, z. Those that hold can also slide, as in pinned, slides [0, 0, 1].",
+          "A support is fixed, pinned, hinge [1, 0, 0] (turns only about that axis), rests (can lift), rests, grips (can lift but not slide), or hold with the ways that it can't move, as in hold x, z or hold turn x. Those that hold can also slide, as in pinned, slides [0, 0, 1].",
         );
       if (slides.length && h.startsWith("rests")) no("rests already slides, unless it grips.");
       (now ?? model).supports.push({
@@ -435,16 +445,25 @@ export function read(text, up = [0, 0, 1], values = {}) {
           line,
         },
         w = m[4].trim();
-      let k;
-      if ((k = /^(.+?)\s+about\s+(\[.+\])$/.exec(w))) {
-        const a = moment(k[1], line);
-        l.moment = direction(k[2], line, up).map((v) => v * a);
-        if (!l.place) no("Say where the moment acts, with at.");
-      } else if ((k = /^(.+?)\s+(?:toward\s+)?(\[.+\]|up|down|left|right|front|back)$/.exec(w))) {
-        const a = amount(k[1], "force", line);
-        l.force = direction(k[2], line, up).map((v) => v * a);
-      } else no("Write a load as 200 lb down, 50 N toward [0, 1, 0], or 20 ft lb about [0, 0, 1].");
-      now.loads.push(l);
+      /** A sum may be written right here: 1.5 * weight down */
+      const sum = (t) => (/[*/+()]/.test(t) ? work(t, () => undefined, line) : t);
+      for (const one of split(w)) {
+        const own = { ...l },
+          w = one.trim();
+        let k;
+        if ((k = /^(.+?)\s+about\s+(\[.+\])$/.exec(w))) {
+          const a = moment(sum(k[1]), line);
+          own.moment = direction(k[2], line, up).map((v) => v * a);
+          if (!l.place) no("Say where the moment acts, with at.");
+        } else if ((k = /^(.+?)\s+(?:toward\s+)?(\[.+\]|up|down|left|right|front|back)$/.exec(w))) {
+          const a = amount(sum(k[1]), "force", line);
+          own.force = direction(k[2], line, up).map((v) => v * a);
+        } else
+          no(
+            "Write a load as 200 lb down, 50 N toward [0, 1, 0], or 20 ft lb about [0, 0, 1]. Several can follow each other, with commas.",
+          );
+        now.loads.push(own);
+      }
     } else if ((m = /^repeats\s+"([^"]+)"(?:\s*,\s*"([^"]+)")?\s*:\s*([\d.e+]+)\s+times$/.exec(s))) {
       if (!(m[3] >= 1000)) no("Fatigue is for loads that come back a thousand times or more. For fewer, check strength.");
       model.repeats.push({ cases: [m[1], m[2]].filter(Boolean), cycles: Number(m[3]), line });
@@ -464,11 +483,11 @@ export function read(text, up = [0, 0, 1], values = {}) {
       model.checks.push({
         kind: "moves",
         part: m[1]?.trim(),
-        limit: amount(m[2], "length", line, "mm"),
+        limit: amount(/\*|\s\/\s/.test(m[2]) ? work(m[2], () => undefined, line) : m[2], "length", line, "mm"),
         text: s,
         line,
       });
-    else if ((m = /^check\s+(bolts|welds|components|fatigue)\s*>=\s*([\d.]+)$/.exec(s))) {
+    else if ((m = /^check\s+(bolts|clamped|welds|components|fatigue)\s*>=\s*([\d.]+)$/.exec(s))) {
       if (m[1] === "fatigue" && !model.repeats.length)
         no('First say how often the loads come back, as in: repeats "Full bump", "Droop": 200000 times');
       model.checks.push({ kind: m[1], limit: Number(m[2]), text: s, line });

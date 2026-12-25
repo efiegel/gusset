@@ -1,0 +1,5 @@
+part "Spacer"
+material "mild steel"
+made by turn
+ring = extrude(circle(d: 40) - circle(d: 32.2) on yz, -14.4..0)
+frame end = [0, 0, 0]

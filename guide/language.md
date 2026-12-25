@@ -1,6 +1,6 @@
 # Writing parts and assemblies
 
-One file for each part (`arm.part`) and each assembly (`main.asm`). A design starts at `main.asm`, or at `main.part` if it's a single part.
+One file for each part (`arm.part`), welded frame (`frame.weld`) and assembly (`main.asm`). A design starts at `main.asm`, or at `main.part` if it's a single part.
 A line is one statement. It can run on while a bracket is open. `//` starts a comment.
 
 ```
@@ -32,6 +32,7 @@ frame tip = [long, 0, 0]
 | `rect(40, 20, center: [5, 0], corner: 3)` | `circle(d: 12, center: [5, 0])` |
 | `polygon([[0, 0], [30, 0], [0, 20]], corner: [0, 2, 2])` | `slot([0, 0], [30, 0], width: 8)` |
 | `stroke([[0, 0], [30, 0], [30, 25]], width: 2)` | `ngon(6, across: 13)` |
+| `section("W8x18")`, or `"HSS 4x4x1/4"`, `"SHS 40x40x3"`, `"L 2x2x1/4"`: `gusset catalog section` | |
 
 - `a + b` joins, `a - b` cuts, `a & b` keeps what's in both. `mirror(a, across: y)` turns one over.
 - `repeat(a, at: points)` puts copies at points. `row([0, 0], [60, 0], count: 4)` and `grid(count: [3, 2], step: [20, 15])` make points.
@@ -48,6 +49,7 @@ Each named line adds material or takes it away, in order.
 | `extrude(shape on xy, 10)` | From a plane toward its positive side, or out from a face. `3..8` starts and ends anywhere, and `both: true` puts half on each side |
 | `revolve(shape on xz, about: z)` | A full turn. The shape stays on one side of the axis |
 | `tube([[0, 0, 0], [0, 0, 100]], d: 20, wall: 2, bend: 30)` | Round, along straight lines. For a spring, use `helix(d: 14, pitch: 6, turns: 3)` as the path |
+| `bar([[0, 0, 0], [0, 900, 0]], section("W8x18"), up: z)` | A flat shape run from one point to another |
 | `hole(block.top, at: [[0, 0], [20, 0]], d: 5, depth: 12)` | Right through, unless it has a depth. Also `tap: "M6"` or `"1/4-20"` in place of `d:`, `counterbore: [9, 5]` and `countersink: 10`, or `[10, 82 deg]` |
 | `cut(shape on block.top, 5)` | Into a face. Right through, with no depth. It also takes a whole `tube()`, `revolve()` or `extrude()` |
 | `keep(shape on xy)` | Takes away all that's outside the shape |
@@ -71,8 +73,26 @@ A frame is a point with directions. Parts meet at frames.
 ## About a part
 
 `material "6061-T6"` from the catalog, or with its own figures: `material "ash" (density: 0.00067 g/mm3, modulus: 12000 MPa)`. `color "#c08a52"`.
-`made by saw then weld`. `bought "608 bearing"`. `mass 1.2 kg`, for something bought or left hollow in the model.
-`note bore.side "H7, reamed"` puts words beside those faces on the part's drawing.
+`made by saw then weld`. `bought "608 bearing"`. `mass 1.2 kg`, for something bought or left hollow in the model. `stands for "a driver"`: it only leaves room, and isn't built.
+`note bore.sides "H7, reamed"` puts words beside those faces on the part's drawing. `note body.sides.near([0, 0, 12.5]) "k6"` picks one step of a shaft.
+
+## Weldments
+
+```
+weldment "Trailer frame"
+material "mild steel"
+size wide = 600
+
+rail = tube([[wide / 2, 0, 0], [wide / 2, 1200, 0]], d: 40, wall: 3)
+rail_l = copy(rail, across: x)
+axle = tube([[-wide / 2, 300, 0], [wide / 2, 300, 0]], d: 40, wall: 3)
+frame hitch = [0, 1200, 0]
+```
+
+Written like a part, but each solid line is a piece of its own: `frame.rail`, `frame.axle`. Each is cut to fit the pieces above it, so draw tubes from middle line to middle
+line, and list what runs through before what butts into it. A hole or a cut works on the piece whose face it's on, or else on the last one. `material` and the like hold for the pieces below,
+and so does `weld 3 mm "ER70S-2"`: the fillet that joins each to what it meets.
+`check` finds pieces that nothing joins, and drawings give cut lengths, bends and copes.
 
 ## Assemblies
 
@@ -94,5 +114,8 @@ pose parked(swing: -90 deg)
 - `put A on B` lays frame A on frame B and holds it there. `put A facing B` turns them face to face. B can also be a point: `put post.foot on [0, 0, 0]`.
 - The first part stands at the origin unless it's put somewhere. Everything else needs one `put` or `joint`.
 - `revolute` turns about the first frame's z, and `prismatic` slides along it. Then comes how far it goes, and `at:` is where it is now.
+  `ball(rod.eye, arm.eye)` turns any way and just follows, as a rod end does.
 - For a linkage that closes on itself, give each joint that just follows `free: true` and a rough `at:`. Write the last one with `close` in place of `joint`.
+- `bolt rim = "M6 8.8" at cover.bolts "Why this size"` puts a bolt in every hole of that frame, from the head's side. Lengths, nuts and torques follow, and `check` says if one is loose, too near an edge
+  or short of thread. `buy 2 "Oil seal 25 x 40 x 7"` lists anything else that has no shape here.
 - `arm.tip` is a part's frame. In an assembly inside another, it's `gate.arm.tip`.

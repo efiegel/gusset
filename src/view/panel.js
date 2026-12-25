@@ -124,6 +124,7 @@ function showCard() {
   const b = picked,
     f = fem?.parts[b.name];
   add(box, "h1", readable(b.name));
+  if (b.stands !== undefined) add(box, "p", `Stands for ${b.stands}. It leaves room, and isn't built`);
   add(box, "p", [b.material, b.grams && weight(b.grams)].filter(Boolean).join(", "));
   add(box, "p", b.low.map((v, k) => length(b.high[k] - v)).join(" × "));
   if (f?.worst) {
@@ -166,7 +167,7 @@ function showSkeleton(box) {
 function showGroup(box) {
   const { name, parts } = group,
     { low, high } = around3(parts),
-    grams = parts.reduce((s, b) => s + (b.grams ?? 0), 0);
+    grams = parts.filter((b) => b.stands === undefined).reduce((s, b) => s + (b.grams ?? 0), 0);
   add(box, "h1", readable(name));
   add(box, "p", [`${parts.length} parts`, grams && weight(grams)].filter(Boolean).join(", "));
   add(box, "p", low.map((v, k) => length(high[k] - v)).join(" × "));
@@ -184,8 +185,16 @@ function showDesign(box) {
     "p",
     `${length(all.high[0] - all.low[0])} wide, ${length(all.high[1] - all.low[1])} deep, ${length(all.high[2] - all.low[2])} tall`,
   );
-  const grams = bodies.reduce((s, b) => s + (b.grams ?? 0), 0);
-  if (grams) add(box, "p", `${weight(grams)}, ${bodies.length} part${bodies.length === 1 ? "" : "s"}`);
+  const real = bodies.filter((b) => b.stands === undefined),
+    grams = real.reduce((s, b) => s + (b.grams ?? 0), 0);
+  if (grams) add(box, "p", `${weight(grams)}, ${real.length} part${real.length === 1 ? "" : "s"}`);
+  for (const { title, checks, open } of DESIGN.briefs) {
+    add(box, "h2", title);
+    for (const c of checks)
+      add(box, "p", `${c.text}: ${c.ok ? "holds" : "FAILS"}, ${c.got}`, { className: c.ok ? "" : "bad", title: c.why });
+    if (open.length) add(box, "h2", "Still open");
+    for (const o of open) add(box, "p", o, { className: "warn" });
+  }
   if (fem?.checks.length) {
     add(box, "h2", "Checks, on the stress estimate");
     for (const c of fem.checks) add(box, "p", `${c.text}: ${c.said}`, { className: { fails: "bad", depends: "warn" }[c.verdict] ?? "" });

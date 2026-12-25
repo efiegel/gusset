@@ -3,7 +3,10 @@
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { Done, quit } from "../commands/done.ts";
+import { partsOf } from "../assembly/parts.ts";
 import { build, matches, openDesign } from "../design.ts";
+import { pick } from "../geometry/pick.ts";
+import { stock } from "../geometry/stock.ts";
 
 export default async function run(input) {
   const args = [...input],
@@ -18,13 +21,14 @@ export default async function run(input) {
   if (!folder) quit('Use: gusset drawing FOLDER out.pdf [--only file_name,file_name | --together part,part [--title "Main beam"]]');
   const design = openDesign(folder),
     built = await build(design),
+    bodies = built.bodies.filter((b) => b.part.about.stands === undefined),
     inches = design.inches,
     name = design.title;
   for (const p of built.problems) console.log(`WARNING ${p}`);
 
   // Copies of one part share a sheet, and so does its mirror image.
   const groups = new Map();
-  for (const b of built.bodies) {
+  for (const b of bodies) {
     const key = b.file + b.key,
       g = groups.get(key) ?? { bodies: [], file: b.file };
     g.bodies.push(b);
@@ -59,11 +63,12 @@ export default async function run(input) {
 
   // ---- Lengths as text ----
   function size(mm) {
-    if (!inches) return String(+mm.toFixed(Math.abs(mm) < 10 ? 2 : 1));
+    if (!inches) return String(+mm.toFixed(2));
     const v = mm / 25.4,
       n = Math.round(Math.abs(v) * 64),
       s = v < -1e-6 ? "-" : "";
-    if (Math.abs(Math.abs(v) - n / 64) > 0.003) return String(+v.toFixed(3));
+    // A fraction only if it's the very size: 2.502 is a running fit, and 2-1/2 isn't
+    if (Math.abs(Math.abs(v) - n / 64) > 0.0004) return String(+v.toFixed(3));
     let whole = Math.floor(n / 64),
       top = n % 64,
       low = 64;
@@ -188,7 +193,8 @@ export default async function run(input) {
       [r2 * c, -r2 * c, s],
     ],
   };
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const move = (M, p) => (M ? [0, 1, 2].map((r) => M[r] * p[0] + M[4 + r] * p[1] + M[8 + r] * p[2] + M[12 + r]) : p);
 
   // Projects meshes to one view: [{ mesh, matrix, item }]. Says which points are hidden, and lists the lines to draw.
@@ -198,7 +204,8 @@ export default async function run(input) {
       lo = [1e9, 1e9],
       hi = [-1e9, -1e9];
     solids.forEach(({ mesh: m, matrix }, k) => {
-      const P = [];
+      const P = [],
+        toward = matrix && dot(matrix.slice(0, 3), cross(matrix.slice(4, 7), matrix.slice(8, 11))) < 0 ? -1 : 1; // turned over, its triangles run backward
       for (let i = 0; i < m.positions.length; i += 3) {
         const p = move(matrix, m.positions.subarray(i, i + 3)),
           q = [dot(p, U), dot(p, V), dot(p, W)];
@@ -216,7 +223,7 @@ export default async function run(input) {
           const n = [m.indices[i], m.indices[i + 1], m.indices[i + 2]],
             [a, b, d] = n.map((j) => P[j]);
           const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-          if (Math.abs(area) > 1e-7) T.push([a, b, d, area, k]);
+          if (area * toward > 1e-7) T.push([a, b, d, area, k]); // what faces away is always behind something
           if (curved)
             for (const [p, q] of [
               [n[0], n[1]],
@@ -240,7 +247,7 @@ export default async function run(input) {
         lines.push({ k, points, edge: e, smooth: e.bend === "smooth" });
       }
     });
-    const G = 160,
+    const G = Math.max(160, Math.min(500, Math.sqrt(T.length))),
       step = (Math.max(hi[0] - lo[0], hi[1] - lo[1], 1e-3) / G) * 1.0001,
       cells = new Map(),
       cell = (v, a) => Math.floor((v - lo[a]) / step);
@@ -253,19 +260,24 @@ export default async function run(input) {
     });
     const nearest = (x, y) => {
       let best = -1e9,
-        k = -1;
+        k = -1,
+        seam = false;
       for (const i of cells.get(cell(x, 0) * 1000 + cell(y, 1)) ?? []) {
-        const [a, b, d, area, o] = T[i],
-          v = ((x - a[0]) * (d[1] - a[1]) - (y - a[1]) * (d[0] - a[0])) / area,
+        const [a, b, d, area, o] = T[i];
+        if (a[2] <= best && b[2] <= best && d[2] <= best) continue;
+        const v = ((x - a[0]) * (d[1] - a[1]) - (y - a[1]) * (d[0] - a[0])) / area,
           w = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
-        if (v < 1e-6 || w < 1e-6 || v + w > 1 - 1e-6) continue;
+        if (v < 1e-6 || w < 1e-6 || v + w > 1 - 1e-6) {
+          seam ||= v > -1e-6 && w > -1e-6 && v + w < 1 + 1e-6;
+          continue;
+        }
         const z = a[2] + v * (b[2] - a[2]) + w * (d[2] - a[2]);
         if (z > best) {
           best = z;
           k = o;
         }
       }
-      return { z: best, k };
+      return { z: best, k, seam };
     };
     const slack = Math.max(hi[0] - lo[0], hi[1] - lo[1]) * 4e-4 + 0.02;
     const rimmed = (a, b, [x, y, z]) => {
@@ -275,7 +287,13 @@ export default async function run(input) {
         v = ((b[0] - a[0]) / l) * slack;
       return [1, -1].some((q) => nearest(x + u * q, y + v * q).z < z - slack * 12);
     };
-    return { lines, lo, hi, nearest, rimmed, hidden: ([x, y, z], more = 1) => nearest(x, y).z > z + slack * more };
+    // Right on the seam between two triangles, neither counts. Then it's hidden if it is on both sides of there
+    const [dx, dy] = [slack * 0.031, slack * 0.047],
+      over = (x, y) => {
+        const { z, seam } = nearest(x, y);
+        return seam ? Math.max(z, Math.min(nearest(x + dx, y + dy).z, nearest(x - dx, y - dy).z)) : z;
+      };
+    return { lines, lo, hi, nearest, rimmed, hidden: ([x, y, z], more = 1) => over(x, y) > z + slack * more };
   }
 
   // Draws a view with its lower left corner at x, y. Returns where a model point lands.
@@ -389,12 +407,12 @@ export default async function run(input) {
         : `${g.toFixed(1)} g`;
   const solids = every.flatMap((g) => g.bodies.map((b) => ({ body: b, matrix: b.matrix, item: g.item })));
   for (const o of solids) o.mesh = drawn(o.body);
-  const wanted = (g) => !only || only.includes(g.file.replace(/\.part$/, ""));
+  const wanted = (g) => !only || only.includes(g.file.replace(/\.\w+$/, ""));
   if (only) {
-    const no = only.filter((n) => !parts.some((g) => g.file === `${n}.part`));
+    const no = only.filter((n) => !parts.some((g) => g.file.replace(/\.\w+$/, "") === n));
     if (no.length) {
       console.log(
-        `ERROR There's no part file called ${no.join(" or ")}. Files: ${[...new Set(parts.map((g) => g.file.replace(/\.part$/, "")))].join(", ")}`,
+        `ERROR There's no part file called ${no.join(" or ")}. Files: ${[...new Set(parts.map((g) => g.file.replace(/\.\w+$/, "")))].join(", ")}`,
       );
       throw new Done(2);
     }
@@ -404,6 +422,16 @@ export default async function run(input) {
   function sheet(list, title, rows, part) {
     const V = Object.fromEntries(Object.entries(VIEWS).map(([n, v]) => [n, project(list, v)])),
       span = (v, a) => v.hi[a] - v.lo[a];
+    // A mesh stops a hair short of a curve's edge, so the ends come from the exact solid, if there's just one
+    if (list[0].solid)
+      for (const [n, axes] of [
+        ["front", [0, 2]],
+        ["right", [1, 2]],
+        ["top", [0, 1]],
+      ]) {
+        V[n].lo = axes.map((k) => list[0].solid.low[k]);
+        V[n].hi = axes.map((k) => list[0].solid.high[k]);
+      }
     const w = span(V.front, 0),
       h = span(V.front, 1),
       d = span(V.right, 0),
@@ -427,16 +455,23 @@ export default async function run(input) {
   }
 
   function partSheet(g) {
-    const m = g.mesh,
+    // A piece of a weldment is made where it goes. If that's at a slant, it's drawn square to itself
+    const slant = !g.rows && g.file.endsWith(".weld") ? square(g.body.part) : undefined,
+      m = slant ? rolled(g.mesh, slant) : g.mesh,
       mirrored = g.bodies.length - g.plain,
       b = g.body;
     const qty = `Quantity ${g.bodies.length}${mirrored && g.plain ? `: ${g.plain} as drawn, ${mirrored} mirrored` : mirrored ? " (mirrored from this)" : ""}`;
+    // A tube says how to cut and bend it. Its own walls then need no notes
+    const cut = g.rows ? undefined : stock(b.part, b.solid),
+      tube = cut && "d" in cut && (cut.bends.length || cut.ends.some((e) => e)) ? cut : undefined,
+      own = b.part.steps.find((s) => s.do === "add")?.name,
+      itself = (f) => !!tube && f.from.every((t) => t.of === own);
     const { V, put } = sheet(
-      [{ mesh: m }],
+      [{ mesh: m, solid: g.rows || slant ? undefined : b.solid }],
       g.title,
       g.rows ?? [
         `Item ${g.item}. ${qty}`,
-        `Material: ${b.material ?? "not given"}`,
+        `Material: ${b.material ?? "not given"}${tube || cut?.form === "section" ? `, ${saidStock(cut)}` : ""}`,
         `Weight: about ${weight(b.grams ?? 0)} each`,
         `File: ${g.file}   ${DATE}`,
       ],
@@ -464,16 +499,26 @@ export default async function run(input) {
       turns.sort((p, q) => p - q);
       return turns.every((t, i) => (i ? t - turns[i - 1] : t + 2 * Math.PI - turns.at(-1)) < 0.6);
     };
-    const bores = m.faces.filter((f) => f.kind === "cylinder" && goesRound(f));
+    const bores = m.faces.filter((f) => f.kind === "cylinder" && !itself(f) && goesRound(f));
     const center = (e) => {
       let p = [0, 0, 0],
         n = e.points.length / 3 - 1;
       for (let i = 0; i < n * 3; i++) p[i % 3] += e.points[i] / n;
       return p;
     };
+    /** Whether a circle runs round the outside of something turned, and not round a hole. */
+    const outside = (e, p) =>
+      m.faces.some((f) => f.kind === "cylinder" && f.outer && Math.abs(f.radius - e.radius) < 1e-3 && bores.includes(f) && onAxis(f, p));
+    const onAxis = (f, p) => {
+      const off = p.map((v, k) => v - f.origin[k]),
+        along = dot(off, f.axis);
+      return Math.hypot(...off.map((v, k) => v - along * f.axis[k])) < 1e-2;
+    };
+    const cuts = new Set(b.part.steps.flatMap((s) => (s.do === "cut" ? [s.name] : [])));
     const done = { x: [], y: [], z: [] },
       near = (l, v) => l.some((o) => Math.abs(o - v) < 0.25),
       want = {};
+    const { ends, soft } = roundings(m, full);
     // Corners that show come first, then hidden ones. Each distance is given once.
     for (const showing of [true, false])
       for (const [n, axes] of [
@@ -503,13 +548,42 @@ export default async function run(input) {
             if (!view.hidden(rim) === showing) found.push([q, 7]);
           }
         }
+        // The floor of a pocket or a keyway, which nobody can cut without its depth. A hole's is in its own note.
+        for (const f of m.faces) {
+          if (!f.normal || !f.from.some((t) => (t.name === "start" || t.name === "end") && cuts.has(t.of))) continue;
+          for (const a of [0, 1])
+            if (Math.abs(dot(f.normal, [U, V2][a])) > 0.9995)
+              found.push([a ? [NaN, dot(f.origin, V2)] : [dot(f.origin, U), NaN], showing ? 6.5 : 0]);
+        }
+        // A turned part's shoulders, along its axis: a circle that's seen edge on
+        if (showing)
+          for (const e of full) {
+            if (e.bend !== "sharp") continue;
+            const p = center(e),
+              i = e.points,
+              q = Math.floor(i.length / 12) * 3,
+              n = [1, 2, 0].map(
+                (s, k) => (i[s] - p[s]) * (i[q + ((k + 2) % 3)] - p[(k + 2) % 3]) - (i[(k + 2) % 3] - p[(k + 2) % 3]) * (i[q + s] - p[s]),
+              ),
+              l = Math.hypot(...n);
+            for (const a of [0, 1])
+              if (Math.abs(dot(n, [U, V2][a])) > 0.9995 * l && outside(e, p)) found.push([a ? [NaN, dot(p, V2)] : [dot(p, U), NaN], 6]);
+          }
         for (const f of bores) if (Math.abs(dot(f.axis, W)) > 0.9995) found.push([[dot(f.origin, U), dot(f.origin, V2)], showing ? 7 : 6]);
         for (const l of view.lines)
           if (l.edge && !l.smooth && l.edge.kind === "line")
-            for (const q of [l.points[0], l.points.at(-1)])
-              if (!view.hidden(q) === showing) found.push([q, showing ? 5 + Math.min(1, l.edge.length / 1000) : 2]);
+            for (const [q, end] of [
+              [l.points[0], 0],
+              [l.points.at(-1), -3],
+            ])
+              if (!view.hidden(q) === showing) {
+                const round = ends.get(spotKey(l.edge.points.slice(end || 0, end ? undefined : 3)));
+                const rank = showing ? 5 + Math.min(1, l.edge.length / 1000) : 2;
+                if (!round) found.push([q, rank]);
+                else if (Math.abs(dot(round.axis, W)) > 0.9995) found.push([[dot(round.at, U), dot(round.at, V2)], rank - 0.5]);
+              }
         found.sort((p, q) => q[1] - p[1]);
-        for (const [q, rank] of found) for (const a of [0, 1]) add(a, q[a], rank);
+        for (const [q, rank] of found) for (const a of [0, 1]) if (!Number.isNaN(q[a])) add(a, q[a], rank);
       }
     ordinates(want.front0 ?? [], "below", V.front, put.front);
     ordinates(want.front1 ?? [], "left", V.front, put.front);
@@ -570,7 +644,10 @@ export default async function run(input) {
         };
         const far = !f.outer && !through && probe > hi - 1e-3;
         const its = given.holes.get(number);
-        const note = `Ø${size(f.radius * 2)}${f.outer ? ` x ${size(hi - lo)} long` : through ? " through" : ` x ${size(hi - lo)} deep${far ? ", from far side" : ""}`}${sink ? `, ${Math.round(sink.halfAngle * 2)}° countersink${!far && deep(sink) < (lo + hi) / 2 ? " on far side" : ""}` : ""}${its ? `. ${its.join(". ")}` : ""}`;
+        const thread = f.outer
+            ? undefined
+            : b.part.steps.find((s) => s.tap && Math.abs(s.d / 2 - f.radius) < 1e-3 && f.from.some((t) => t.of === s.name))?.tap,
+          note = `${thread ? `${thread} thread, drill ` : ""}Ø${size(f.radius * 2)}${f.outer ? ` x ${size(hi - lo)} long` : through ? " through" : ` x ${size(hi - lo)} deep${far ? ", from far side" : ""}`}${sink ? `, ${Math.round(sink.halfAngle * 2)}° countersink${!far && deep(sink) < (lo + hi) / 2 ? " on far side" : ""}` : ""}${its ? `. ${its.join(". ")}` : ""}`;
         const s0 = sets.get(note) ?? { r: f.radius, at: [] };
         if (!s0.at.some((o) => Math.hypot(o[0] - p[0], o[1] - p[1]) < 0.01)) s0.at.push(p);
         sets.set(note, s0);
@@ -593,7 +670,15 @@ export default async function run(input) {
         const t = `${spots.length > 1 ? `${spots.length} x ` : ""}${note}`,
           w = wide(t, 8) + 4;
         let best;
-        search: for (const reach of [14, 24, 36, 50])
+        // Not over another view, unless there's nowhere else
+        const others = ["front", "right", "top"]
+          .filter((o) => o !== n)
+          .map((o) => {
+            const [[x0, y0], [x1, y1]] = [V[o].lo, V[o].hi].map((q) => put[o](q));
+            return [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)];
+          });
+        const over = ([x, y, w, h]) => others.some(([a, b2, c2, d]) => x < a + c2 && a < x + w && y < b2 + d && b2 < y + h);
+        search: for (const [reach, free] of [...[14, 24, 36, 50].map((v) => [v, true]), ...[14, 24, 36, 50].map((v) => [v, false])])
           for (const p of spots)
             for (const [dx, dy] of [
               [1, 1],
@@ -606,7 +691,7 @@ export default async function run(input) {
                 bx = x + dx * (q + reach),
                 by = y + dy * (q + reach),
                 spot = [dx > 0 ? bx : bx - w, by - 5, w, 11];
-              if (!hits(spot) && spot[0] > 28 && spot[0] + w < 900) {
+              if (!hits(spot) && !(free && over(spot)) && spot[0] > 28 && spot[0] + w < 900) {
                 best = { x, y, dx, dy, q, bx, by, spot };
                 break search;
               }
@@ -626,8 +711,8 @@ export default async function run(input) {
     const rounds = [
       ...new Set(
         [
-          ...m.faces.filter((f) => f.kind === "torus").map((f) => f.minorRadius),
-          ...m.faces.filter((f) => f.kind === "cylinder" && !bores.includes(f)).map((f) => f.radius),
+          ...m.faces.filter((f) => f.kind === "torus" && !itself(f)).map((f) => f.minorRadius),
+          ...m.faces.filter((f) => f.kind === "cylinder" && !bores.includes(f) && !itself(f)).map((f) => f.radius),
         ].map(size),
       ),
     ].slice(0, 8);
@@ -643,9 +728,12 @@ export default async function run(input) {
       ),
     ];
     const curvy = m.faces.some((f) => !["plane", "cylinder", "cone", "torus"].includes(f.kind));
+    if (tube) ends2(b.part, V, put, slant);
     notes([
       ...(g.extra ?? []),
+      ...(tube ? bending(tube) : []),
       "Distances run from the lower left corner of each view.",
+      ...(soft ? ["At a rounded corner, they're to where its two sides would meet."] : []),
       "Dashed lines are hidden. Pale lines are where a curve starts.",
       ...(leaning.length ? [`Round, at an angle to these views: ${leaning.join(", ")}.`] : []),
       ...(rounds.length ? [`Radii on this part: ${rounds.join(", ")}.`] : []),
@@ -655,6 +743,48 @@ export default async function run(input) {
         ? "Fits and tolerances are given only where they're shown. Set the rest to suit the job."
         : "No tolerances are given. Add what the job needs.",
     ]);
+  }
+  const saidStock = (s) =>
+    "d" in s
+      ? `${s.form} Ø${size(s.d)}${s.wall ? ` x ${size(s.wall)}` : ""}, ${size(s.long)} long`
+      : s.form === "section"
+        ? `${s.name}, ${size(s.long)} long`
+        : `${s.form} ${size(s.thick)} x ${size(s.wide)} x ${size(s.long)}`;
+  /** How to bend and cope a tube, as notes. */
+  const bending = ({ bends, ends }) => [
+    ...(bends.length
+      ? [
+          `Bends, to where each one starts, along the tube from the tip of end A: ${bends
+            .map(
+              (o, i) =>
+                `${i + 1}) ${size(o.at)}, ${+o.turn.toFixed(1)}°${Math.abs(o.spin) > 0.05 ? `, rolled ${+o.spin.toFixed(1)}° first` : ""}`,
+            )
+            .join(". ")}. Radius ${size(bends[0].radius)}, to the tube's middle. Allow for springback.`,
+        ]
+      : []),
+    ...ends.flatMap((e, i) =>
+      e ? [`End ${"AB"[i]} is coped to fit Ø${size(e.d)} at ${+e.angle.toFixed(1)}° (${e.to.replaceAll("_", " ")}).`] : [],
+    ),
+  ];
+  /** Letters at a tube's two ends, in the view that shows most of it. */
+  function ends2({ steps }, V, put, axes) {
+    const { path } = steps.find((s) => s.do === "add").solid,
+      line = axes ? path.map((p) => axes.map((a) => dot(a, p))) : path,
+      [a, b] = [line[0], line.at(-1)],
+      far = (n) => {
+        const q = line.map((p) => [dot(p, VIEWS[n][0]), dot(p, VIEWS[n][1])]);
+        return q.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - q[i][0], p[1] - q[i][1]), 0);
+      },
+      n = ["front", "right", "top"].reduce((x, y) => (far(y) > far(x) + 1 ? y : x));
+    for (const [name, p, next] of [
+      ["A", a, line[1]],
+      ["B", b, line.at(-2)],
+    ]) {
+      const [x, y] = put[n]([dot(p, VIEWS[n][0]), dot(p, VIEWS[n][1])]),
+        [u, v] = put[n]([dot(next, VIEWS[n][0]), dot(next, VIEWS[n][1])]),
+        l = Math.hypot(x - u, y - v) || 1;
+      text(name, x + (14 * (x - u)) / l, y + (14 * (y - v)) / l - 3.5, 10, { align: 0.5, bold: true });
+    }
   }
   /** Marks flat faces with a letter or number in a box, on a line that carries on from the face, on a side with no sizes. Gives the boxes' places. */
   function flags(list, m, V, put) {
@@ -703,6 +833,149 @@ export default async function run(input) {
       y -= 4;
     }
     return y;
+  }
+
+  /** Numbers around a view, each with a line to the middle of the largest patch of its part that shows. Gives the numbers of those that don't. */
+  function point(view, put, list, groups, [x, w]) {
+    const [wide, tall] = [0, 1].map((a) => view.hi[a] - view.lo[a]);
+    const seen = new Map(),
+      N = 130;
+    for (let i = 0; i < N; i++)
+      for (let j = 0; j < N; j++) {
+        const p = [view.lo[0] + ((i + 0.5) / N) * wide, view.lo[1] + ((j + 0.5) / N) * tall],
+          n = view.nearest(...p).k;
+        if (n >= 0) {
+          const t = seen.get(n) ?? [];
+          t.push(p);
+          seen.set(n, t);
+        }
+      }
+    const marks = [],
+      unseen = [];
+    for (const g of groups) {
+      const best = list
+        .map((o, i) => [o, seen.get(i) ?? []])
+        .filter(([o]) => o.item === g.item)
+        .sort((a, b) => b[1].length - a[1].length)[0][1];
+      if (!best.length) {
+        unseen.push(g.item);
+        continue;
+      }
+      const mid = [0, 1].map((a) => best.reduce((t, p) => t + p[a], 0) / best.length);
+      marks.push({
+        g,
+        p: put(best.reduce((a, b) => (Math.hypot(b[0] - mid[0], b[1] - mid[1]) < Math.hypot(a[0] - mid[0], a[1] - mid[1]) ? b : a))),
+      });
+    }
+    for (const left of [true, false]) {
+      const side = marks.filter(({ p }) => p[0] < 464 === left).sort((a, b) => a.p[1] - b.p[1]),
+        ys = spread(
+          side.map(({ p }) => p[1]),
+          30,
+        ),
+        bx = left ? Math.max(48, x - 50) : Math.min(880, x + w + 50);
+      side.forEach(({ g, p }, i) => {
+        pen(0.5, 0.2);
+        path([[bx, ys[i]], p]);
+        circle(...p, 1.6, true);
+        pen(0.8);
+        circle(bx, ys[i], 10, true);
+        text(String(g.item), bx, ys[i] - 3.2, 9, { align: 0.5, bold: true });
+      });
+    }
+    return unseen;
+  }
+
+  /** The pieces of each weldment, by its name in the design. Copies and mirror images count once. */
+  function welded() {
+    const sets = new Map(),
+      done = new Set();
+    for (const o of solids.filter((o) => o.body.file.endsWith(".weld"))) {
+      const whole = o.body.name.replace(/\.?\w+$/, "");
+      sets.set(whole, [...(sets.get(whole) ?? []), o]);
+    }
+    for (const [whole, list] of sets) {
+      const key = list.map((o) => o.item).join();
+      if (done.has(key)) sets.delete(whole);
+      done.add(key);
+    }
+    return sets;
+  }
+  /** Two sheets for a weldment: its pieces in the order to fit them up, and where its named points are. */
+  function weldment(whole, list) {
+    const title = list[0].body.title.split(":")[0],
+      view = project(list, VIEWS.iso),
+      [w, h] = [0, 1].map((a) => view.hi[a] - view.lo[a]),
+      scale = fit(w, h, 660, 610),
+      k = scale * PT,
+      groups = [...new Set(list.map((o) => o.item))].map((i) => parts.find((g) => g.item === i)),
+      about = [
+        `${list.length} pieces, welded`,
+        `Weight: about ${weight(list.reduce((t, o) => t + o.body.grams, 0))}`,
+        `File: ${list[0].body.file}   ${DATE}`,
+      ];
+    page({ title: `${title}, welded`, rows: about, scale: scaleText(scale) });
+    const x = 24 + (880 - w * k) / 2,
+      put = draw(view, x, 24 + (744 - h * k) / 2, scale, { dashed: false });
+    point(view, put, list, groups, [x, w * k]);
+    text("Pieces, in the order to fit them up", 912, 748, 9, { bold: true });
+    let y = 733;
+    const row = Math.min(24, 520 / groups.length);
+    for (const g of groups) {
+      const n = list.filter((o) => o.item === g.item).length;
+      text(`${g.item}`, 924, y, 8, { align: 1, bold: true });
+      text(`${n} x ${g.title.replace(`${title}: `, "")}: ${saidStock(stock(g.body.part, g.body.solid))}`, 930, y, 7.5);
+      y -= row;
+    }
+    // "4 mm fillets, ER70S-2: rail, arm". One size for all of them needs no names.
+    const welds = new Map();
+    for (const { body } of groups) {
+      const { weld } = body.part.about,
+        said = weld ? `${size(weld.leg)} fillet${weld.filler ? `, ${weld.filler}` : ""}` : "";
+      welds.set(said, [...(welds.get(said) ?? []), body.name.split(".").at(-1)]);
+    }
+    const lines =
+      welds.size === 1 && welds.has("")
+        ? ["Weld sizes aren't given here."]
+        : [...welds].map(([said, names]) =>
+            welds.size === 1 ? `Weld all round each joint: ${said}.` : `${said || "Weld size not given"}: ${names.join(", ")}.`,
+          );
+    for (const [i, line] of ["Each is cut to fit the ones above it.", ...lines].entries()) text(line, 912, y - 4 - i * 11, 7.5);
+    const own = built.skeletons.find((b) => b.name === whole);
+    if (!own) return;
+    const spots = Object.entries(own.frames).map(([name, [f]]) => ({ name, at: move(own.matrix, f.at) })),
+      { V, put: q } = sheet(list, `${title}: where things go`, about, false),
+      low = [V.front.lo[0], V.right.lo[0], V.front.lo[1]];
+    for (const [n, a, b, sides] of [
+      ["front", 0, 2, ["below", "left"]],
+      ["right", 1, 2, ["below"]],
+      ["top", 0, 1, []],
+    ]) {
+      pen(0.8, 0.2);
+      for (const { at } of spots) circle(...q[n]([at[a], at[b]]), 2.2, true);
+      [a, b].forEach((axis, i) => {
+        if (!sides[i]) return;
+        const all = [V[n].lo[i], V[n].hi[i], ...spots.map((p) => p.at[axis])].filter(
+          (v, j, l) => l.findIndex((o) => Math.abs(o - v) < 0.25) === j,
+        );
+        ordinates(
+          all.map((v, j) => ({ v, rank: j < 2 ? 9 : 5 })),
+          sides[i],
+          V[n],
+          q[n],
+        );
+      });
+    }
+    text("Points, from the lower left of the views", 912, 500, 9, { bold: true });
+    ["across", "back", "up"].forEach((t, i) => text(t, 1070 + i * 50, 486, 7.5, { align: 1 }));
+    spots.forEach(({ name, at }, i) => {
+      text(name.replaceAll("_", " "), 912, 473 - i * 12, 8);
+      at.forEach((v, a) => text(size(v - low[a]), 1070 + a * 50, 473 - i * 12, 8, { align: 1 }));
+    });
+    notes(
+      ["These are the points that other parts meet. Set them in the jig before welding, and check them after."],
+      473 - spots.length * 12 - 14,
+    );
   }
 
   // Parts that are welded or glued into one piece, on one sheet: joined into one mesh, in the axes of the first.
@@ -791,52 +1064,7 @@ export default async function run(input) {
     const x = 24 + (880 - w * k) / 2,
       y = 24 + (744 - h * k) / 2,
       put = draw(view, x, y, scale, { dashed: false });
-    // Point each number at the middle of the largest patch of its part that shows.
-    const seen = new Map(),
-      N = 130;
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        const p = [view.lo[0] + ((i + 0.5) / N) * w, view.lo[1] + ((j + 0.5) / N) * h],
-          n = view.nearest(...p).k;
-        if (n >= 0) {
-          const t = seen.get(n) ?? [];
-          t.push(p);
-          seen.set(n, t);
-        }
-      }
-    const marks = [],
-      unseen = [];
-    for (const g of parts) {
-      const best = solids
-        .map((o, i) => [o, seen.get(i) ?? []])
-        .filter(([o]) => o.item === g.item)
-        .sort((a, b) => b[1].length - a[1].length)[0][1];
-      if (!best.length) {
-        unseen.push(g.item);
-        continue;
-      }
-      const mid = [0, 1].map((a) => best.reduce((t, p) => t + p[a], 0) / best.length);
-      marks.push({
-        g,
-        p: put(best.reduce((a, b) => (Math.hypot(b[0] - mid[0], b[1] - mid[1]) < Math.hypot(a[0] - mid[0], a[1] - mid[1]) ? b : a))),
-      });
-    }
-    for (const left of [true, false]) {
-      const side = marks.filter(({ p }) => p[0] < 464 === left).sort((a, b) => a.p[1] - b.p[1]),
-        ys = spread(
-          side.map(({ p }) => p[1]),
-          30,
-        ),
-        bx = left ? Math.max(48, x - 50) : Math.min(880, x + w * k + 50);
-      side.forEach(({ g, p }, i) => {
-        pen(0.5, 0.2);
-        path([[bx, ys[i]], p]);
-        circle(...p, 1.6, true);
-        pen(0.8);
-        circle(bx, ys[i], 10, true);
-        text(String(g.item), bx, ys[i] - 3.2, 9, { align: 0.5, bold: true });
-      });
-    }
+    const unseen = point(view, put, solids, parts, [x, w * k]);
     text("Parts list", 912, 748, 9, { bold: true });
     let yy = 733;
     const row = Math.min(24, (560 - Math.min(200, bought.length * 12)) / parts.length),
@@ -851,6 +1079,26 @@ export default async function run(input) {
       text(`${g.bodies.length} x ${g.title}`, 930, yy, z);
       if (row >= 18) text(`${g.body.material ?? ""}, ${s3}`.slice(0, 66), 930, yy - 9, 6.5);
       yy -= row;
+    }
+    const { bolts } = partsOf(built);
+    if (bolts.length) {
+      yy -= 8;
+      text("Bolts", 912, yy, 9, { bold: true });
+      yy -= 14;
+      for (const b of bolts) {
+        text(`${b.count} x ${b.size.replace(/^(\S+)/, (s) => `${s} x ${size(b.long)}`)}`, 930, yy, 8);
+        if (b.torque)
+          text(
+            `${b.names.join(", ")}, ${design.inches ? `${+(b.torque / 1355.818).toPrecision(2)} ft lb` : `${+(b.torque / 1000).toPrecision(2)} N m`}`.slice(
+              0,
+              66,
+            ),
+            930,
+            yy - 9,
+            6.5,
+          );
+        yy -= b.torque ? 24 : 12;
+      }
     }
     if (bought.length) {
       yy -= 8;
@@ -869,6 +1117,7 @@ export default async function run(input) {
       }
     }
     if (unseen.length) text(`Not visible from here: ${unseen.join(", ")}`, 912, yy - 4, 7);
+    for (const [whole, list] of welded()) weldment(whole, list);
     const { V, put: q } = sheet(solids, "Overall sizes", [`${solids.length} pieces`, DATE], false),
       ends = (v, a) => [v.lo[a], v.hi[a]].map((e) => ({ v: e, rank: 1 }));
     ordinates(ends(V.front, 0), "below", V.front, q.front);
@@ -919,6 +1168,55 @@ export default async function run(input) {
   return 0;
 }
 
+const spotKey = (p) => [...p].map((v) => Math.round(v * 50)).join();
+
+/**
+ * Where a rounded corner begins and ends is no use in a shop. What's marked out is the corner that it's cut from: where the two sides that it joins would meet.
+ * For half a circle, that's its center. By each end of each rounding that runs smoothly into straight sides, which way it faces and that point.
+ */
+function roundings(m, full) {
+  const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    unit = (a) => a.map((v) => v / (Math.hypot(...a) || 1)),
+    ways = new Map(),
+    ends = new Map();
+  for (const e of m.edges)
+    if (e.kind === "line") {
+      const p = Array.from(e.points),
+        way = unit(minus(p.slice(-3), p.slice(0, 3)));
+      for (const q of [p.slice(0, 3), p.slice(-3)]) ways.set(spotKey(q), [...(ways.get(spotKey(q)) ?? []), way]);
+    }
+  let soft = false;
+  for (const e of m.edges) {
+    if (e.kind !== "circle" || full.includes(e) || e.points.length < 9) continue;
+    const p = Array.from(e.points),
+      a = p.slice(0, 3),
+      z = p.slice(-3),
+      half = Math.floor(p.length / 6) * 3,
+      n = unit(cross(minus(p.slice(half, half + 3), a), minus(z, a))),
+      mid = a.map((v, k) => (v + z[k]) / 2),
+      chord = minus(z, a),
+      out = cross(unit(chord), n), // from the chord toward the arc, or away from it
+      deep = dot(minus(p.slice(half, half + 3), mid), out),
+      side = Math.sign(deep) * (e.length > Math.PI * e.radius ? -1 : 1),
+      off = Math.sqrt(Math.max(0, e.radius ** 2 - dot(chord, chord) / 4)),
+      center = mid.map((v, k) => v - side * off * out[k]),
+      smooth = [a, z].every((q) => {
+        const t = unit(cross(n, minus(q, center)));
+        return (ways.get(spotKey(q)) ?? []).some((w) => Math.abs(dot(w, t)) > 0.9999);
+      });
+    if (!smooth) continue;
+    const isHalf = off < 1e-3 * e.radius,
+      away = minus(mid, center),
+      at = isHalf ? center : center.map((v, k) => v + (away[k] * e.radius ** 2) / dot(away, away));
+    if (!isHalf && side < 0) continue;
+    soft ||= !isHalf;
+    for (const q of [a, z]) ends.set(spotKey(q), { at, axis: n });
+  }
+  return { ends, soft };
+}
+
 /** The mesh, with which round faces are the outside of something, and how wide each cone opens. */
 function drawn({ mesh: m }) {
   const faces = m.faces.map((f) => {
@@ -939,12 +1237,59 @@ function drawn({ mesh: m }) {
   return { ...m, faces };
 }
 
+/** The axes to draw a slanted piece in: those of what it's extruded from, or along a straight tube. Nothing if it's square already. */
+function square({ steps }) {
+  const { solid } = steps.find((s) => s.do === "add"),
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    unit = (a) => a.map((v) => v / Math.hypot(...a)),
+    straight = (v) => v.every((c) => Math.abs(c) < 1e-6 || Math.abs(c) > 1 - 1e-6);
+  if (solid.is === "extrude" && solid.sketch.on.is === "frame") {
+    // Its outline shows in the front view
+    const { x, z } = solid.sketch.on;
+    return straight(x) && straight(z) ? undefined : [x, z.map((v) => -v), cross(z, x)];
+  }
+  if (solid.is !== "tube" || solid.path.length !== 2) return undefined;
+  const x = unit(solid.path[1].map((v, k) => v - solid.path[0][k]));
+  if (straight(x)) return undefined;
+  const y = unit(cross(Math.abs(x[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1], x));
+  return [x, y, cross(x, y)];
+}
+/** A mesh, seen from other axes. */
+function rolled(m, axes) {
+  const at = (p) => axes.map((a) => a[0] * p[0] + a[1] * p[1] + a[2] * p[2]),
+    all = (list) => {
+      const out = new Float32Array(list.length);
+      for (let i = 0; i < list.length; i += 3) out.set(at(list.subarray(i, i + 3)), i);
+      return out;
+    },
+    positions = all(m.positions),
+    box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i++) {
+    box[i % 3] = Math.min(box[i % 3], positions[i]);
+    box[(i % 3) + 3] = Math.max(box[(i % 3) + 3], positions[i]);
+  }
+  return {
+    ...m,
+    box,
+    positions,
+    normals: all(m.normals),
+    edges: m.edges.map((e) => ({ ...e, points: all(e.points) })),
+    faces: m.faces.map((f) => ({
+      ...f,
+      origin: at(f.origin),
+      ...(f.normal && { normal: at(f.normal) }),
+      ...(f.axis && { axis: at(f.axis) }),
+    })),
+  };
+}
+
 /** Where each of the part's notes goes: beside a round face's size, or on a flat face with a numbered flag. */
-function noted(notes, { faces }) {
-  const flat = [],
+function noted(notes, mesh) {
+  const { faces } = mesh,
+    flat = [],
     holes = new Map();
-  for (const [i, { on, text }] of notes.entries()) {
-    const hits = faces.flatMap((f, k) => (f.from.some((t) => t.of === on.of && (!on.name || t.name === on.name)) ? [k] : []));
+  for (const [i, { face: name, text }] of notes.entries()) {
+    const hits = pick(mesh, name);
     for (const [n, face] of hits.entries()) {
       if (faces[face].kind === "cylinder") holes.set(face, [...(holes.get(face) ?? []), text]);
       else if (faces[face].normal) flat.push({ flag: String(i + 1), face, says: n ? "" : text });

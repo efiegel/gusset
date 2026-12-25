@@ -50,6 +50,8 @@ export default async function run(args: string[]) {
   return code;
 }
 
+/** A small movement, to three figures. */
+const tiny = (d: Design, mm: number) => (d.inches ? `${+(mm / 25.4).toPrecision(3)} in` : `${+mm.toPrecision(3)} mm`);
 const shown = (d: Design, v: number) => (d.inches ? `${+(v / 6.89476).toPrecision(3)} ksi` : `${+v.toPrecision(3)} MPa`);
 
 function print(d: Design, name: string, { test, body, look, verdicts, yields, breaks, keep, notes, new: fresh }: Result) {
@@ -66,17 +68,19 @@ function print(d: Design, name: string, { test, body, look, verdicts, yields, br
     console.log(
       `  ${f.name.padEnd(wide)}  ${stress(f.peak)} at ${where(f.at)}  ${f.settled ? "settled" : `NOT SETTLED, could be ${stress(f.upTo)}`}: ${f.rounds.map((v) => stress(v).split(" ")[0]).join(" > ")}`,
     );
+    if (f.moves) console.log(`  ${"".padEnd(wide)}  its loads move ${tiny(d, f.moves)}`);
     if (f.corner)
       console.log(
         `  ${"".padEnd(wide)}  and ${stress(f.corner.reads)} right in a sharp corner at ${where(f.corner.at)}, which only grows with a finer mesh`,
       );
   }
-  for (const kind of new Set(verdicts.map((v) => `${v.kind} >= ${v.limit}`))) {
-    const mine = verdicts.filter((v) => `${v.kind} >= ${v.limit}` === kind),
+  const asks = (v: Result["verdicts"][number]) => (v.kind === "moves" ? `moves < ${tiny(d, v.limit)}` : `${v.kind} >= ${v.limit}`);
+  for (const kind of new Set(verdicts.map(asks))) {
+    const mine = verdicts.filter((v) => asks(v) === kind),
       worst = mine.reduce((a, b) => (b.factor < a.factor ? b : a)),
       ok = (["fails", "unsure", "holds"] as const).find((k) => mine.some((v) => v.ok === k))!;
     console.log(
-      `${ok === "holds" ? "HOLDS " : ok === "fails" ? "FAILS " : "UNSURE"} ${kind}: ${worst.ok === "unsure" ? `${worst.factor.toPrecision(2)} to ${worst.most.toPrecision(2)}` : worst.factor.toPrecision(3)}${mine.length > 1 ? `, in "${worst.case}"` : ""}`,
+      `${ok === "holds" ? "HOLDS " : ok === "fails" ? "FAILS " : "UNSURE"} ${kind}: ${worst.ok === "unsure" ? `${worst.factor.toPrecision(2)} to ${worst.most.toPrecision(2)}` : worst.kind === "moves" ? tiny(d, worst.limit / worst.factor) : worst.factor.toPrecision(3)}${mine.length > 1 ? `, in "${worst.case}"` : ""}`,
     );
   }
   for (const n of notes) console.log(`NOTE ${n}`);

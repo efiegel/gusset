@@ -5,6 +5,7 @@
 // This gathers the facts. The page itself is in view/: page.html, scene.js (drawing), real.js (light) and panel.js (everything else).
 import { readFileSync, writeFileSync } from "node:fs";
 import { finishOf } from "./finish.js";
+import { briefs, judge } from "../review/brief.ts";
 import { models, MORE, stress } from "../strength/stress.js";
 import { clashes } from "../assembly/clash.ts";
 import { quit } from "../commands/done.ts";
@@ -28,6 +29,7 @@ function parts(bodies) {
       finish: finishOf(b.material ?? ""),
       along: long.indexOf(Math.max(...long)), // the way its grain runs
       grams: b.grams,
+      stands: b.part.about.stands,
       color: b.color,
       matrix: [...b.matrix],
       shape: b.key,
@@ -109,7 +111,7 @@ async function strength(folder, pose) {
         ids: p.ids,
         worst: worst && {
           factor: worst.parts[p.name].factor,
-          why: worst.parts[p.name].why === "buckling" ? "bows out" : "",
+          why: { buckling: "bows out", rolling: "rolls over" }[worst.parts[p.name].why] ?? "",
           load: worst.case,
           fails: worst.parts[p.name].factor < limit,
         },
@@ -174,7 +176,8 @@ export default async function run(args) {
     [folder, out = "view.html"] = words;
   if (!folder) quit("Use: gusset view FOLDER out.html [--pose JOINT=90]");
   const design = openDesign(folder),
-    { bodies, skeletons, joints, sizes, problems } = await build(design, { pose });
+    built = await build(design, { pose }),
+    { bodies, skeletons, joints, sizes, problems } = built;
   for (const p of problems) console.log(`WARNING ${p}`);
   const { list, shapes } = parts(bodies);
   const data = {
@@ -191,6 +194,7 @@ export default async function run(args) {
     })),
     joints: await travels(design, bodies, skeletons, joints, pose),
     fem: await strength(folder, pose),
+    briefs: await Promise.all(briefs(folder).map((name) => judge(design, built, name))),
   };
   const file = (name) => readFileSync(new URL(name, import.meta.url), "utf8"),
     safe = data.title.replace(/[<&]/g, (c) => ({ "<": "&lt;", "&": "&amp;" })[c]);

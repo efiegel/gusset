@@ -1,6 +1,7 @@
 // Works out the values in a design. Faces and edges stay names: only the engine knows where they are.
 import { Fault, UNITS } from "./words.ts";
 import { like, type Tree } from "./parse.ts";
+import { SECTIONS, section } from "./sections.ts";
 import { add, cross, dot, joined, moved, polygon, rect, size, slot, stroke, times, unit, type Area, type Point } from "./shapes.ts";
 
 /** A point with directions. Joints, holes and sketches can sit on one. */
@@ -261,6 +262,12 @@ export class Scope {
         return area(slot(times(this.point(given[0]), mm), times(this.point(given[1]), mm), long("width")));
       case "stroke":
         return area(stroke(this.points(given[0]), long("width")));
+      case "section": {
+        const name = this.value(given[0]);
+        return typeof name === "string"
+          ? area(section(name) ?? wrong(`I don't know the section "${name}".${like(name, SECTIONS)} See them with: gusset catalog section`))
+          : wrong(`section() is written ${plan.like}`);
+      }
       case "ngon": {
         const count = n(0),
           r = long("across") / 2 / Math.cos(Math.PI / count);
@@ -319,6 +326,17 @@ export class Scope {
           ? wrong("A tube needs two points or more.")
           : { is: "tube", path, r, inner: named.wall ? r - long("wall") : 0, bend: long("bend", 0) };
       }
+      case "bar": {
+        const ends = this.points(given[0]),
+          area = one(1, "a flat shape, such as a section", "area").area;
+        if (ends.length !== 2) wrong("A bar runs between two points.");
+        const z = unit(add(ends[1], ends[0], -1)),
+          up = named.up ? this.point(named.up) : Math.abs(z[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1],
+          y = add(up, z, -dot(up, z));
+        if (size(y) < 1e-6) wrong("up can't point along the bar.");
+        const on: Frame = { is: "frame", at: ends[0], z, x: cross(unit(y), z) };
+        return { is: "extrude", sketch: { is: "sketch", area, on }, from: 0, to: size(add(ends[1], ends[0], -1)) };
+      }
       case "helix":
         return { is: "helix", r: long("d") / 2, pitch: long("pitch"), turns: n("turns") };
       case "axis": {
@@ -346,6 +364,7 @@ export const CALLS: Record<string, { given: [number, number]; named: string[]; l
   polygon: { given: [1, 1], named: ["corner"], like: "polygon([[0, 0], [30, 0], [0, 20]], corner: 2)" },
   slot: { given: [2, 2], named: ["width"], like: "slot([0, 0], [30, 0], width: 8)" },
   stroke: { given: [1, 1], named: ["width"], like: "stroke([[0, 0], [30, 0], [30, 25]], width: 2)" },
+  section: { given: [1, 1], named: [], like: `section("HSS 4x4x1/4")` },
   ngon: { given: [1, 1], named: ["across", "center"], like: "ngon(6, across: 13)" },
   repeat: { given: [1, 2], named: ["at"], like: "repeat(circle(d: 5), at: [[0, 0], [20, 0]])" },
   mirror: { given: [1, 2], named: ["across"], like: "mirror(ear, across: y)" },
@@ -354,6 +373,7 @@ export const CALLS: Record<string, { given: [number, number]; named: string[]; l
   extrude: { given: [2, 2], named: ["both"], like: "extrude(rect(40, 20) on xy, 10)" },
   revolve: { given: [1, 1], named: ["about"], like: "revolve(polygon([...]) on xz, about: z)" },
   tube: { given: [1, 1], named: ["d", "wall", "bend"], like: "tube([[0, 0, 0], [0, 0, 100]], d: 20, wall: 2)" },
+  bar: { given: [2, 2], named: ["up"], like: `bar([[0, 0, 0], [0, 1200, 0]], section("W8x13"), up: z)` },
   helix: { given: [0, 0], named: ["d", "pitch", "turns"], like: "helix(d: 14, pitch: 6, turns: 3)" },
   axis: { given: [2, 2], named: [], like: "axis(bore, block.top)" },
   edges: { given: [0, 3], named: ["near"], like: "edges(block.top, block.sides)" },

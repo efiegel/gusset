@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
-import { place, type Files, type Joint, type Placed } from "./assembly/place.ts";
+import { ENTRIES, place, type Files, type Joint, type Placed } from "./assembly/place.ts";
 import { hash, load, save } from "./cache.ts";
 import { shelf } from "./catalog/shelf.js";
 import { engine } from "./geometry/engine.ts";
@@ -10,8 +10,9 @@ import { facts, type Mesh, type SolidFacts } from "./geometry/solid.ts";
 import type { Frame } from "./language/evaluate.ts";
 import type { Part, Size } from "./language/part.ts";
 import { readPart } from "./language/part.ts";
-import { readAssembly } from "./language/assembly.ts";
+import { readAssembly, type BoltAt, type Buy } from "./language/assembly.ts";
 import { parse } from "./language/parse.ts";
+import { Fault } from "./language/words.ts";
 import { add, cross, dot, type Point } from "./language/shapes.ts";
 
 export type Design = { folder: string; files: Files; entry: string; title: string; inches: boolean };
@@ -35,6 +36,8 @@ export type Built = {
   bodies: Body[];
   skeletons: Body[];
   joints: Joint[];
+  buys: Buy[];
+  bolts: BoltAt[];
   /** The main file's own sizes. */ sizes: Size[];
   problems: string[];
 };
@@ -44,15 +47,15 @@ export function openDesign(folder: string): Design {
   return fromFiles(
     Object.fromEntries(
       readdirSync(folder)
-        .filter((f) => /^[^.]+\.(part|asm)$/.test(f))
+        .filter((f) => /^[^.]+\.(part|weld|asm)$/.test(f))
         .map((f) => [f, readFileSync(join(folder, f), "utf8")]),
     ),
     folder,
   );
 }
 export function fromFiles(files: Files, folder = "."): Design {
-  const entry = ["main.asm", "main.part"].find((f) => f in files);
-  if (!entry) throw Error(`${folder} needs a main.asm or a main.part.`);
+  const entry = ENTRIES.find((f) => f in files);
+  if (!entry) throw Error(`${folder} needs a main.asm, or a main.part or main.weld.`);
   const { title, show } = parse(files[entry]);
   return { folder, files, entry, title, inches: show === "in" };
 }
@@ -84,7 +87,7 @@ export function readPose(words?: string): Record<string, number> | undefined {
 export const sizes = (design: Design): (Size & { file: string })[] =>
   Object.entries(design.files).flatMap(([file, text]) => {
     const f = parse(text);
-    return (f.kind === "part" ? readPart(f) : readAssembly(f)).sizes.map((s) => ({ ...s, file }));
+    return (f.kind === "assembly" ? readAssembly(f) : readPart(f)).sizes.map((s) => ({ ...s, file }));
   });
 
 /** Changes a size in the text, as in "3 1/4 in" or "80 mm". A plain number is in mm or degrees. */
@@ -147,6 +150,15 @@ function solidOf(part: Part, k?: Awaited<ReturnType<typeof engine>>): SolidFacts
   return made.facts;
 }
 
+/** A mistake that only shows once it's built says which file it's in. */
+function named<T>(file: string, work: () => T): T {
+  try {
+    return work();
+  } catch (e) {
+    throw e instanceof Fault && !e.message.startsWith("In ") ? new Fault(e.line, `In ${file}, line ${e.line}: ${e.message}`) : e;
+  }
+}
+
 const matrixOf = ({ at, x, z }: Frame, mirror?: Point): number[] => {
   const y = cross(z, x),
     over = mirror ? [0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? 1 : 0) - 2 * mirror[i] * mirror[j])) : undefined;
@@ -178,12 +190,12 @@ export async function build(design: Design, { pose }: { pose?: Record<string, nu
   const set =
     typeof pose === "string" ? (readAssembly(design.files[design.entry]).poses[pose] ?? wrong(`There's no pose called ${pose}.`)) : pose;
   const work = (k?: Awaited<ReturnType<typeof engine>>) => {
-    const { parts, joints } = place(
+    const { parts, joints, buys, bolts } = place(
       design.files,
       (part, axis) => solidOf(part, k).frames[Object.keys(part.frames).find((n) => part.frames[n] === axis)!][0],
       set,
     );
-    return { joints, all: parts.map((p) => ({ p, solid: solidOf(p.part, k) })) };
+    return { joints, buys, bolts, all: parts.map((p) => ({ p, solid: named(p.file, () => solidOf(p.part, k)) })) };
   };
   let done: ReturnType<typeof work>;
   try {
@@ -222,6 +234,8 @@ export async function build(design: Design, { pose }: { pose?: Record<string, nu
     bodies: bodies.filter((b) => b.mesh),
     skeletons: bodies.filter((b) => !b.mesh),
     joints: done.joints,
+    buys: done.buys,
+    bolts: done.bolts,
     sizes: sizes(design).filter((s) => s.file === design.entry),
     problems: [...new Set(problems)],
   };

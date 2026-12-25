@@ -1,0 +1,19 @@
+part "Slow shaft"
+material "1045 cold drawn"
+made by turn, mill
+size gear_seat = 32
+
+body = revolve(polygon([[-7.5, 0], [-7.5, 12.5], [7.5, 12.5], [7.5, gear_seat / 2], [42, gear_seat / 2], [42, 20], [48, 20], [48, 16], [56.5, 16], [56.5, 12.5], [112, 12.5], [112, 0]]) on xz, about: x)
+soft = fillet(edges(concave, circular, near: [56.5, 0, 12.5]), 1)
+gear_keyway = cut(extrude(slot([28, 0], [36, 0], width: 10) on xy, gear_seat / 2 - 5..gear_seat))
+out_keyway = cut(extrude(slot([84, 0], [106, 0], width: 8) on xy, 8.5..14))
+note body.sides.near([0, 0, 12.5]) "k6"
+note body.sides.near([64, 0, 12.5]) "k6"
+note body.sides.near([30, 0, 16]) "k6"
+frame left = [0, 0, 0]
+frame right = [64, 0, 0]
+frame gear = [32, 0, 0]
+frame spacer = [22, 0, 0]
+frame key = [32, 0, gear_seat / 2 - 5]
+frame shoulder = [56.5, 0, 0]
+frame coupling = [95, 0, 0]

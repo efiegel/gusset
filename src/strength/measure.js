@@ -2,6 +2,7 @@
 // stress model and the design from drifting apart: nobody types a section in.
 
 import { notes } from "../cache.ts";
+import { closest, run, spotAt } from "../geometry/stock.ts";
 
 export const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -90,7 +91,7 @@ export function longest(K) {
 }
 
 /** Cuts a part with a plane. Gives the cut's area, middle, second moments and outline, in two directions u and v. */
-export function cut(part, p, n) {
+export function cut(part, p, n, within = Infinity) {
   const u = square(n),
     v = cross(n, u),
     edges = [];
@@ -114,10 +115,17 @@ export function cut(part, p, n) {
         at.push([dot(sub(c, p), u), dot(sub(c, p), v)]);
       }
     }
+    if (Math.hypot(...at[0]) > within) continue;
     const along = cross(n, cross(sub(t[1], t[0]), sub(t[2], t[0]))),
       e = [at[1][0] - at[0][0], at[1][1] - at[0][1]];
     edges.push(e[0] * dot(along, u) + e[1] * dot(along, v) < 0 ? [at[1], at[0]] : at);
   }
+  const c = filled(edges);
+  return c && { ...c, middle: add(add(p, u, c.middle[0]), v, c.middle[1]), u, v };
+}
+
+/** The figures of a flat shape from its edges, which run counterclockwise round it and the other way round its holes. */
+export function filled(edges) {
   let A = 0,
     cu = 0,
     cv = 0,
@@ -143,9 +151,9 @@ export function cut(part, p, n) {
   uv -= A * cu * cv;
   return {
     A,
-    middle: add(add(p, u, cu), v, cv),
-    u,
-    v,
+    middle: [cu, cv],
+    u: [1, 0, 0],
+    v: [0, 1, 0],
     uu,
     vv,
     uv,
@@ -155,7 +163,7 @@ export function cut(part, p, n) {
 }
 
 /** Sections of one shape have one twisting stiffness, and a beam has many alike. */
-const twists = notes("twists");
+const twists = notes("twisting");
 export function twist(c) {
   const key = [c.A, c.uu + c.vv, Math.hypot(c.uu - c.vv, 2 * c.uv), c.rim].map((v) => v.toPrecision(5)).join();
   return twists.get(key, () => warp(c));
@@ -165,7 +173,9 @@ function warp(c) {
   const all = c.edges.flat(),
     lo = [0, 1].map((k) => Math.min(...all.map((p) => p[k]))),
     hi = [0, 1].map((k) => Math.max(...all.map((p) => p[k])));
-  const h = Math.max(Math.sqrt(c.A / 700), Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 220),
+  // A thin wall needs its own squares across it, or a tube comes out a quarter wrong
+  const wall = (2 * c.A) / c.rim,
+    h = Math.max(Math.min(Math.sqrt(c.A / 700), wall / 8), Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 500),
     nx = Math.ceil((hi[0] - lo[0]) / h),
     ny = Math.ceil((hi[1] - lo[1]) / h),
     cells = [];
@@ -219,7 +229,7 @@ function warp(c) {
     p = Float64Array.from(f);
   let rr = r.reduce((s, v) => s + v * v, 0);
   const stop = rr * 1e-10;
-  for (let it = 0; it < 600 && rr > stop; it++) {
+  for (let it = 0; it < 2500 && rr > stop; it++) {
     mul(p);
     let pq = 0;
     for (let i = 0; i < N; i++) pq += p[i] * q[i];
@@ -241,8 +251,8 @@ function warp(c) {
   return (polar - saved) * (c.A / (cells.length * h * h)) ** 2;
 }
 
-/** A part as a beam: a line through the middle of its sections. Places on it run from 0 to `long`, in mm. */
-export function beam(part) {
+/** The line through the middle of a part's sections, and how much of it, from end to end, has whole sections. */
+function traced(part) {
   const n = longest(part.spread),
     s = part.points.map((p) => dot(sub(p, part.center), n)),
     lo = Math.min(...s),
@@ -284,36 +294,44 @@ export function beam(part) {
   const k = 3;
   line.unshift(reach(line[0], line[k], lo));
   line.push(reach(line.at(-1), line.at(-1 - k), hi));
-  const run = [0];
-  for (let i = 1; i < line.length; i++) run.push(run[i - 1] + length(sub(line[i], line[i - 1])));
-  const long = run.at(-1),
+  return { line, clean, along: n };
+}
+/** The line of a bent tube, from its own recipe, for as far as the part goes along it. */
+function drawn(part, { points, r }) {
+  const at = run(points);
+  let [from, to] = [Infinity, 0];
+  for (const p of part.points) {
+    const { t } = closest(points, at, p);
+    from = Math.min(from, t);
+    to = Math.max(to, t);
+  }
+  const spot = (t) => spotAt(points, at, t);
+  const line = [spot(from), ...points.filter((_, i) => at[i] > from + 0.01 && at[i] < to - 0.01), spot(to)],
+    lip = Math.min(0.2, (1.2 * r) / (to - from)); // a coped end is only lips
+  return { line, clean: [lip, 1 - lip], within: 1.3 * r };
+}
+/** A part as a beam: a line through the middle of its sections. Places on it run from 0 to `long`, in mm. `tube` is a bent tube's own line. */
+export function beam(part, tube) {
+  const { line, clean, along, within } = tube ? drawn(part, tube) : traced(part);
+  const far = run(line),
+    long = far.at(-1),
     step = (t) => {
       let i = 1;
-      while (i < run.length - 1 && run[i] < t) i++;
+      while (i < far.length - 1 && far[i] < t) i++;
       return i;
     };
   const at = (t) => {
     const i = step(t);
-    return add(line[i - 1], sub(line[i], line[i - 1]), (t - run[i - 1]) / (run[i] - run[i - 1]));
+    return add(line[i - 1], sub(line[i], line[i - 1]), (t - far[i - 1]) / (far[i] - far[i - 1]));
   };
   const way = (t) => unit(sub(at(Math.min(long, t + long / 60)), at(Math.max(0, t - long / 60))));
-  const near = (p) => {
-    let best = { d: Infinity };
-    for (let i = 1; i < line.length; i++) {
-      const a = line[i - 1],
-        e = sub(line[i], a),
-        f = Math.max(0, Math.min(1, dot(sub(p, a), e) / dot(e, e))),
-        d = length(sub(p, add(a, e, f)));
-      if (d < best.d) best = { d, t: run[i - 1] + f * (run[i] - run[i - 1]) };
-    }
-    return best;
-  };
+  const near = (p) => closest(line, far, p);
   const cuts = new Map();
   const section = (t) => {
     const key = t.toFixed(3);
     if (!cuts.has(key)) {
       const g = Math.max(long * clean[0], Math.min(long * clean[1], t));
-      cuts.set(key, cut(part, at(g), way(g)) ?? cut(part, at(g), n));
+      cuts.set(key, cut(part, at(g), way(g), within) ?? (along && cut(part, at(g), along)));
     }
     return cuts.get(key);
   };
@@ -504,4 +522,69 @@ export function plate(part, M, mesh, size, through = []) {
     flat,
     volume: quads.reduce((s, q) => s + q.t * q.area, 0),
   };
+}
+
+/** The middle of where two parts' surfaces touch, and how far out from there they do. Nothing if they don't touch. */
+export function touch(a, b) {
+  const SLACK = 0.5,
+    meets = (p, q) => [0, 1, 2].every((k) => p.low[k] <= q.high[k] + SLACK && p.high[k] >= q.low[k] - SLACK);
+  if (!meets(a, b)) return undefined;
+  const near = (own, other) =>
+    own.triangles.flatMap((t) => {
+      const [p, q, r] = t,
+        low = [0, 1, 2].map((k) => Math.min(p[k], q[k], r[k])),
+        high = [0, 1, 2].map((k) => Math.max(p[k], q[k], r[k]));
+      return meets({ low, high }, other) ? [{ t, low, high, n: unit(cross(sub(q, p), sub(r, p))) }] : [];
+    });
+  const [A, B] = [near(a, b), near(b, a)];
+  /** The piece of a triangle that lies on the other part, by points spread over it, each with its share of the area. */
+  const spots = [];
+  let whole = 0,
+    middle = [0, 0, 0];
+  // Touching faces lie against each other. If none do, an edge may still rest on a face
+  for (const flat of [0.9, -1]) {
+    if (whole > 0) break;
+    for (const [own, other] of [
+      [A, B],
+      [B, A],
+    ])
+      for (const one of own) {
+        const { t, n: way } = one,
+          // Touching faces lie against each other
+          close = other.filter((o) => meets(one, o) && Math.abs(dot(way, o.n)) > flat);
+        if (!close.length) continue;
+        const area = length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2,
+          n = Math.min(12, Math.max(1, Math.ceil(Math.sqrt(area) / 4)));
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < n - i; j++) {
+            const [u, v] = [(i + 1 / 3) / n, (j + 1 / 3) / n],
+              q = add(add(t[0], sub(t[1], t[0]), u), sub(t[2], t[0]), v);
+            if (!close.some((o) => Math.abs(dot(sub(q, o.t[0]), o.n)) < SLACK && off(q, o) < SLACK)) continue;
+            spots.push(q);
+            whole += area / n / n;
+            middle = add(middle, q, area / n / n);
+          }
+      }
+  }
+  if (!whole) return undefined;
+  const at = middle.map((v) => v / whole);
+  return { at, far: Math.max(...spots.map((q) => length(sub(q, at)))) };
+}
+/** How far a point is from a triangle. */
+function off(p, { t: [a, b, c], n }) {
+  const h = dot(sub(p, a), n),
+    q = add(p, n, -h);
+  const sides = [
+    [a, b],
+    [b, c],
+    [c, a],
+  ];
+  if (sides.every(([u, v]) => dot(cross(sub(v, u), sub(q, u)), n) >= 0)) return Math.abs(h);
+  return Math.min(
+    ...sides.map(([u, v]) => {
+      const w = sub(v, u),
+        s = Math.max(0, Math.min(1, dot(sub(p, u), w) / (dot(w, w) || 1)));
+      return length(sub(p, add(u, w, s)));
+    }),
+  );
 }

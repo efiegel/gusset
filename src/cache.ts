@@ -1,7 +1,7 @@
 // Keeps what was slow to work out, so that it's worked out once. It lives outside the design, and it's always safe to delete.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const END = import.meta.url.endsWith(".ts") ? ".ts" : ".js";
@@ -14,23 +14,31 @@ const VERSION = createHash("sha1")
   )
   .digest("hex")
   .slice(0, 10);
-const FOLDER = join(process.env.GUSSET_CACHE ?? join(homedir(), ".cache", "gusset"), VERSION);
+const places = [process.env.GUSSET_CACHE || join(homedir(), ".cache", "gusset"), join(tmpdir(), "gusset")].map((p) => join(p, VERSION));
+/** What this run has saved, in case no folder can be written to. */
+const here = new Map<string, Buffer>();
 
 export const hash = (what: unknown) => createHash("sha1").update(JSON.stringify(what)).digest("hex");
-export const load = (name: string): Buffer | undefined => {
-  try {
-    return readFileSync(join(FOLDER, name));
-  } catch {
-    return undefined;
-  }
-};
-/** Written beside its place and then moved there, so that two commands at once can't spoil it. */
+export function load(name: string): Buffer | undefined {
+  for (const p of places)
+    try {
+      return readFileSync(join(p, name));
+    } catch {}
+  return here.get(name);
+}
+/** Written beside its place and then moved there, so that two commands at once can't spoil it. If the first folder can't be written to, a temporary one will do. */
 export function save(name: string, bytes: Uint8Array | string) {
-  const to = join(FOLDER, name),
-    beside = `${to}.${process.pid}`;
-  mkdirSync(FOLDER, { recursive: true });
-  writeFileSync(beside, bytes);
-  renameSync(beside, to);
+  while (places.length)
+    try {
+      const to = join(places[0], name),
+        beside = `${to}.${process.pid}`;
+      mkdirSync(places[0], { recursive: true });
+      writeFileSync(beside, bytes);
+      return renameSync(beside, to);
+    } catch {
+      places.shift();
+    }
+  here.set(name, Buffer.from(bytes));
 }
 
 /** Many small answers in one file, by name. They're saved when the command ends. */

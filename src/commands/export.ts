@@ -16,7 +16,7 @@ export default async function run(args: string[]) {
   if (!end || !["step", "stp", "stl"].includes(end)) return quit(USE);
   const design = openDesign(folder),
     { bodies } = await build(design, { pose: readPose(opt.pose) }),
-    some = bodies.filter((b) => !opt.only || matches(opt.only, b.name)),
+    some = bodies.filter((b) => (opt.only ? matches(opt.only, b.name) : b.part.about.stands === undefined)),
     k = await engine();
   if (!some.length) return quit(`There's no part called ${opt.only}. Parts: ${bodies.map((b) => b.name).join(", ")}.`);
   const shapes = some.map((b) => {

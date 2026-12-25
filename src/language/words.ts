@@ -45,7 +45,8 @@ export const UNITS: Record<string, [Kind, number]> = {
 const WORD =
   /\s*(?:\/\/.*|"([^"]*)"|(?:(\d+)\s+)?(\d+)\/(\d+)\s*(in|inch|ft)\b|(\d+(?:\.\d+)?(?:e-?\d+)?|\.\d+)|((?:g|kg|lb)\/(?:mm3|cm3|m3|in3)\b|[A-Za-z_]\w*)|(\.\.|.))/y;
 
-export function words(text: string): Word[] {
+/** `units` finds the unit that a text starts with, for files whose units aren't only lengths, such as "N m" or "kg/m3". */
+export function words(text: string, units?: (text: string) => string): Word[] {
   const found: Word[] = [];
   let open = 0;
   text.split("\n").forEach((source, i) => {
@@ -56,10 +57,13 @@ export function words(text: string): Word[] {
       const [, quoted, whole, top, bottom, unit, number, name, sign] = WORD.exec(source)!;
       if (quoted !== undefined) found.push({ line, is: "text", value: quoted });
       else if (top) found.push({ line, is: "number", value: Number(whole ?? 0) + Number(top) / Number(bottom), unit });
-      else if (number) found.push({ line, is: "number", value: Number(number) });
-      else if (name) {
+      else if (number) {
+        const unit = units?.(source.slice(WORD.lastIndex));
+        WORD.lastIndex += unit?.length ?? 0;
+        found.push({ line, is: "number", value: Number(number), ...(unit && { unit: unit.trim() }) });
+      } else if (name) {
         const last = found.at(-1);
-        if (name in UNITS && last?.is === "number" && last.line === line && !last.unit) last.unit = name;
+        if (!units && name in UNITS && last?.is === "number" && last.line === line && !last.unit) last.unit = name;
         else found.push({ line, is: "name", value: name });
       } else if (sign) {
         if ("([".includes(sign)) open++;

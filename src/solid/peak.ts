@@ -36,7 +36,7 @@ export function judge(
     before = f.rounds.at(-1),
     round = f.rounds.push(p.top),
     risks: Risk[] = [];
-  Object.assign(f, { peak: p.top, at: p.at, corner: p.corner, moves: p.moves });
+  Object.assign(f, { peak: p.top, at: p.at, corner: p.corner });
   // Anywhere that might be the peak gets a closer look, not just the place that is
   let might = 0,
     sum = 0,
@@ -257,13 +257,11 @@ function peak(m: Mesh, a: Answer, { skin, far, sharp }: ReturnType<typeof corner
     node = skin[0],
     at = [0, 0, 0],
     most = 0,
-    corner: number[] | undefined,
-    moves = 0;
+    corner: number[] | undefined;
   const P = (n: number) => Array.from(m.xyz.subarray(n * 3, n * 3 + 3)),
     S = (n: number) => mises(a.stress, n * 6);
   for (const n of skin) {
     const s = S(n);
-    moves = Math.max(moves, Math.hypot(a.moves[n * 3], a.moves[n * 3 + 1], a.moves[n * 3 + 2]));
     if (far[n] >= keep) {
       if (s > top) {
         top = s;
@@ -295,5 +293,5 @@ function peak(m: Mesh, a: Answer, { skin, far, sharp }: ReturnType<typeof corner
             at = P(x).map((c, k) => c + t * (P(y)[k] - c));
           }
         }
-  return { top, node, at, corner: corner && most > top * 1.02 ? { at: corner, reads: most } : undefined, moves };
+  return { top, node, at, corner: corner && most > top * 1.02 ? { at: corner, reads: most } : undefined };
 }

@@ -184,9 +184,7 @@ See gusset guide stress.`;
     if (!spots.size) return;
     console.log("\nSUPPORTS, hardest first: what each gives the part, along x, y and z:");
     for (const f of [...spots.values()].sort((a, b) => b.big - a.big).slice(0, 4))
-      console.log(
-        `  ${f.part} at [${f.at.map(Math.round).join(", ")}] mm: [${f.F.map((v) => u.force(Math.abs(v) < 0.5 ? 0 : v)).join(", ")}] (${f.case})`,
-      );
+      console.log(`  ${f.part} at ${u.at(f.at)}: [${f.F.map((v) => u.force(Math.abs(v) < 0.5 ? 0 : v)).join(", ")}] (${f.case})`);
   }
 
   /** Prints how hard each part works in its worst case: what to look at next, and where there's weight to save. */
@@ -198,7 +196,7 @@ See gusset guide stress.`;
         for (const [n, p] of Object.entries(r.parts ?? {})) {
           const name = n.replace(/\[\d+\]$/, "");
           if (!Number.isFinite(p.factor) || rows.get(name)?.factor <= p.factor) continue;
-          rows.set(name, { name, factor: p.factor, why: p.why === "buckling" ? "bows out" : "", case: r.case });
+          rows.set(name, { name, factor: p.factor, why: { buckling: "bows out", rolling: "rolls over" }[p.why] ?? "", case: r.case });
         }
     const all = [...rows.values()].sort((a, b) => a.factor - b.factor),
       say = (r) =>
@@ -273,7 +271,7 @@ See gusset guide stress.`;
           .sort((a, b) => a.p.factor - b.p.factor),
         far = all.map((r) => ({ r, n: r.m.tag[r.most].part, d: Math.hypot(...r.moved[r.most].slice(0, 3)) })).sort((a, b) => b.d - a.d);
       console.log(
-        `  Closest to failing: ${weak[0].n}, factor ${weak[0].p.factor.toFixed(2)} (${weak[0].p.why === "buckling" ? "it bows out sideways, " : ""}${u.press(weak[0].p.stress)})${of(weak[0].r)}${many && weak.at(-1).p.factor.toFixed(1) !== weak[0].p.factor.toFixed(1) ? `. At best ${weak.at(-1).p.factor.toFixed(2)}, in ${weak.at(-1).n}${of(weak.at(-1).r)}` : ""}.`,
+        `  Closest to failing: ${weak[0].n}, factor ${weak[0].p.factor.toFixed(2)} (${{ buckling: "it bows out sideways, ", rolling: "it twists and rolls over, " }[weak[0].p.why] ?? ""}${u.press(weak[0].p.stress)})${of(weak[0].r)}${many && weak.at(-1).p.factor.toFixed(1) !== weak[0].p.factor.toFixed(1) ? `. At best ${weak.at(-1).p.factor.toFixed(2)}, in ${weak.at(-1).n}${of(weak.at(-1).r)}` : ""}.`,
       );
       console.log(
         `  Moves most: ${far[0].n}, ${u.len(far[0].d)}${of(far[0].r)}${many && u.len(far.at(-1).d) !== u.len(far[0].d) ? `. At best ${u.len(far.at(-1).d)}, ${far.at(-1).n}${of(far.at(-1).r)}` : ""}.`,
@@ -330,7 +328,7 @@ See gusset guide stress.`;
         );
       // Forces far bigger than the load usually mean that supports or stiff joints are prying against each other.
       const huge = all.flatMap((r) => r.joints.map((j) => ({ r, j, f: Math.hypot(...j.F) }))).sort((a, b) => b.f - a.f)[0];
-      if (huge && huge.f > 4 * huge.r.applied)
+      if (huge?.r.applied && huge.f > 4 * huge.r.applied)
         console.log(
           `  WARNING ${huge.j.a} to ${huge.j.b} carries ${u.force(huge.f)}, ${(huge.f / huge.r.applied).toFixed(0)} times everything that's applied${of(huge.r)}. That can be real leverage, but often two supports pry against each other. Look with: ask FOLDER ${huge.j.a}`,
         );
@@ -370,7 +368,10 @@ See gusset guide stress.`;
       if (rows.length > 6) console.log(`    and ${rows.length - 6} more pairs, all bent less. --json lists every joint.`);
       for (const [kind, title] of [
         ["bolts", "BOLTS, the worst of each joint, judged on breaking"],
-        ["welds", "WELDS, the worst of each joint, judged on the filler breaking"],
+        ...(m0.spec.checks.some((c) => c.kind === "clamped")
+          ? [["clamped", "CLAMPING, the worst of each joint: how much more before it slips or opens, if it's tightened as usual"]]
+          : []),
+        ["welds", "WELDS, the worst of each joint, judged on the filler or the metal beside it breaking"],
         ["components", "COMPONENTS, the worst of each joint, judged on the maker's rating"],
       ]) {
         const worst = new Map();
@@ -406,7 +407,7 @@ See gusset guide stress.`;
       if (c.verdict !== "holds") bad = true;
       const where = (g) =>
         g.where?.part && !g.where.tips
-          ? `, in ${[g.where.part, g.where.why === "buckling" && "which bows out", g.where.case].filter(Boolean).join(", ")}`
+          ? `, in ${[g.where.part, { buckling: "which bows out", rolling: "which rolls over" }[g.where.why], g.where.case].filter(Boolean).join(", ")}`
           : "";
       if (c.verdict === "depends")
         console.log(
@@ -769,7 +770,15 @@ See gusset guide stress.`;
   async function isolate(model) {
     const part = words[0];
     if (!part) quit(`Name a part: ${[...model.ready.parts.keys()].join(", ")}.`);
-    const name = part.replace(/\W+/g, "_").replace(/_$/, ""),
+    // The part's own test may have been given a better name
+    const own = readdirSync(folder).find(
+        (f) =>
+          f.endsWith(".test") &&
+          readFileSync(join(folder, f), "utf8")
+            .split("\n")
+            .some((l) => l.trim() === `part ${part}`),
+      ),
+      name = own?.slice(0, -5) ?? part.replace(/\W+/g, "_").replace(/_$/, ""),
       file = join(folder, `${name}.test`),
       was = existsSync(file) ? readFileSync(file, "utf8") : undefined,
       got = model.study().isolate(part, was);
