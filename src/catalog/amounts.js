@@ -10,6 +10,18 @@ export const UNITS = {
 };
 export const NUMBER = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?`;
 
+/** A place with one unit for all three, as in [1, 2, 3] in, becomes [1 in, 2 in, 3 in]. */
+export const spread = (place) => {
+  const [, inside, unit] = /^\[([^\]]*)\]\s*([a-z]+)$/.exec(place) ?? [];
+  return unit ? `[${inside.split(",").map((v) => `${v.trim()} ${unit}`)}]` : place;
+};
+/** A bare number is mm. In a design that counts in inches, that's far likelier to be a slip than meant, and nothing after this would show it. */
+export function bare(place, design, line) {
+  const inside = /^\[([^\]]*)\]$/.exec(place.trim())?.[1];
+  if (design.units !== "mm" && inside?.split(",").some((v) => /^\s*[-+]?[\d.]+\s*$/.test(v) && Number(v)))
+    throw new Fault(line, `This design counts in inches, so say what ${place} is in: ${place} in, or ${place} mm.`);
+}
+
 /** "3.5 inch" to mm, "100 lb" to N and so on. */
 export function amount(text, kind, line, fallback) {
   text = String(text)

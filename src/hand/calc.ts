@@ -8,7 +8,7 @@ import { shelf } from "../catalog/shelf.js";
 import { build, openDesign, type Body, type Built } from "../design.ts";
 import { ENTRIES } from "../assembly/place.ts";
 import { section } from "../language/sections.ts";
-import { like, parse, type Tree } from "../language/parse.ts";
+import { like, parse, type File, type Tree } from "../language/parse.ts";
 import { edgesOf, size, unit as way, type Point } from "../language/shapes.ts";
 import { Fault } from "../language/words.ts";
 import { cut as slice, figures, filled, solid } from "../strength/measure.js";
@@ -20,14 +20,23 @@ import { handbook, usage, type Rule } from "./rules.ts";
 type Several = { is: "several"; of: Record<string, Value> };
 type Value = Quantity | Value[] | string | Several | { is: "part"; name: string } | { is: "range"; from: Quantity; to: Quantity };
 export type Row =
-  | { is: "sum"; name: string; got: string; why: string }
+  | { is: "sum"; name: string; got: string; why: string; n?: number }
   | { is: "body"; name: string; why: string; acts: { name: string; got: string; at?: string; found: boolean }[] }
-  | { is: "check"; text: string; got: string; ok: boolean; why: string };
+  | {
+      is: "check";
+      text: string;
+      got: string;
+      ok: boolean;
+      why: string;
+      n?: number;
+      /** The guesses that it hangs on, if it only holds at some of their ends. */ on?: string[];
+    };
 export type Sheet = {
   name: string;
   title: string;
   rows: Row[];
   open: string[];
+  /** What nobody knows: each was tried at both ends. */ guesses: { name: string; text: string; why: string }[];
   /** The handbook's rules that it used. */ used: Rule[];
   /** Rules used where they don't hold. */ outside: string[];
   /** What a name on it came to, as text that a stress model can read: result("mesh.along") is "617.4 N". */
@@ -327,24 +336,84 @@ export async function calc(folder: string, name: string, built?: Built): Promise
   const text = readFileSync(join(folder, `${name}.calc`), "utf8"),
     file = parse(text, phrase);
   if (file.kind !== "calc") throw new Fault(1, `Start with: calc "What it works out"`);
-  const inches = file.units === "in",
-    sums = new Sums(handbook(folder)),
-    shown = (v: Value, as?: string, line = 0): string =>
-      Array.isArray(v)
-        ? `[${v.map((q) => shown(q, as, line)).join(", ")}]`
-        : typeof v === "string"
-          ? v
-          : is(v, "amount")
-            ? show(v, as, inches, line)
-            : is(v, "several")
-              ? Object.entries(v.of)
-                  .map(([k, q]) => `${k} ${shown(q)}`)
-                  .join(", ")
-              : is(v, "part")
-                ? v.name
-                : `${show(v.from)} to ${show(v.to)}`;
   if (!built && ENTRIES.some((f) => existsSync(join(folder, f)))) built = await build(openDesign(folder));
-  if (built) sums.more = design(built, await measures(built), folder, sums, /\bsolved\s*\(/.test(text) ? await solved(folder) : undefined);
+  const inches = file.says ? file.units === "in" : !!built?.inches,
+    rules = handbook(folder),
+    on = built && (await measures(built)),
+    studies = /\bsolved\s*\(/.test(text) && built ? await solved(folder) : undefined,
+    guesses = file.statements.flatMap((s) => (s.is === "let" && s.guess ? [s.name] : []));
+  if (guesses.length > 6)
+    throw new Fault(1, `${guesses.length} guesses make too many ways to try. Work out which six matter most, and settle the rest.`);
+  const all = Array.from({ length: 2 ** guesses.length }, (_, k) =>
+    worked(file, folder, name, new Sums(rules), built, on, studies, inches, (g) => (k >> guesses.indexOf(g)) & 1),
+  );
+  return together(all, guesses);
+}
+/** One sheet from the same one worked out at every end of its guesses. */
+function together(all: Sheet[], guesses: string[]): Sheet {
+  const [first] = all,
+    last = all.at(-1)!;
+  if (all.length === 1) return first;
+  const spread = (rows: { got: string; n?: number }[]) => {
+    const said = [...new Set(rows.map((r) => r.got))];
+    if (said.length === 1) return said[0];
+    if (rows.some((r) => r.n === undefined)) return `${rows[0].got}, up to ${rows.at(-1)!.got}`;
+    const by = [...rows].sort((a, b) => a.n! - b.n!);
+    return `${by[0].got} to ${by.at(-1)!.got}`;
+  };
+  return {
+    ...first,
+    used: [...new Set(all.flatMap((s) => s.used))],
+    outside: [...new Set(all.flatMap((s) => s.outside))],
+    result(path) {
+      if (first.result(path) !== undefined && all.some((s) => s.result(path) !== first.result(path)))
+        throw Error(
+          `${first.name}.${path} hangs on a guess in ${first.name}.calc. Make that guess in the .fem instead, as a param, so that both ends of it are solved.`,
+        );
+      return first.result(path);
+    },
+    rows: first.rows.map((r, i): Row => {
+      const same = all.map((s) => s.rows[i]);
+      if (r.is === "body") {
+        const end = last.rows[i] as typeof r;
+        return { ...r, acts: r.acts.map((a, k) => (a.got === end.acts[k].got ? a : { ...a, got: `${a.got}, up to ${end.acts[k].got}` })) };
+      }
+      const got = spread(same as { got: string; n?: number }[]);
+      if (r.is === "sum") return { ...r, got };
+      const ok = same.map((s) => s.is === "check" && s.ok),
+        on = guesses.filter((_, g) => ok.some((v, k) => v !== ok[k ^ (1 << g)]));
+      return { ...r, got, ok: ok.every(Boolean), ...(on.length && { on }) };
+    }),
+  };
+}
+type Studies = Awaited<ReturnType<typeof solved>>;
+/** Works a sheet out once, with each guess at one of its ends. */
+function worked(
+  file: File,
+  folder: string,
+  name: string,
+  sums: Sums,
+  built: Built | undefined,
+  on: Measures | undefined,
+  studies: Studies | undefined,
+  inches: boolean,
+  end: (guess: string) => number,
+): Sheet {
+  const shown = (v: Value, as?: string, line = 0): string =>
+    Array.isArray(v)
+      ? `[${v.map((q) => shown(q, as, line)).join(", ")}]`
+      : typeof v === "string"
+        ? v
+        : is(v, "amount")
+          ? show(v, as, inches, line)
+          : is(v, "several")
+            ? Object.entries(v.of)
+                .map(([k, q]) => `${k} ${shown(q)}`)
+                .join(", ")
+            : is(v, "part")
+              ? v.name
+              : `${show(v.from, undefined, inches)} to ${show(v.to, undefined, inches)}`;
+  if (built) sums.more = design(built, on!, folder, sums, studies);
   else
     sums.more = (t) =>
       t.is === "call" && t.of.is === "name" && [...MEASURES, "mass", "solved"].includes(t.of.value)
@@ -358,7 +427,7 @@ export async function calc(folder: string, name: string, built?: Built): Promise
     for (const [k, word] of name.split(".").entries()) v = k ? (v && is(v, "several") ? v.of[word] : undefined) : sums.names.get(word);
     return v && is(v, "amount") ? show(v, undefined, inches, 0, 7) : undefined;
   };
-  const out: Sheet = { name, title: file.title, rows: [], open: [], used: [], outside: [], result },
+  const out: Sheet = { name, title: file.title, rows: [], open: [], guesses: [], used: [], outside: [], result },
     bodies = new Map<string, Act[]>();
   let body: { name: string; line: number; acts: Act[]; unknowns: Unknown[]; row: Extract<Row, { is: "body" }> } | undefined;
   /** A body is done when something else comes. Then its unknowns can be found. */
@@ -429,13 +498,17 @@ export async function calc(folder: string, name: string, built?: Built): Promise
       sums.names.set(s.name, v);
       out.rows.push({ is: "sum", name: s.name, got: shown(v), why: "" });
     } else if (s.is === "let") {
-      const v = sums.value(s.value);
+      const all = sums.value(s.value),
+        v = is(all, "range") ? (end(s.name) ? all.to : all.from) : all;
+      if (is(all, "range") && !s.guess)
+        no(s.line, `Is ${s.name} a guess? Then say so, and both ends are tried: let ${s.name} = guess ... "Why"`);
+      if (s.guess) out.guesses.push({ name: s.name, text: shown(all), why: s.why });
       if (is(v, "amount") && !Number.isFinite(v.n)) no(s.line, `${s.name} doesn't come out as a number.`);
       sums.names.set(s.name, v);
-      out.rows.push({ is: "sum", name: s.name, got: shown(v, s.as, s.line), why: s.why });
+      out.rows.push({ is: "sum", name: s.name, got: shown(v, s.as, s.line), why: s.why, ...(is(v, "amount") && { n: v.n }) });
     } else if (s.is === "check") {
       const { ok, got } = sums.judge(s);
-      out.rows.push({ is: "check", text: s.text, got: shown(got, asked(s.limit)), ok, why: s.why });
+      out.rows.push({ is: "check", text: s.text, got: shown(got, asked(s.limit)), ok, why: s.why, n: got.n });
     } else if (s.is === "open") out.open.push(s.what);
     else no(s.line, "A calc sheet has let, body, force, moment, unknown, cut, check and open lines.");
   }

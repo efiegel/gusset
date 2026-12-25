@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { hash, load as kept, save } from "../cache.ts";
-import { amount, NUMBER, UNITS } from "../catalog/amounts.js";
+import { amount, bare, NUMBER, spread, UNITS } from "../catalog/amounts.js";
 import { shelf } from "../catalog/shelf.js";
 import { exact, matches, type Body, type Built, type Design } from "../design.ts";
 import { engine } from "../geometry/engine.ts";
@@ -184,7 +184,9 @@ export async function runTest(design: Design, built: Built, name: string, { time
       }
       return hits;
     });
-  const place = (text: string, line: number): Point => {
+  const place = (given: string, line: number): Point => {
+    bare(given, design, line);
+    const text = spread(given);
     const list = /^\[([^\]]+)\]$/
       .exec(text)?.[1]
       .split(",")

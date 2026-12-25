@@ -1,6 +1,6 @@
 // Everything that's known about a design, worked out afresh and gathered for a review: does it do what it has to, and what's still open?
 import { boltsOf, troubles } from "../assembly/bolts.ts";
-import { clashes, loose } from "../assembly/clash.ts";
+import { clashes, loose, near } from "../assembly/clash.ts";
 import { build, sizes, type Built, type Design } from "../design.ts";
 import { calc, calcs } from "../hand/calc.ts";
 import { motion, studies } from "../motion/study.js";
@@ -11,7 +11,15 @@ import { briefs, judge } from "./brief.ts";
 /** `asks` is for a person: nothing here can answer it. */
 export type Item = { says: "holds" | "fails" | "unsure" | "asks"; text: string; got?: string; why?: string };
 export type Section = { title: string; items: Item[] };
-export type Review = { title: string; built: Built; sections: Section[]; fails: number; unsure: number; asks: number };
+export type Review = {
+  title: string;
+  built: Built;
+  sections: Section[];
+  fails: number;
+  unsure: number;
+  asks: number;
+  /** What nothing here looked at. */ unseen: string[];
+};
 
 const STEPS = 8; // places along each joint's travel
 
@@ -89,9 +97,19 @@ export async function review(design: Design): Promise<Review> {
     await tried(`By hand: ${name}.calc`, async () => {
       const s = await calc(folder, name, built);
       s.open.forEach((q) => ask(q));
+      for (const g of s.guesses) ask(`${name}.calc guesses that ${g.name} is ${g.text}. Is that right?`, g.why);
       return [
         ...s.rows.flatMap((r): Item[] =>
-          r.is === "check" ? [{ says: r.ok ? "holds" : "fails", text: r.text, got: r.got, why: r.why }] : [],
+          r.is === "check"
+            ? [
+                {
+                  says: r.on ? "unsure" : r.ok ? "holds" : "fails",
+                  text: r.text,
+                  got: `${r.got}${r.on ? `. It depends on ${r.on.join(" and ")}` : ""}`,
+                  why: r.why,
+                },
+              ]
+            : [],
         ),
         ...s.outside.map((text): Item => ({ says: "unsure", text })),
       ];
@@ -152,7 +170,12 @@ export async function review(design: Design): Promise<Review> {
     shapes = new Set(built.bodies.filter((b) => judged.has(b.name)).map((b) => b.key)),
     unjudged = made.filter((b) => !shapes.has(b.key));
   if (judged.size && unjudged.length) ask(`No strength model or test judges these: ${plain(unjudged)}. Do any of them matter?`);
+  const unseen = [...(briefs(folder).length ? [] : ["what it has to do"]), ...(judged.size || !made.length ? [] : ["its strength"])];
   if (!judged.size && made.length) ask("Nothing here says whether it's strong enough. Does it need to be?");
+  // Something that's near nothing is often a part that somebody forgot to hold up, or to connect
+  const met = new Set((await near(built, 1.5, true)).flatMap((n) => n.pair)),
+    alone = built.bodies.filter((b) => !met.has(b.name) && about(b).stands === undefined);
+  if (alone.length && built.bodies.length > 1) ask(`These touch nothing: ${plain(alone)}. What holds them, or what are they joined to?`);
   const bare = sizes(design).filter((s) => s.within && !s.why);
   if (bare.length) ask(`These sizes have a range and no reason: ${bare.map((s) => `${s.name} (${s.file})`).join(", ")}.`);
   const light = built.bodies.filter((b) => about(b).bought !== undefined && about(b).mass === undefined);
@@ -160,5 +183,5 @@ export async function review(design: Design): Promise<Review> {
   sections.push({ title: "For a person to answer", items: asks });
 
   const count = (k: Item["says"]) => sections.reduce((s, t) => s + t.items.filter((i) => i.says === k).length, 0);
-  return { title: design.title, built, sections, fails: count("fails"), unsure: count("unsure"), asks: count("asks") };
+  return { title: design.title, built, sections, fails: count("fails"), unsure: count("unsure"), asks: count("asks"), unseen };
 }

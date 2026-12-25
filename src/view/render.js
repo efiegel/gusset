@@ -36,8 +36,9 @@ export default async function run(args) {
     );
     throw new Done(1);
   }
-  const { build, matches, openDesign, readPose } = await import("../design.ts");
-  const { bodies, problems } = await build(openDesign(folder), { pose: readPose(opt.pose) });
+  const { build, matches, openDesign, readPose } = await import("../design.ts"),
+    design = openDesign(folder);
+  const { bodies, problems } = await build(design, { pose: readPose(design, opt.pose) });
   for (const p of problems) console.log(`WARNING ${p}`);
   const only = opt.only?.split(",");
   const missing = [...(only ?? []), ...Object.keys(chosen)].filter((n) => !bodies.some((b) => matches(n, b.name)));

@@ -2,7 +2,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { chart } from "../motion/chart.js";
 import { motion, studies } from "../motion/study.js";
-import { readPose } from "../design.ts";
+import { openDesign, readPose } from "../design.ts";
 import { Done, quit } from "./done.ts";
 
 export default async function run(args) {
@@ -27,7 +27,7 @@ NAME is the motion study NAME.motion in that folder. See gusset guide motion.`;
 
   let bad = false;
   try {
-    const pose = readPose(opt.pose) ?? {};
+    const pose = readPose(openDesign(folder), opt.pose) ?? {};
     report(await motion(folder, name, { pose, steps: Number(opt.steps ?? 24) }));
   } catch (e) {
     if (e instanceof Done) throw e;

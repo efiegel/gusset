@@ -172,10 +172,11 @@ const reasons = (sizes) => sizes.map(({ name, kind, value, why }) => ({ name, ki
 export default async function run(args) {
   const words = [...args],
     flag = words.indexOf("--pose"),
-    pose = flag < 0 ? undefined : readPose(words.splice(flag, 2)[1]),
+    asked = flag < 0 ? undefined : words.splice(flag, 2)[1],
     [folder, out = "view.html"] = words;
   if (!folder) quit("Use: gusset view FOLDER out.html [--pose JOINT=90]");
   const design = openDesign(folder),
+    pose = readPose(design, asked),
     built = await build(design, { pose }),
     { bodies, skeletons, joints, sizes, problems } = built;
   for (const p of problems) console.log(`WARNING ${p}`);

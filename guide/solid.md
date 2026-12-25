@@ -28,7 +28,7 @@ check strength >= 2
 |---|---|
 | `part arm` | Which part. Leave it out if there's only one |
 | `load FACE: 200 lb down` | A push on a face, named as in the part's file: `bore.sides`, `block.top`, `ear.sides.near([0, 0, 5])`, or several with commas. In the part's own axes |
-| `load FACE at [180, 0, 12] within 10 mm: ...` | Only near a place, for something smaller than the face. `at` alone is where the force acts, even off the face. It can be one of the part's frames |
+| `load FACE at [180, 0, 12] within 10 mm: ...` | Only near a place, for something smaller than the face. `at` alone is where the force acts, even off the face. It can be one of the part's frames. In a design in inches, say the unit: `at [7, 0, 0.5] in` |
 | `[0, 0, -500] N`, `50 N toward [0, 1, 0]`, `20 N m about [0, 0, 1]` | Ways to write it. Join a force and a moment with a comma |
 | `support FACE: fixed`, or `hold x, z` | Something that can't move. **Best left out:** see below |
 | `case "Name"` | Loads that act together. The lines under it are indented. More cases cost almost nothing |

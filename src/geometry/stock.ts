@@ -1,7 +1,7 @@
 // What a part is cut from: a length of tube, with its bends and how its ends are coped, or a bar, a plate or a block.
 import type { Part } from "../language/part.ts";
 import type { Solid } from "../language/evaluate.ts";
-import { add, cross, dot, runs, size, times, unit, type Area, type Point } from "../language/shapes.ts";
+import { add, cross, dot, edgesOf, runs, size, times, unit, type Area, type Point } from "../language/shapes.ts";
 import type { SolidFacts } from "./solid.ts";
 
 /** `at` is where the bend starts, along the tube from its first end. `spin` is how far to roll the tube since the bend before. */
@@ -10,6 +10,8 @@ export type Bend = { at: number; turn: number; spin: number; radius: number };
 export type Cope = { to: string; d: number; angle: number };
 export type Stock =
   | { form: "tube" | "bar"; d: number; wall: number; long: number; bends: Bend[]; ends: [Cope?, Cope?] }
+  /** Square or rectangular tube. */
+  | { form: "box"; high: number; wide: number; wall: number; long: number }
   | { form: "section"; name: string; long: number }
   | { form: "plate" | "block"; thick: number; long: number; wide: number };
 type Tube = Extract<Solid, { is: "tube" }> & { path: Point[] };
@@ -70,6 +72,38 @@ export function closest(points: Point[], at: number[], p: Point): { d: number; t
 
 const deg = (a: number) => (a * 180) / Math.PI,
   between = (u: Point, v: Point) => deg(Math.acos(Math.max(-1, Math.min(1, dot(u, v)))));
+
+/** The outside of a rectangular tube and its wall, if that's what an outline is: one rectangle less another, the same all round. */
+function boxed(area: Area): { high: number; wide: number; wall: number } | undefined {
+  if (area.is !== "cut" || area.a.is !== "loop" || area.b.is !== "loop") return undefined;
+  const [out, inner] = [area.a, area.b].map(({ pieces }) =>
+      [0, 1].map((k) => [Math.min(...pieces.map((p) => p.to[k])), Math.max(...pieces.map((p) => p.to[k]))]),
+    ),
+    walls = [0, 1].flatMap((k) => [inner[k][0] - out[k][0], out[k][1] - inner[k][1]]),
+    [wide, high] = out.map(([low, top]) => top - low),
+    // both have to be rectangles, though their corners may be round
+    full = [area.a, area.b].every((a, i) => {
+      const [w, h] = (i ? inner : out).map(([low, top]) => top - low),
+        own = edgesOf(a).reduce((t, [p, q]) => t + (p[0] * q[1] - q[0] * p[1]) / 2, 0);
+      return own > 0.9 * w * h;
+    });
+  return full && walls[0] > 0 && walls.every((w) => Math.abs(w - walls[0]) < 0.02 * walls[0])
+    ? { high: Math.max(high, wide), wide: Math.min(high, wide), wall: walls[0] }
+    : undefined;
+}
+/** Whether a part is only its stock, sawn off square: its size says it all, and it needs no drawing. */
+export function sawn(part: Part, solid: SolidFacts): boolean {
+  const s = stock(part, solid),
+    first = part.steps.find((o) => o.do === "add"),
+    area = first?.do === "add" && first.solid.is === "extrude" ? first.solid.sketch.area : undefined;
+  let full: number;
+  if ("d" in s) {
+    if (s.bends.length || s.ends.some((e) => e)) return false;
+    full = (Math.PI / 4) * (s.d ** 2 - (s.wall ? s.d - 2 * s.wall : 0) ** 2) * s.long;
+  } else if (s.form === "plate" || s.form === "block") full = s.thick * s.wide * s.long;
+  else full = edgesOf(area!).reduce((t, [p, q]) => t + (p[0] * q[1] - q[0] * p[1]) / 2, 0) * s.long;
+  return Math.abs(solid.volume / full - 1) < 0.002;
+}
 
 const known = new WeakMap<SolidFacts, Stock>();
 export function stock(part: Part, solid: SolidFacts): Stock {
@@ -146,6 +180,8 @@ function worked(part: Part, solid: SolidFacts): Stock {
   const along = on?.is === "plane" ? { yz: 0, xz: 1, xy: 2 }[on.name] : 2;
   if (first?.do === "add" && first.solid.is === "extrude" && sketch!.area.name)
     return { form: "section", name: sketch!.area.name, long: spans[along] };
+  const hollow = first?.do === "add" && first.solid.is === "extrude" && boxed(sketch!.area);
+  if (hollow) return { form: "box", ...hollow, long: spans[along] };
   if (
     first?.do === "add" &&
     first.solid.is === "extrude" &&

@@ -6,7 +6,7 @@ import { Done, quit } from "../commands/done.ts";
 import { partsOf } from "../assembly/parts.ts";
 import { build, matches, openDesign } from "../design.ts";
 import { pick } from "../geometry/pick.ts";
-import { stock } from "../geometry/stock.ts";
+import { sawn, stock } from "../geometry/stock.ts";
 
 export default async function run(input) {
   const args = [...input],
@@ -60,6 +60,8 @@ export default async function run(input) {
     if (same.length > 1) g.label = `${g.title} (${same.indexOf(g) + 1} of ${same.length})`;
   }
   for (const g of parts) g.title = g.label ?? g.title;
+  /** A weldment's piece that's only sawn off square is all in the weldment's own list, unless someone asks for its sheet. */
+  const listed = (g) => !only && g.file.endsWith(".weld") && !g.body.part.notes.length && sawn(g.body.part, g.body.solid);
 
   // ---- Lengths as text ----
   function size(mm) {
@@ -749,7 +751,9 @@ export default async function run(input) {
       ? `${s.form} Ø${size(s.d)}${s.wall ? ` x ${size(s.wall)}` : ""}, ${size(s.long)} long`
       : s.form === "section"
         ? `${s.name}, ${size(s.long)} long`
-        : `${s.form} ${size(s.thick)} x ${size(s.wide)} x ${size(s.long)}`;
+        : s.form === "box"
+          ? `tube ${size(s.wide)} x ${size(s.high)} x ${size(s.wall)}, ${size(s.long)} long`
+          : `${s.form} ${size(s.thick)} x ${size(s.wide)} x ${size(s.long)}`;
   /** How to bend and cope a tube, as notes. */
   const bending = ({ bends, ends }) => [
     ...(bends.length
@@ -901,6 +905,12 @@ export default async function run(input) {
     }
     return sets;
   }
+  /** 1 to 4, 7 */
+  const spans = (all) =>
+    all
+      .reduce((r, v) => (r.length && r.at(-1)[1] === v - 1 ? ((r.at(-1)[1] = v), r) : [...r, [v, v]]), [])
+      .map(([a, b]) => (a === b ? `${a}` : `${a} to ${b}`))
+      .join(", ");
   /** Two sheets for a weldment: its pieces in the order to fit them up, and where its named points are. */
   function weldment(whole, list) {
     const title = list[0].body.title.split(":")[0],
@@ -940,10 +950,35 @@ export default async function run(input) {
         : [...welds].map(([said, names]) =>
             welds.size === 1 ? `Weld all round each joint: ${said}.` : `${said || "Weld size not given"}: ${names.join(", ")}.`,
           );
+    const bare = groups.filter(listed).map((g) => g.item);
+    if (bare.length) lines.push(`Sawn off square, so with no sheet: ${spans(bare)}.`);
     for (const [i, line] of ["Each is cut to fit the ones above it.", ...lines].entries()) text(line, 912, y - 4 - i * 11, 7.5);
-    const own = built.skeletons.find((b) => b.name === whole);
-    if (!own) return;
-    const spots = Object.entries(own.frames).map(([name, [f]]) => ({ name, at: move(own.matrix, f.at) })),
+    const own = built.skeletons.find((b) => b.name === whole),
+      // Straight pieces that run along the views' own directions: where each starts and ends says where it goes
+      set = list.flatMap((o) => {
+        const low = [Infinity, Infinity, Infinity],
+          high = [-Infinity, -Infinity, -Infinity],
+          p = o.mesh.positions;
+        for (let i = 0; i < p.length; i += 3)
+          move(o.matrix, [p[i], p[i + 1], p[i + 2]]).forEach((v, k) => {
+            low[k] = Math.min(low[k], v);
+            high[k] = Math.max(high[k], v);
+          });
+        const s = stock(o.body.part, o.body.solid),
+          sides = (
+            "d" in s
+              ? [s.d, s.d, s.long]
+              : s.form === "box"
+                ? [s.wide, s.high, s.long]
+                : s.form === "section"
+                  ? []
+                  : [s.thick, s.wide, s.long]
+          ).sort((a, b) => a - b),
+          spans = low.map((v, k) => high[k] - v).sort((a, b) => a - b);
+        return s.form === "section" || sides.every((v, k) => Math.abs(v - spans[k]) < 0.5) ? [{ o, low, high }] : [];
+      });
+    if (!own && !set.length) return;
+    const spots = Object.entries(own?.frames ?? {}).map(([name, [f]]) => ({ name, at: move(own.matrix, f.at) })),
       { V, put: q } = sheet(list, `${title}: where things go`, about, false),
       low = [V.front.lo[0], V.right.lo[0], V.front.lo[1]];
     for (const [n, a, b, sides] of [
@@ -966,16 +1001,33 @@ export default async function run(input) {
         );
       });
     }
-    text("Points, from the lower left of the views", 912, 500, 9, { bold: true });
-    ["across", "back", "up"].forEach((t, i) => text(t, 1070 + i * 50, 486, 7.5, { align: 1 }));
+    if (spots.length) {
+      text("Points, from the lower left of the views", 912, 500, 9, { bold: true });
+      ["across", "back", "up"].forEach((t, i) => text(t, 1070 + i * 50, 486, 7.5, { align: 1 }));
+    }
     spots.forEach(({ name, at }, i) => {
       text(name.replaceAll("_", " "), 912, 473 - i * 12, 8);
       at.forEach((v, a) => text(size(v - low[a]), 1070 + a * 50, 473 - i * 12, 8, { align: 1 }));
     });
-    notes(
-      ["These are the points that other parts meet. Set them in the jig before welding, and check them after."],
-      473 - spots.length * 12 - 14,
-    );
+    let down = spots.length
+      ? notes(
+          ["These are the points that other parts meet. Set them in the jig before welding, and check them after."],
+          473 - spots.length * 12 - 14,
+        ) - 6
+      : 500;
+    if (!set.length) return;
+    text("Straight pieces: from where to where", 912, down, 9, { bold: true });
+    ["across", "back", "up"].forEach((t, i) => text(t, 1052 + i * 69, down - 13, 7.5, { align: 1 }));
+    down -= 25;
+    const step = Math.max(8, Math.min(12, (down - 160) / set.length)),
+      room = Math.floor((down - 160) / step) + 1;
+    for (const { o, low: a, high: b } of set.slice(0, room)) {
+      text(`${o.item}`, 924, down, 7, { align: 1, bold: true });
+      text(o.body.name.split(".").at(-1).replaceAll("_", " "), 929, down, 7);
+      for (const k of [0, 1, 2]) text(`${size(a[k] - low[k])} to ${size(b[k] - low[k])}`, 1052 + k * 69, down, 7, { align: 1 });
+      down -= step;
+    }
+    if (set.length > room) text(`and ${set.length - room} more: gusset measure FOLDER PIECE`, 912, down, 7);
   }
 
   // Parts that are welded or glued into one piece, on one sheet: joined into one mesh, in the axes of the first.
@@ -1116,7 +1168,7 @@ export default async function run(input) {
         yy -= step;
       }
     }
-    if (unseen.length) text(`Not visible from here: ${unseen.join(", ")}`, 912, yy - 4, 7);
+    if (unseen.length) wrap(`Not visible from here: ${spans(unseen)}`, 7, 278).forEach((l, i) => text(l, 912, yy - 4 - i * 9, 7));
     for (const [whole, list] of welded()) weldment(whole, list);
     const { V, put: q } = sheet(solids, "Overall sizes", [`${solids.length} pieces`, DATE], false),
       ends = (v, a) => [v.lo[a], v.hi[a]].map((e) => ({ v: e, rank: 1 }));
@@ -1125,7 +1177,7 @@ export default async function run(input) {
     ordinates(ends(V.right, 0), "below", V.right, q.right);
     notes(["Hidden lines are left out here. Each part's sheet has them."]);
   }
-  if (!together) for (const g of parts) if (wanted(g)) partSheet(g);
+  if (!together) for (const g of parts) if (wanted(g) && !listed(g)) partSheet(g);
   for (const p of pages) {
     ink = p.ink;
     p.number(p.ink);

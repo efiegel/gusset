@@ -13,7 +13,7 @@ export default async function run(args: string[]) {
       opt,
     } = split(args, ["pose"], USE),
     design = openDesign(folder),
-    built = await build(design, { pose: readPose(opt.pose) });
+    built = await build(design, { pose: readPose(design, opt.pose) });
   const find = (n?: string) => {
     const hits = built.bodies.filter((b) => n && matches(n, b.name));
     return hits.length

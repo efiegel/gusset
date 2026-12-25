@@ -18,7 +18,14 @@ export type Tree = { line: number } & (
 
 export type Statement = { line: number } & (
   | { is: "size"; kind: "size" | "count"; name: string; value: Tree; within?: Tree; why: string }
-  | { is: "let"; name: string; value: Tree; as?: string; why: string }
+  | {
+      is: "let";
+      name: string;
+      value: Tree;
+      as?: string;
+      why: string;
+      /** Nobody knows it: a range, and both ends are tried. */ guess?: boolean;
+    }
   | { is: "frame"; name: string; value: Tree }
   | { is: "make"; name: string; value: Tree }
   | { is: "about"; word: string; text: string; named: Record<string, Tree> }
@@ -51,6 +58,7 @@ export type File = {
   kind: "part" | "assembly" | "weldment" | "brief" | "calc" | "handbook";
   title: string;
   units: string;
+  /** Whether it says its units, or leaves them to the design that it goes with. */ says: boolean;
   /** What reports are written in: "in" also means pounds. */ show: string;
   statements: Statement[];
 };
@@ -259,7 +267,7 @@ export function parse(text: string, units?: (text: string) => string): File {
   const kind = name(`"part", "weldment" or "assembly"`);
   if (kind !== "part" && kind !== "assembly" && kind !== "weldment" && kind !== "brief" && kind !== "calc" && kind !== "handbook")
     throw new Fault(here().line, `A file starts with "part", "weldment", "assembly", "brief" or "calc", and then its title in quotes.`);
-  const file: File = { kind, title: quoted() ?? "", units: "mm", show: "", statements: [] },
+  const file: File = { kind, title: quoted() ?? "", units: "mm", says: false, show: "", statements: [] },
     put = file.statements;
   while (i < all.length) {
     if (here().is === "end") {
@@ -278,6 +286,7 @@ export function parse(text: string, units?: (text: string) => string): File {
         return w === "inch" ? "in" : w;
       };
       file.units = unit();
+      file.says = true;
       if (take("show")) file.show = unit();
     } else if (word === "size" || word === "count") {
       const own = name("a name");
@@ -288,7 +297,11 @@ export function parse(text: string, units?: (text: string) => string): File {
     } else if (word === "let") {
       const own = name("a name");
       need("=");
-      put.push({ line, is: word, name: own, value: whole(), as: unit(), why: quoted() ?? "" });
+      const guess = !!units && take("guess"),
+        value = whole();
+      if (guess && value.is !== "range")
+        throw new Fault(line, `A guess is a range, and both of its ends are tried: let ${own} = guess 30..150 lb "Why"`);
+      put.push({ line, is: word, name: own, value, as: unit(), why: quoted() ?? "", ...(guess && { guess }) });
     } else if (word === "frame") {
       const own = name("a name");
       need("=");

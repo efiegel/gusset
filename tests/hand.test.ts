@@ -151,3 +151,27 @@ let twist = sqrt(3) * 16 * 50 N m / (pi * (20 mm)^3) * shoulder_twist(step: 1.5,
     assert.ok(share > 0.9 && share < 1.03, `${name}: ${share.toFixed(3)} of the handbook's`);
   }
 });
+
+test("A guess is tried at both ends", async () => {
+  const s = await sheet(`let load = guess 30..150 lb "Nobody has measured it"
+let known = 2 in
+let bend = load * known as in lb
+check bend < 200 in lb
+check bend < 400 in lb
+check bend < 10 in lb
+let thick = known / 4 as in`);
+  const [low, bend, some, all, none, thick] = [0, 2, 3, 4, 5, 6].map((i) => s.rows[i] as any);
+  assert.match(low.got, /133.4 N to 667.2 N/);
+  assert.equal(bend.got, "60 in lb to 300 in lb");
+  assert.deepEqual([some.ok, some.on], [false, ["load"]]);
+  assert.deepEqual([all.ok, all.on, none.ok, none.on], [true, undefined, false, undefined]);
+  assert.equal(thick.got, "0.5 in");
+  assert.deepEqual(
+    s.guesses.map((g) => g.name),
+    ["load"],
+  );
+  assert.throws(() => s.result("bend"), /hangs on a guess/);
+  assert.equal(s.result("known"), "50.8 mm");
+  await fails("let a = guess 3 lb", /A guess is a range/);
+  await fails("let a = 3..5 lb", /Is a a guess\?/);
+});

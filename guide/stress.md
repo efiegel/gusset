@@ -11,6 +11,8 @@ part to part. It's quick, so change things and run it again. What it can't see i
     gusset need FOLDER tube_wall    the same for one of the design's own sizes, over its range or tube_wall=2..6
     gusset against FOLDER OLDER     side by side with an earlier copy of the design
 
+A place is `post.foot`, or `[350, -130, 410]` in mm. In a design that counts in inches, say which: `[14, -5, 16] in`. In commands, a bare number is in the design's own units.
+
 `--set NAME=VALUE` tries a guess or a size without changing a file. `--case WORDS` picks cases. `--pose travel=10` solves a mechanism in
 another position. `--picture loads.png` (`--show strength` colors it by strength used), `--deck gear.bdf` (Nastran) and `--json out.json`
 save results. The page that `view` makes shows the loads bending the design.
@@ -80,6 +82,7 @@ Indented lines under a `case` belong to it. `//` starts a comment. Every line bu
 | `joint "NAME"` | A measured joint's stiffness, from `gusset catalog joint`, or a `.catalog` file in the design's folder. It goes where `turns 1..7 kN m/rad` would. |
 | `material "White oak" (E: 12.3 GPa, across: 1 GPa, G: 0.8 GPa, strength: 50 MPa)` | Overrides figures. Otherwise they come from the part's own `material` line. |
 | `check strength >= 2`, `check strength(legs) >= 2`, `check moves(top) < 5 mm`, `check bolts >= 2`, `check breaking >= 1.5`, `check weight < 20 lb` | Judged over every case, at every end of every guess. `strength` counts yielding, bowing out sideways and rolling over, and `breaking` counts tearing apart, for rules that ask for both. |
+| `check moves(rotor.axis to table at [0, 0, 100] along z) < 0.05 mm` | How far two points move apart, for a machine where what counts is a gap staying the same. Leave out `along z` for any way. Give it both ends of the whole path, frame included: in a hand sum, the frame is what gets forgotten |
 
 - **HOW** says how a joint holds:
 

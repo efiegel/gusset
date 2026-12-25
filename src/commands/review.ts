@@ -19,7 +19,7 @@ export default async function run(args: string[]) {
         design,
         real.reduce((s, b) => s + b.grams, 0),
       )}, ${new Date().toISOString().slice(0, 10)}`,
-      `${r.fails ? `${r.fails} FAIL` : "Nothing fails"}${r.unsure ? `, ${r.unsure} UNSURE` : ""}, and ${r.asks ? plural(r.asks, "question") + " for a person" : "nothing is left open"}.`,
+      `${r.fails ? `${r.fails} FAIL` : `Nothing ${r.unseen.length ? "that was checked " : ""}fails`}${r.unsure ? `, ${r.unsure} UNSURE` : ""}. ${r.unseen.length ? `NOT CHECKED: ${r.unseen.join(" and ")}. ` : ""}${r.asks ? `${plural(r.asks, "question")} still open` : "Nothing is left open"}.`,
     ];
   console.log(`${r.title}: ${head.join("\n")}`);
   for (const s of r.sections) {

@@ -106,3 +106,22 @@ test("Loads from a calc sheet", async () => {
     /sums.calc has no amount called shove/,
   );
 });
+
+test("How far two points move apart", async () => {
+  // Two arms on one wall, pushed away from each other at their tips: each moves P L^3 / 3 E I
+  const arm = (z: number) =>
+      `part "Arm"\nmaterial "A36"\nb = extrude(rect(20, 10, center: [0, ${z}]) on yz, 400)\nframe root = [0, 0, 0]\nframe tip = [400, 0, ${z}]`,
+    folder = folderOf({
+      "main.asm": `assembly "Jaws"\nuse top\nuse low\nput top.root on [0, 0, 0]\nput low.root on [0, 0, 0]`,
+      "top.part": arm(100),
+      "low.part": arm(0),
+      "a.fem": `fem "Jaws"\ngravity off\nidealize top, low as beam\nsupport top at [0, 0, 100]: fixed\nsupport low at [0, 0, 0]: fixed\ncase "Clamp"\n  load top at top.tip: 20 N up\n  load low at low.tip: 20 N down\ncheck moves(top.tip to low.tip along z) < 1 mm\ncheck moves(top.tip to low at [200, 0, 0]) < 9 mm\ncheck moves(top) < 9 mm`,
+    });
+  const [both, part, one] = (await stress(folder)).study().verdicts(),
+    E = 200000,
+    tip = (20 * 400 ** 3) / (3 * E * ((20 * 10 ** 3) / 12));
+  near(both.worst.value, 2 * tip, "both tips", 0.02);
+  assert.equal(both.verdict, "fails");
+  near(part.worst.value, tip * (1 + 5 / 16), "a tip and the other's middle", 0.02);
+  near(one.worst.value, tip, "one by itself", 0.02);
+});

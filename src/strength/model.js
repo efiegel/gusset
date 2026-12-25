@@ -6,6 +6,7 @@ import { boltsOf, plies } from "../assembly/bolts.ts";
 import { seam } from "./seam.js";
 import { Fault } from "../language/words.ts";
 import { direction, read } from "./read.js";
+import { bare as counted, spread } from "../catalog/amounts.js";
 import { shelf } from "../catalog/shelf.js";
 import { add, beam, cross, dot, figures, length, plate, solid, sub, touch, unit } from "./measure.js";
 
@@ -209,7 +210,7 @@ export function prepare(found, text, values = {}) {
     const s = stock(body.part, body.solid);
     return {
       name: body.name,
-      t: s.form === "tube" ? s.wall : s.form === "plate" ? s.thick : s.form === "section" ? wall(body) : Infinity,
+      t: s.form === "tube" || s.form === "box" ? s.wall : s.form === "plate" ? s.thick : s.form === "section" ? wall(body) : Infinity,
       strength: m.ultimate ?? m.strength,
     };
   }
@@ -298,12 +299,14 @@ export function prepare(found, text, values = {}) {
   const lost = [...ignored].reduce((s, n) => s + (bodies.get(n).part.about.stands === undefined ? bodies.get(n).grams : 0), 0);
 
   // ---------- Places ----------
-  const units = { mm: 1, cm: 10, in: 25.4, inch: 25.4, ft: 304.8 };
+  const units = { mm: 1, cm: 10, in: 25.4, inch: 25.4, ft: 304.8 },
+    apart = (v) => (design.inches ? `${+(v / 25.4).toFixed(2)} in` : `${Math.round(v)} mm`);
   function point(place, line) {
+    counted(place, design, line);
     // a named point or [x, y, z], where it really sits. Several copies give several points.
     if (place.startsWith("["))
       return [
-        place
+        spread(place)
           .replace(/^\[|\]$/g, "")
           .split(",")
           .map((t) => {
@@ -378,7 +381,7 @@ export function prepare(found, text, values = {}) {
         away = length(sub(q, p.kind === "beam" ? p.beam.at(s.t) : p.plate.nodes[s.t]));
       if (away > Math.max(...p.real.high.map((v, k) => v - p.real.low[k])) * 0.5 && !meant)
         warnings.push(
-          `Line ${line}: ${place} is ${Math.round(away)} mm away from ${p.name}. If you mean that, say why in a note at the end of the line.`,
+          `Line ${line}: ${place} is ${apart(away)} away from ${p.name}. If you mean that, say why in a note at the end of the line.`,
         );
       landed.push({ line, part: p.name, place, asked: q, away });
       return { t: s.t, x: q };
@@ -405,6 +408,16 @@ export function prepare(found, text, values = {}) {
           for (const w of l.places ?? [l.place]) if (w && w !== "middle" && !SIDES[w]) through.push(...point(w, l.line));
       if (through.length) p.plate = found.sheet(p.name, p.idea.size, through);
     }
+  for (const c of spec.checks)
+    c.ends = c.between?.map(([name, place]) => {
+      const [part, ...more] = find(name, c.line).filter((n) => parts.has(n));
+      if (!part || more.length)
+        throw new Fault(
+          c.line,
+          `Name one idealized part for each end, as in: check moves(rotor.axis to table at [0, 0, 100] along z) < 0.05 mm`,
+        );
+      return { part, at: point(place, c.line)[0] };
+    });
   const nearest = (p, q) =>
     p.plate.nodes.reduce(
       (b, n, i) => {
@@ -503,7 +516,7 @@ export function prepare(found, text, values = {}) {
                 // a joint should be on or near both parts. A bought component may reach out, as a rod end does.
                 const out = Math.hypot(...[0, 1, 2].map((d) => Math.max(0, o.real.low[d] - x[d], x[d] - o.real.high[d]))),
                   allow = Math.max(c.component ? 60 : 10, 0.5 * (o.kind === "beam" ? Math.max(...o.size) : o.plate.typical));
-                if (out > allow) far.push(new Fault(c.line, `${place} is ${out.toFixed(0)} mm away from ${o.name}, so it can't join it.`));
+                if (out > allow) far.push(new Fault(c.line, `${place} is ${apart(out)} away from ${o.name}, so it can't join it.`));
               }
               join(
                 x,
@@ -1030,6 +1043,7 @@ export function prepare(found, text, values = {}) {
     );
   return {
     spec,
+    units: design.units,
     up,
     matrices: new Map([...parts].map(([n, p]) => [n, p.body.matrix])),
     parts,

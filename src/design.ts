@@ -15,7 +15,8 @@ import { parse } from "./language/parse.ts";
 import { Fault } from "./language/words.ts";
 import { add, cross, dot, type Point } from "./language/shapes.ts";
 
-export type Design = { folder: string; files: Files; entry: string; title: string; inches: boolean };
+/** `units` is what its main file counts in, and `inches` whether its reports are in inches. */
+export type Design = { folder: string; files: Files; entry: string; title: string; units: string; inches: boolean };
 /** A part where it sits. `matrix` is 16 numbers, column by column, from the part's own axes to the design's. */
 export type Body = {
   name: string;
@@ -40,6 +41,7 @@ export type Built = {
   bolts: BoltAt[];
   /** The main file's own sizes. */ sizes: Size[];
   problems: string[];
+  /** Whether its reports are in inches. */ inches: boolean;
 };
 
 export function openDesign(folder: string): Design {
@@ -56,8 +58,8 @@ export function openDesign(folder: string): Design {
 export function fromFiles(files: Files, folder = "."): Design {
   const entry = ENTRIES.find((f) => f in files);
   if (!entry) throw Error(`${folder} needs a main.asm, or a main.part or main.weld.`);
-  const { title, show } = parse(files[entry]);
-  return { folder, files, entry, title, inches: show === "in" };
+  const { title, units, show } = parse(files[entry]);
+  return { folder, files, entry, title, units, inches: show === "in" };
 }
 
 /** Whether a part's name fits a pattern: "leg" means every copy of it, and there's "lower.*", or a list such as "rail, leg[0]". */
@@ -72,16 +74,26 @@ export const matches = (pattern: string, name: string) =>
   );
 
 /** Where joints stand, from words such as swing=10,slide=-5: in degrees or mm. */
-export function readPose(words?: string): Record<string, number> | undefined {
+/** Where joints are put: "16in", "-400 mm" or "90". A bare number is in degrees, or for a slide in the units of the design's reports. */
+export function readPose(design: Design, words?: string): Record<string, number> | undefined {
   if (!words) return undefined;
   return Object.fromEntries(
     words.split(",").map((w) => {
-      const [, joint, value] = /^([\w.[\]]+)=(-?[\d.]+)$/.exec(w.trim()) ?? [];
-      if (!joint) throw Error("Write --pose JOINT=NUMBER,JOINT=NUMBER, in degrees or mm. Or give a pose's name.");
-      return [joint, Number(value)];
+      const [, joint, value, unit] = /^([\w.[\]]+)=(-?[\d.]+)\s*(mm|cm|m|in|ft|deg)?$/.exec(w.trim()) ?? [];
+      if (!joint) throw Error("Write --pose JOINT=NUMBER,JOINT=NUMBER, as in lid=90 or slide=16in.");
+      return [joint, Number(value) * (slides(design, joint) ? LONG[unit ?? (design.inches ? "in" : "mm")] : 1)];
     }),
   );
 }
+
+const LONG: Record<string, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, deg: 1 };
+/** Whether a joint slides rather than turns. One in an assembly inside this one has that one's name before its own: lift.slide. */
+const slides = (design: Design, joint: string) => {
+  const own = joint.split(".").at(-1);
+  return Object.entries(design.files).some(
+    ([f, text]) => f.endsWith(".asm") && readAssembly(text).links.some((l) => l.name === own && l.does === "slides"),
+  );
+};
 
 /** Every size in every file, and the file it's in. In mm, degrees or a plain count. */
 export const sizes = (design: Design): (Size & { file: string })[] =>
@@ -107,10 +119,7 @@ export function amount(design: Design, size: Size, text: string | number): numbe
   const [, n, unit] = /^\s*(-?[\d.]+)\s*(mm|cm|m|in|ft|deg)?\s*$/.exec(text) ?? [];
   if (!Number.isFinite(Number(n || NaN)))
     throw Error(`I can't read "${text}" as a size. Write it as in ${size.name}=${size.kind === "length" ? "3in or 80mm" : "5"}.`);
-  return (
-    Number(n) *
-    (size.kind !== "length" ? 1 : { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, deg: 1 }[unit ?? (design.inches ? "in" : "mm")]!)
-  );
+  return Number(n) * (size.kind !== "length" ? 1 : LONG[unit ?? (design.inches ? "in" : "mm")]);
 }
 
 // ---------- Building ----------
@@ -210,6 +219,10 @@ export async function build(design: Design, { pose }: { pose?: Record<string, nu
     const { about } = p.part,
       density = about.properties.density ?? materials.get((about.material ?? "").toLowerCase())?.density;
     if (solid.mesh && !solid.valid) problems.push(`${p.file}: the engine isn't sure that ${p.name} is a sound solid.`);
+    if (solid.mesh && solid.pieces > 1 && about.bought === undefined && about.stands === undefined)
+      problems.push(
+        `${p.file}: ${p.name} is in ${solid.pieces} pieces that don't touch, so it can't be made as one part. Join them, or make it a weldment.`,
+      );
     if (solid.mesh && !density && about.mass === undefined)
       problems.push(
         `${p.file}: ${about.material ? `"${about.material}" isn't in the catalog, so give its density` : "it has no material"}. Its weight counts as nothing.`,
@@ -238,6 +251,7 @@ export async function build(design: Design, { pose }: { pose?: Record<string, nu
     bolts: done.bolts,
     sizes: sizes(design).filter((s) => s.file === design.entry),
     problems: [...new Set(problems)],
+    inches: design.inches,
   };
 }
 const wrong = (message: string): never => {

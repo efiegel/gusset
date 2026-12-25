@@ -292,6 +292,25 @@ export class Result {
       ),
     );
   }
+  /** The most that two points move nearer or farther, or past each other: together, or only along one way. In mm. */
+  apart(ends, way) {
+    const { m } = this.cases[0],
+      at = ends.map(({ part, at: p }) => {
+        const near = m.nodes.reduce(
+          (b, n, i) => (m.tag[i].part === part && (b < 0 || length(sub(n, p)) < length(sub(m.nodes[b], p))) ? i : b),
+          -1,
+        );
+        return { near, arm: sub(p, m.nodes[near]) };
+      });
+    return Math.max(
+      ...this.cases.map((r) => {
+        if (r.tips) return Infinity;
+        const [a, b] = at.map(({ near, arm }) => add(r.moved[near].slice(0, 3), cross(r.moved[near].slice(3), arm))),
+          by = sub(a, b);
+        return way ? Math.abs(by[0] * way[0] + by[1] * way[1] + by[2] * way[2]) : length(by);
+      }),
+    );
+  }
   /** How many times bigger the loads could be before a metal part breaks, rather than yields. Bowing out counts too. */
   breaking(part = "*", line) {
     let w = { factor: Infinity };
@@ -353,7 +372,7 @@ export class Result {
       if (c.part && ![...this.model.ready.parts.keys()].some((n) => matches(c.part, n)))
         throw Object.assign(Error(`There's no idealized part called ${c.part}.`), { line: c.line });
       const f = c.kind === "strength" ? this.factor(part) : null,
-        value = f ? f.factor : this.moves(part);
+        value = f ? f.factor : c.ends ? this.apart(c.ends, c.way) : this.moves(part);
       return {
         ...c,
         text: c.text.replace(/^check\s+/, ""),

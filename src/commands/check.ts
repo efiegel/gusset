@@ -7,7 +7,8 @@ import { long, split, spot } from "./words.ts";
 
 const USE = `Use: gusset check FOLDER [--pose JOINT=90]          clashes, as it stands
      gusset check FOLDER --through JOINT[=0..90]    clashes at steps along a joint's travel (--steps 24)
-     gusset check FOLDER --ranges                   does it still build and fit, with each size at the ends of its range?`;
+     gusset check FOLDER --ranges                   does it still build and fit, with each size at the ends of its range?
+Give --ranges and --through JOINT together to move the joint at each of those too.`;
 
 export default async function run(args: string[]) {
   const {
@@ -15,8 +16,8 @@ export default async function run(args: string[]) {
       opt,
     } = split(args, ["pose", "through", "steps"], USE, ["ranges"]),
     design = openDesign(folder),
-    pose = readPose(opt.pose);
-  if (opt.ranges) return ranges(design);
+    pose = readPose(design, opt.pose);
+  if (opt.ranges) return ranges(design, opt.through && ((d) => through(d, opt.through, Number(opt.steps ?? 24), pose)));
   if (opt.through) return through(design, opt.through, Number(opt.steps ?? 24), pose);
   const built = await build(design, { pose }),
     found = await clashes(built);
@@ -42,10 +43,13 @@ async function through(design: Design, asked: string, steps: number, pose = {}) 
   const [, name, from, to] = /^([^=]+)(?:=(-?[\d.]+)\.\.(-?[\d.]+))?$/.exec(asked) ?? quit(USE),
     joint = (await build(design, { pose })).joints.find((j) => j.name === name);
   if (!joint) return quit(`There's no joint called ${name}.`);
+  const inch = joint.does === "slides" && design.inches,
+    per = inch ? 25.4 : 1,
+    shown = (v: number) => +(v / per).toFixed(inch ? 3 : 2);
   const [low, high] = from
-      ? [Number(from), Number(to)]
+      ? [from, to].map((v) => Number(v) * per)
       : (joint.limit ?? quit(`${name} has no limits, so say how far it goes, as in: --through ${name}=0..90`)),
-    unit = joint.does === "slides" ? "mm" : "deg";
+    unit = inch ? "in" : joint.does === "slides" ? "mm" : "deg";
   const at = Array.from({ length: steps + 1 }, (_, i) => +(low + ((high - low) * i) / steps).toFixed(2)),
     met = new Map<string, { on: number[]; worst: Clash }>(),
     stuck: string[] = [];
@@ -55,7 +59,7 @@ async function through(design: Design, asked: string, steps: number, pose = {}) 
     try {
       built = await build(design, { pose: { ...pose, [name]: v } });
     } catch (e) {
-      stuck.push(`${v} ${unit}: ${(e as Error).message}`);
+      stuck.push(`${shown(v)} ${unit}: ${(e as Error).message}`);
       continue;
     }
     seen++;
@@ -72,12 +76,12 @@ async function through(design: Design, asked: string, steps: number, pose = {}) 
         r.at(-1)?.[1] === i - 1 ? (r.at(-1)![1] = i) : r.push([i, i]);
         return r;
       }, [])
-      .map(([a, b]) => (a === b ? `${at[a]}` : `${at[a]} to ${at[b]}`))
+      .map(([a, b]) => (a === b ? `${shown(at[a])}` : `${shown(at[a])} to ${shown(at[b])}`))
       .join(", and ");
   const moving = [...met].filter(([, m]) => m.on.length < seen),
     always = [...met].filter(([, m]) => m.on.length === seen);
   console.log(
-    `${name}, ${low} to ${high} ${unit}: looked at ${seen} positions, ${+((high - low) / steps).toFixed(2)} ${unit} apart. A clash between two of them wouldn't show.`,
+    `${name}, ${shown(low)} to ${shown(high)} ${unit}: looked at ${seen} positions, ${shown((high - low) / steps)} ${unit} apart. A clash between two of them wouldn't show.`,
   );
   for (const [, { on, worst }] of moving) console.log(`CLASH at ${runs(on)} ${unit}. ${say(design, worst)}`);
   if (always.length)
@@ -89,7 +93,7 @@ async function through(design: Design, asked: string, steps: number, pose = {}) 
   return moving.length || stuck.length ? 2 : 0;
 }
 
-async function ranges(design: Design) {
+async function ranges(design: Design, move?: "" | ((d: Design) => Promise<number>)) {
   const main = sizes(design).filter((s) => s.file === design.entry && s.within);
   if (!main.length) return quit(`${design.entry} has no size with a range, as in: size width = 400 within 350..500 "Fits the doorway"`);
   const now = new Set((await clashes(await build(design))).map((c) => c.pair.join()));
@@ -108,6 +112,7 @@ async function ranges(design: Design) {
       }
       if (wrong) bad++;
       console.log(`${wrong ? "FAIL" : "OK  "} ${s.name} = ${shown}${wrong ? `: ${wrong}` : ""}`);
+      if (move && !wrong && (await move(copy))) bad++;
     }
   return bad ? 2 : 0;
 }

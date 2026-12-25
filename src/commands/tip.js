@@ -9,7 +9,7 @@ export default async function run(args) {
     throw new Done(1);
   }
   const design = openDesign(folder),
-    built = await build(design, { pose: flag === "--pose" ? readPose(pose) : undefined });
+    built = await build(design, { pose: flag === "--pose" ? readPose(design, pose) : undefined });
   const bodies = built.bodies.filter((b) => b.part.about.stands === undefined);
 
   let grams = 0;

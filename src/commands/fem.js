@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { models, MORE, stress } from "../strength/stress.js";
-import { amount, readPose } from "../design.ts";
+import { amount, openDesign, readPose } from "../design.ts";
 import { valueOf } from "../strength/read.js";
 import { readTest, tests } from "../strength/bench.ts";
 import { Done, quit } from "./done.ts";
@@ -56,7 +56,7 @@ See gusset guide stress.`;
 
   /** The model with everything from --set, whether it's a param of the model or a size of the design. */
   async function chosenModel(f, n) {
-    const m = await stress(f, n, { pose: readPose(opt.pose) }),
+    const m = await stress(f, n, { pose: readPose(openDesign(f), opt.pose) }),
       sizes = Object.fromEntries(Object.entries(set).filter(([k]) => !m.params.has(k) && m.size(k))),
       rest = Object.fromEntries(Object.entries(set).filter(([k]) => !(k in sizes)));
     return (Object.keys(sizes).length ? await m.resize(sizes) : m).with(rest);

@@ -1,10 +1,10 @@
 // Drawings: the words and numbers on a sheet are the designer's own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { inflateSync } from "node:zlib";
 
 const cli = join(import.meta.dirname, "../src/cli.ts");
@@ -63,4 +63,34 @@ test("A cache that can't be written doesn't stop a build", () => {
     GUSSET_CACHE: "",
   });
   assert.match(out, /Block/);
+});
+
+test("Asking for help never writes a file", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "gusset-")),
+    { stdout } = spawnSync(process.execPath, [cli, "drawing", ".", "--help"], { cwd, encoding: "utf8" });
+  assert.match(stdout, /^Use: gusset drawing/);
+  assert.deepEqual(readdirSync(cwd), []);
+});
+
+test("A frame's sheets: where each piece goes, and none for what's only sawn off", () => {
+  const { folder } = run(
+    {
+      "main.weld": `weldment "Stand"
+units in
+material "mild steel"
+let tube = rect(2, 2) - rect(1.75, 1.75)
+left = bar([[0, 0, 1], [0, 30, 1]], tube, up: z)
+right = bar([[20, 0, 1], [20, 30, 1]], tube, up: z)
+cross = bar([[1, 12, 1], [19, 12, 1]], tube, up: z)
+foot = extrude(rect(4, 4) on xy, -0.5)`,
+    },
+    "drawing",
+    ["OUT/s.pdf"],
+  );
+  const words = printed(join(folder, "s.pdf"));
+  assert.match(words, /tube 2 x 2 x 1\/8, 30 long/);
+  assert.match(words, /Sawn off square, so with no sheet: \d+ to \d+/);
+  assert.match(words, /3 to 21/, "the cross runs between the rails, from the foot's edge");
+  assert.match(words, /13 to 15|12 to 14/, "and stands 12 inches back");
+  assert.doesNotMatch(words, /^Stand: cross$/m);
 });

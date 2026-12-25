@@ -33,7 +33,8 @@ check bearing_life(load: size(left), rating: 14 kN, speed: 300 rpm) > 10000 h
 
 | Line | What it does |
 |---|---|
-| `let NAME = SUM as N m "why"` | Units follow every number, and have to agree. `as` says what to show it in. `lb` is a force, and `lbm` a mass. Also `^`, `sqrt`, `min`, `max`, and `sin` of an angle such as `20 deg` |
+| `let NAME = SUM as N m "why"` | Units follow every number, and have to agree. Beside a design in inches, answers are in inches. `as` says what to show it in. `lb` is a force, and `lbm` a mass. Also `^`, `sqrt`, `min`, `max`, and `sin` of an angle such as `20 deg` |
+| `let NAME = guess 30..150 lb "why"` | A number that nobody knows. Both ends are tried, each answer shows from where to where, and a check says if it hangs on the guess. `review` asks about it |
 | `body NAME` | A free body: what's cut loose, and everything that acts on it. The lines under it are indented |
 | `force NAME = [x, y, z] at PLACE`, `moment ...` | What's known. A moment's place only matters to a cut |
 | `unknown NAME at PLACE along x, z`, `unknown moment NAME at PLACE about x` | What holds it. Balance finds these. If it can't, it says which way nothing holds the body, or that there's one support too many, so the answer hangs on stiffness: then use a `.fem` |

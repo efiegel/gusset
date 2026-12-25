@@ -168,7 +168,9 @@ export function testFile(
     M = body.matrix,
     axes = [0, 1, 2].map((k) => M.slice(k * 4, k * 4 + 3)),
     flip = Math.sign(dot(cross(axes[0], axes[1]), axes[2]));
-  const turn = (v: Point) => axes.map((a) => dot(a, v)),
+  // A place says what it's in, if the design doesn't count in mm
+  const unit = m.units === "mm" ? "" : " mm",
+    turn = (v: Point) => axes.map((a) => dot(a, v)),
     own = (x: Point) => turn(add(x, M.slice(12, 15), -1)),
     missing: string[] = [],
     guessed = new Set<string>(),
@@ -199,7 +201,7 @@ export function testFile(
         note,
         about,
         at: s.at,
-        place: `${[...new Set(s.faces.map((f) => nameOf(body.mesh, f, reach(body.mesh, f, s.on).at)))].join(", ")} at ${tidy(s.at)}${s.within ? ` within ${+s.within.toFixed(1)} mm` : ""}`,
+        place: `${[...new Set(s.faces.map((f) => nameOf(body.mesh, f, reach(body.mesh, f, s.on).at)))].join(", ")} at ${tidy(s.at)}${unit}${s.within ? ` within ${+s.within.toFixed(1)} mm` : ""}`,
       };
     });
   });
@@ -212,7 +214,8 @@ export function testFile(
         const [, head, note] = /^(\s+load\s.*?:).*"(from [^"]+)"\s*$/.exec(line) ?? [];
         if (!head || now < 0) return line;
         const t = written[now].find((w) => w.note === note),
-          at = /\sat\s+\[([^\]]+)\]/.exec(head)?.[1].split(",").map(Number);
+          [, spot, its] = /\sat\s+\[([^\]]+)\]\s*(in|mm)?/.exec(head) ?? [],
+          at = spot?.split(",").map((v) => Number(v) * (its === "in" ? 25.4 : 1));
         if (!t || (/\sat\s/.test(head) && !at)) {
           missing.push(`${note} in "${cases[now].r.case}"`);
           return line;

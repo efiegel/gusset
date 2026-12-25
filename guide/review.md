@@ -10,7 +10,9 @@ folder, early on, and it turns into the finished design part by part.
 3. **Stand in for what you don't design.** Bought parts as plain blocks with their real `mass` and mounting holes. People, loads and room to keep clear as parts that
    say `stands for "a large driver, 1.88 m"`: they show, they weigh in the brief, and `check` keeps other parts out of them, but they're never drawn, listed or built.
 4. **Rough parts next,** sized by a stress model (`gusset guide stress`). Then `gusset review`, and put right what it finds, before you add detail.
-5. **Detail, and review again.** Moving one thing upsets another. In `examples/kart`, the first review found too little weight on the front wheels. Moving the driver forward fixed
+5. **Before any detail, hold it against two things.** One is how the person will use it: a new limit on size, or an extra step for every piece, is theirs to accept, so ask. The other is
+   one that you can buy. If yours weighs three times as much, some guess is probably three times too careful.
+6. **Detail, and review again.** Moving one thing upsets another. In `examples/kart`, the first review found too little weight on the front wheels. Moving the driver forward fixed
    that and overloaded the frame, which then needed bigger tubes.
 
 ## The brief

@@ -8,7 +8,7 @@ export default async function run(args: string[]) {
       opt,
     } = split(args, ["pose"], "Use: gusset build FOLDER [--pose JOINT=90]"),
     design = openDesign(folder),
-    built = await build(design, { pose: readPose(opt.pose) });
+    built = await build(design, { pose: readPose(design, opt.pose) });
   const size = (b: (typeof built.bodies)[0]) => b.solid.high.map((v, k) => v - b.solid.low[k]);
   const real = built.bodies.filter((b) => b.part.about.stands === undefined);
   console.log(

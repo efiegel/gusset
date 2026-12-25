@@ -19,11 +19,12 @@ export default async function run(args: string[]) {
       if (r.is === "sum") console.log(`  ${r.name.padEnd(wide)} = ${r.got}${why(r.why)}`);
       else if (r.is === "check") {
         if (!r.ok) bad++;
-        console.log(`  CHECK ${r.text}: ${r.ok ? "HOLDS" : "FAILS"} (${r.got})${why(r.why)}`);
+        console.log(`  CHECK ${r.text}: ${r.on ? `DEPENDS ON ${r.on.join(", ")}` : r.ok ? "HOLDS" : "FAILS"} (${r.got})${why(r.why)}`);
       } else {
         console.log(`  BODY ${r.name}, in balance${why(r.why)}`);
         for (const a of r.acts) console.log(`    ${a.found ? "found" : "given"} ${a.name}: ${a.got}${a.at ? ` at ${a.at}` : ""}`);
       }
+    for (const g of s.guesses) console.log(`  GUESS ${g.name} is ${g.text}. Both ends were tried`);
     for (const o of s.outside) console.log(`  OUTSIDE ${o}`);
     for (const q of s.open) console.log(`  OPEN ${q}`);
     if (s.used.length) console.log(`  From the handbook: ${s.used.map((r) => r.name).join(", ")}`);

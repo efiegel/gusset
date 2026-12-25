@@ -20,11 +20,20 @@ export const briefs = (folder: string) =>
 export async function judge(design: Design, built: Built, name: string): Promise<Brief> {
   const file = parse(readFileSync(join(design.folder, `${name}.brief`), "utf8"));
   if (file.kind !== "brief") throw new Fault(1, `Start with: brief "What it has to do"`);
-  const scope = new Scope(file.units),
+  const units = file.says ? file.units : design.units,
+    scope = new Scope(units),
     { mm } = scope,
     on = await measures(built);
   for (const s of built.sizes) scope.names.set(s.name, s.kind === "length" ? s.value / mm : s.value);
 
+  const longs = new Set(built.sizes.filter((s) => s.kind === "length").map((s) => s.name));
+  /** Whether a sum is plainly a length: a size, a measured distance, or some of those added up. */
+  const lengthy = (t: Tree): boolean =>
+    t.is === "name"
+      ? longs.has(t.value)
+      : t.is === "call"
+        ? t.of.is === "name" && MEASURES.includes(t.of.value) && !["weight", "center"].includes(t.of.value)
+        : t.is === "sum" && "+-".includes(t.sign) && lengthy(t.a) && lengthy(t.b);
   const parts = (list: Tree[]): Body[] =>
     list.flatMap((t) =>
       on.parts(
@@ -74,8 +83,10 @@ export async function judge(design: Design, built: Built, name: string): Promise
       // Said back in the unit that it was asked in
       const unit = unitOf(s.limit),
         [kind, k] = unit ? UNITS[unit] : ["", 1],
+        // A limit that's worked out from sizes has no unit of its own, but a length is still one
+        length = !unit && lengthy(s.value) ? units : unit,
         shown = +(kind === "length" ? (got * mm) / k : got / k).toPrecision(4);
-      out.checks.push({ text: s.text, why: s.why, line: s.line, ok, got: `${shown}${unit ? ` ${unit}` : ""}` });
+      out.checks.push({ text: s.text, why: s.why, line: s.line, ok, got: `${shown}${length ? ` ${length}` : ""}` });
     } else throw new Fault(s.line, "A brief has let, check and open lines.");
   }
   return out;

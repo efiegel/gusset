@@ -17,7 +17,7 @@ See
 Fit
   check FOLDER                    which parts share room, as it stands
   check FOLDER --through JOINT    the same along a joint's travel
-  check FOLDER --ranges           does it still build and fit at the ends of each size's range?
+  check FOLDER --ranges           at the ends of each size's range, and --through JOINT there too
   measure FOLDER PART [PART]      one part's faces and frames, or the gap between two
   tip FOLDER                      how easily it tips over
 
@@ -46,7 +46,7 @@ Hand over
   drawing FOLDER out.pdf          engineering drawings
   export FOLDER out.step          or .stl (--only PART)
 
---pose JOINT=30 works with most of these. Exit codes: 0 fine, 2 something fails, 1 the command couldn't run.`;
+--pose JOINT=30, or SLIDE=2in, works with most of these. Exit codes: 0 fine, 2 something fails, 1 the command couldn't run.`;
 
 const FEM = ["fem", "look", "ask", "vary", "need", "against", "isolate"];
 const FILES: Record<string, string> = {
@@ -76,6 +76,7 @@ export async function run([verb = "help", ...rest]: string[]): Promise<number> {
     if (!FILES[verb])
       throw new Fault(0, `There's no command called ${verb}.${like(verb, Object.keys(FILES))} See them all with: gusset help`);
     const { default: command } = await import(FILES[verb]);
+    if (rest.some((w) => w === "--help" || w === "-h")) rest = []; // which every command answers with how to use it
     return (await command(FEM.includes(verb) ? [verb === "fem" ? "solve" : verb, ...rest] : rest)) ?? 0;
   } catch (e) {
     if (e instanceof Done) return e.code;

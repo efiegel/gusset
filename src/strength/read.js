@@ -36,6 +36,9 @@ export function direction(text, line, up) {
   const words = {
     up,
     down: up.map((v) => -v),
+    x: [1, 0, 0],
+    y: [0, 1, 0],
+    z: [0, 0, 1],
     left: [-1, 0, 0],
     right: [1, 0, 0],
     front: up[2] ? [0, -1, 0] : [0, 0, 1],
@@ -479,15 +482,21 @@ export function read(text, up = [0, 0, 1], values = {}) {
     } else if (s === "gravity off") model.gravity = false;
     else if ((m = /^check\s+(strength|breaking)(?:\((.+)\))?\s*>=\s*([\d.]+)$/.exec(s)))
       model.checks.push({ kind: m[1], part: m[2]?.trim(), limit: Number(m[3]), text: s, line });
-    else if ((m = /^check\s+moves(?:\((.+)\))?\s*<\s*(.+)$/.exec(s)))
+    else if ((m = /^check\s+moves(?:\((.+)\))?\s*<\s*(.+)$/.exec(s))) {
+      const [, one, two, way] = /^(.+?)\s+to\s+(.+?)(?:\s+along\s+(.+))?$/.exec(m[1]?.trim() ?? "") ?? [];
       model.checks.push({
         kind: "moves",
-        part: m[1]?.trim(),
+        ...(one
+          ? {
+              between: [one, two].map((t) => /^(.+?)\s+at\s+(.+)$/.exec(t)?.slice(1) ?? [t.replace(/\.\w+(\[\d+\])?$/, ""), t]),
+              way: way && direction(way, line, up),
+            }
+          : { part: m[1]?.trim() }),
         limit: amount(/\*|\s\/\s/.test(m[2]) ? work(m[2], () => undefined, line) : m[2], "length", line, "mm"),
         text: s,
         line,
       });
-    else if ((m = /^check\s+(bolts|clamped|welds|components|fatigue)\s*>=\s*([\d.]+)$/.exec(s))) {
+    } else if ((m = /^check\s+(bolts|clamped|welds|components|fatigue)\s*>=\s*([\d.]+)$/.exec(s))) {
       if (m[1] === "fatigue" && !model.repeats.length)
         no('First say how often the loads come back, as in: repeats "Full bump", "Droop": 200000 times');
       model.checks.push({ kind: m[1], limit: Number(m[2]), text: s, line });

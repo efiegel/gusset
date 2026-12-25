@@ -21,11 +21,18 @@ export default async function run(args: string[]) {
       ? `${s.form} Ø${bare(s.d)}${s.wall ? ` x ${mm(s.wall)}` : ` ${design.inches ? "in" : "mm"}`}`
       : s.form === "section"
         ? s.name
-        : s.form === "plate"
-          ? `plate ${mm(s.thick)}`
-          : "block";
+        : s.form === "box"
+          ? `tube ${bare(s.wide)} x ${bare(s.high)} x ${long(design, s.wall, 4)}`
+          : s.form === "plate"
+            ? `plate ${mm(s.thick)}`
+            : "block";
   const size = (s: Stock) =>
-    "d" in s || s.form === "section" ? mm(s.long) : `${s.form === "block" ? `${bare(s.thick)} x ` : ""}${bare(s.wide)} x ${mm(s.long)}`;
+    "d" in s || s.form === "section" || s.form === "box"
+      ? mm(s.long)
+      : `${s.form === "block" ? `${bare(s.thick)} x ` : ""}${bare(s.wide)} x ${mm(s.long)}`;
+  /** frame.leg_lf, leg_lb, leg_rf: a weldment's name only once. */
+  const called = ({ names }: Make) =>
+    names.map((n, i) => (i && n.replace(/\w+$/, "") === names[i - 1].replace(/\w+$/, "") ? n.split(".").at(-1) : n)).join(", ");
   const more = ({ stock: s, mirrored, count }: Make) =>
     [
       "d" in s && s.bends.length ? `${s.bends.length} bend${s.bends.length > 1 ? "s" : ""}` : "",
@@ -38,9 +45,11 @@ export default async function run(args: string[]) {
   );
   for (const c of cuts) {
     const total =
-      "d" in c.stock || c.stock.form === "section" ? `, ${mm(c.pieces.reduce((s, p) => s + p.count * p.stock.long, 0))} in all` : "";
+      "d" in c.stock || c.stock.form === "section" || c.stock.form === "box"
+        ? `, ${mm(c.pieces.reduce((s, p) => s + p.count * p.stock.long, 0))} in all`
+        : "";
     console.log(`\n${c.material}, ${kind(c.stock)}${total}`);
-    for (const p of c.pieces) console.log(`  ${p.count} x ${p.name}: ${[size(p.stock), ...more(p)].join(", ")}`);
+    for (const p of c.pieces) console.log(`  ${p.count} x ${called(p)}: ${[size(p.stock), ...more(p)].join(", ")}`);
   }
   if (bought.length + buys.length + bolts.length) console.log("\nTo buy");
   for (const l of bought)
@@ -54,7 +63,9 @@ export default async function run(args: string[]) {
   if (out) {
     const rows = [
       ["Quantity", "Part", "Title", "Material", "Stock", "Size", "Notes"],
-      ...cuts.flatMap((c) => c.pieces.map((p) => [p.count, p.name, p.title, c.material, kind(c.stock), size(p.stock), more(p).join("; ")])),
+      ...cuts.flatMap((c) =>
+        c.pieces.map((p) => [p.count, called(p), p.title, c.material, kind(c.stock), size(p.stock), more(p).join("; ")]),
+      ),
       ...bought.map((l) => [l.count, l.name, l.title, "", "bought", "", l.body.part.about.bought ?? ""]),
       ...bolts.map((b) => [
         b.count,

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clashes, loose } from "../src/assembly/clash.ts";
 import { partsOf } from "../src/assembly/parts.ts";
-import { build, fromFiles, moved, openDesign } from "../src/design.ts";
+import { build, fromFiles, moved, openDesign, readPose } from "../src/design.ts";
 import { stock } from "../src/geometry/stock.ts";
 import { readWeldment } from "../src/language/weldment.ts";
 import { judge } from "../src/review/brief.ts";
@@ -210,6 +210,45 @@ open "Which wall?"`,
   assert.match(asks, /Which wall\?/);
   assert.match(asks, /strong enough/);
   assert.match(asks, /long \(main.asm\)/, "a range with no reason");
+});
+
+test("Beside a design in inches, a bare number is never taken for mm", async () => {
+  const files = {
+      "main.asm": `assembly "Slide"\nunits in\nuse bed\nuse table\njoint slide = prismatic(bed.way, table.way, -4..4, at: 0)`,
+      "bed.part": `part "Bed"\nunits in\nmaterial "mild steel"\nb = extrude(rect(20, 4) on xy, -1)\nframe way = [0, 0, 0] along x`,
+      "table.part": `part "Table"\nunits in\nmaterial "mild steel"\nb = extrude(rect(4, 4) on xy, 1)\nframe way = [0, 0, 0] along x`,
+      "a.brief": `brief "Slides"\ncheck wide(bed) within 19..21\ncheck wide(bed) > wide(table)`,
+      "a.fem": `fem "Bed"\nidealize bed as beam\nidealize table as block\nconnect table to bed: rigid\ncase "Push"\n  support bed at [-9, 0, -0.5]: fixed\n  load table: 10 lb down\ncheck strength >= 1`,
+    },
+    folder = folderOf(files),
+    design = openDesign(folder);
+  assert.deepEqual(readPose(design, "slide=2"), { slide: 50.8 });
+  assert.deepEqual(readPose(design, "slide=-20mm"), { slide: -20 });
+  const { sections } = await review(design);
+  assert.deepEqual(
+    sections[0].items.map((i) => [i.says, i.got]),
+    [
+      ["holds", "20 in"],
+      ["holds", "20 in"],
+    ],
+  );
+  await assert.rejects(async () => (await stress(folder)).solve(), /counts in inches, so say what \[-9, 0, -0.5\] is in/);
+  const said = folderOf({ ...files, "a.fem": files["a.fem"].replace("-0.5]:", "-0.5] in:") });
+  assert.ok((await stress(said)).solve().cases[0].parts.bed.factor > 1);
+});
+
+test("What's easy to forget: a part in pieces, one that touches nothing, and what nobody checked", async () => {
+  const folder = folderOf({
+      "main.asm": `assembly "Box"\nuse skin\nuse knob\nuse base\nput base.top on [0, 0, 0]\nput skin.foot on base.top\nput knob.back on [0, 0, 500]`,
+      "base.part": `part "Base"\nmaterial "mild steel"\nb = extrude(rect(100, 100) on xy, -10)\nframe top = [0, 0, 0]`,
+      "skin.part": `part "Skin"\nmaterial "mild steel"\na = extrude(rect(2, 100, center: [-49, 0]) on xy, 50)\nb = extrude(rect(2, 100, center: [49, 0]) on xy, 50)\nframe foot = [0, 0, 0]`,
+      "knob.part": `part "Knob"\nmaterial "mild steel"\nb = extrude(circle(d: 20) on xy, 10)\nframe back = [0, 0, 0]`,
+    }),
+    r = await review(openDesign(folder)),
+    said = r.sections.flatMap((s) => s.items.map((i) => i.text)).join("\n");
+  assert.match(said, /skin is in 2 pieces that don't touch/);
+  assert.match(said, /These touch nothing: knob\./);
+  assert.deepEqual(r.unseen, ["what it has to do", "its strength"]);
 });
 
 test("The crane and the gear reducer in the examples pass their own reviews", async () => {
