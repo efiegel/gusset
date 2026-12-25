@@ -61,7 +61,7 @@ export default async function run(input) {
   }
   for (const g of parts) g.title = g.label ?? g.title;
   /** A weldment's piece that's only sawn off square is all in the weldment's own list, unless someone asks for its sheet. */
-  const listed = (g) => !only && g.file.endsWith(".weld") && !g.body.part.notes.length && sawn(g.body.part, g.body.solid);
+  const listed = (g) => g.file.endsWith(".weld") && !g.body.part.notes.length && sawn(g.body.part, g.body.solid);
 
   // ---- Lengths as text ----
   function size(mm) {
@@ -1097,6 +1097,9 @@ export default async function run(input) {
       extra: ["Made of:", ...lines, "How they're joined isn't shown. Add the welds or glue."],
     });
   }
+  const weldments = () => {
+    for (const [whole, list] of welded()) if (list.some((o) => wanted(o.body))) weldment(whole, list);
+  };
   if (parts.length > 1 && !only && !together) {
     // The whole thing, with numbers that match the parts list.
     const view = project(solids, VIEWS.iso),
@@ -1169,7 +1172,7 @@ export default async function run(input) {
       }
     }
     if (unseen.length) wrap(`Not visible from here: ${spans(unseen)}`, 7, 278).forEach((l, i) => text(l, 912, yy - 4 - i * 9, 7));
-    for (const [whole, list] of welded()) weldment(whole, list);
+    weldments();
     const { V, put: q } = sheet(solids, "Overall sizes", [`${solids.length} pieces`, DATE], false),
       ends = (v, a) => [v.lo[a], v.hi[a]].map((e) => ({ v: e, rank: 1 }));
     ordinates(ends(V.front, 0), "below", V.front, q.front);
@@ -1177,6 +1180,7 @@ export default async function run(input) {
     ordinates(ends(V.right, 0), "below", V.right, q.right);
     notes(["Hidden lines are left out here. Each part's sheet has them."]);
   }
+  if (only) weldments();
   if (!together) for (const g of parts) if (wanted(g) && !listed(g)) partSheet(g);
   for (const p of pages) {
     ink = p.ink;

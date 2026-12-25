@@ -31,7 +31,6 @@ Strength (NAME.fem)
   ask FOLDER PART                 everything that acts on one part
   vary FOLDER [GUESS or SIZE]     which one matters
   need FOLDER [GUESS or SIZE]     how good, or how big, it must be
-  against FOLDER OLDER            side by side with an earlier copy
   isolate FOLDER PART             write PART.test: every push on one part, from the stress model
   test FOLDER [NAME]              solve a solid part: how high its stress peaks, and where (NAME.test)
 
@@ -40,6 +39,7 @@ Only when it's asked for
 
 Review (NAME.brief says what it has to do)
   review FOLDER [out.md]          run everything there is, and gather what holds, what fails and what is still open
+  against FOLDER OLDER            beside an earlier copy: what grew, which limits moved, which questions went away
 
 Hand over
   parts FOLDER [out.csv]          what to buy, and what to cut each part from
@@ -48,7 +48,7 @@ Hand over
 
 --pose JOINT=30, or SLIDE=2in, works with most of these. Exit codes: 0 fine, 2 something fails, 1 the command couldn't run.`;
 
-const FEM = ["fem", "look", "ask", "vary", "need", "against", "isolate"];
+const FEM = ["fem", "look", "ask", "vary", "need", "isolate"];
 const FILES: Record<string, string> = {
   ...Object.fromEntries(FEM.map((v) => [v, "./fem.js"])),
   new: "./new.ts",
@@ -62,6 +62,7 @@ const FILES: Record<string, string> = {
   parts: "./parts.ts",
   review: "./review.ts",
   tip: "./tip.js",
+  against: "./against.ts",
   test: "./test.ts",
   catalog: "./catalog.js",
   motion: "./motion.js",

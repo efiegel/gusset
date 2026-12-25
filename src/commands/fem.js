@@ -17,7 +17,7 @@ export default async function run(args) {
   gusset need FOLDER [NAME] [GUESS]    how far must the guesses go, together, before each check holds?
   gusset vary|need FOLDER SIZE         the same for the design's own sizes, as in wall or strut.wall=2..6, in its units. Changes no files
   gusset isolate FOLDER [NAME] PART    write PART.test, a solid test with every push on it from here. Again, after a change: brings its loads up to date
-  gusset against FOLDER OLDER          side by side with another folder's model
+  gusset against FOLDER OLDER          each part's strength beside an earlier copy's, after what else changed
 
   --set NAME=VALUE    use this value for a guess or a size (as often as you like)
   --case WORDS        only the cases with these words in their names

@@ -14,6 +14,8 @@ folder, early on, and it turns into the finished design part by part.
    one that you can buy. If yours weighs three times as much, some guess is probably three times too careful.
 6. **Detail, and review again.** Moving one thing upsets another. In `examples/kart`, the first review found too little weight on the front wheels. Moving the driver forward fixed
    that and overloaded the frame, which then needed bigger tubes.
+7. **Before a big change, copy the folder.** Afterwards, `gusset against FOLDER COPY` shows what grew, which limits moved and which questions went away. Show the person that page before you
+   draw anything: a design that got four times heavier, or a question that closed without their answer, is a decision that they haven't made yet.
 
 ## The brief
 
@@ -42,7 +44,7 @@ open "Who picks the brake's master cylinder?"
 | `distance(axle.middle, skeleton.pivot)` | Between two named points |
 | `wheelbase` | Any size in the main file. `let` works anything else out |
 
-`open` is a question that no figure can answer. Leave it there until someone has, and then delete it. Use it freely: a gap that's written down is one that somebody can close.
+`open` is a question that no figure can answer. Leave it there until someone has, and then put the answer in a `check`, or in a size's reason, and delete it. Use it freely: a gap that's written down is one that somebody can close.
 
 ## The review
 

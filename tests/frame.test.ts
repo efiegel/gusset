@@ -10,6 +10,7 @@ import { build, fromFiles, moved, openDesign, readPose } from "../src/design.ts"
 import { stock } from "../src/geometry/stock.ts";
 import { readWeldment } from "../src/language/weldment.ts";
 import { judge } from "../src/review/brief.ts";
+import { against } from "../src/review/against.ts";
 import { review } from "../src/review/review.ts";
 import { stress } from "../src/strength/stress.js";
 
@@ -210,6 +211,39 @@ open "Which wall?"`,
   assert.match(asks, /Which wall\?/);
   assert.match(asks, /strong enough/);
   assert.match(asks, /long \(main.asm\)/, "a range with no reason");
+});
+
+test("Beside an earlier copy: what grew, which limits moved, and which questions went away", async () => {
+  const shelf = (long: number, brief: string) =>
+      openDesign(
+        folderOf({
+          "main.asm": `assembly "Shelf"\nsize long = ${long}\nuse board(long: long)`,
+          "board.part": `part "Board"\nmaterial "mild steel"\nsize long = 400\nb = extrude(rect(long, 100) on xy, 10)`,
+          "shelf.brief": `brief "Holds books"\n${brief}`,
+        }),
+      ),
+    r = await against(
+      shelf(800, `check weight() < 9 kg\ncheck tall() < 20 mm\ncheck long > 700\nopen "What color?"`),
+      shelf(400, `check weight() < 4 kg "One hand"\ncheck deep() < 200 mm\ncheck tall() < 20 mm\nopen "Which wall?"\nopen "What color?"`),
+    );
+  assert.ok(Math.abs(r.now.grams / r.was.grams - 2) < 1e-9);
+  assert.deepEqual(
+    [r.was.across, r.now.across].map((v) => v.map(Math.round)),
+    [
+      [400, 100, 10],
+      [800, 100, 10],
+    ],
+  );
+  assert.deepEqual(
+    r.checks.map((c) => [c.was?.text, c.now?.text]),
+    [
+      ["weight() < 4 kg", "weight() < 9 kg"],
+      ["deep() < 200 mm", undefined],
+      [undefined, "long > 700"],
+    ],
+  );
+  assert.deepEqual([r.gone, r.asked], [["Which wall?"], []]);
+  assert.deepEqual(r.sizes, [{ name: "long", was: 400, now: 800, length: true }]);
 });
 
 test("Beside a design in inches, a bare number is never taken for mm", async () => {

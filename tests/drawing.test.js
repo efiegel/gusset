@@ -94,3 +94,28 @@ foot = extrude(rect(4, 4) on xy, -0.5)`,
   assert.match(words, /13 to 15|12 to 14/, "and stands 12 inches back");
   assert.doesNotMatch(words, /^Stand: cross$/m);
 });
+
+test("Sheets for one weldment only still show it whole, and a small hole still gets its piece a sheet", () => {
+  const { folder } = run(
+    {
+      "main.asm": `assembly "Bench"\nunits in\nuse stand\nuse top\nput top.under on [0, 0, 100]`,
+      "top.part": `part "Top"\nunits in\nmaterial "mild steel"\nb = extrude(rect(10, 10) on xy, 1)\nframe under = [0, 0, 0]`,
+      "stand.weld": `weldment "Stand"
+units in
+material "mild steel"
+weld 3/16 in "ER70S-6"
+let tube = rect(2, 2) - rect(1.75, 1.75)
+post = bar([[0, 0, 0.5], [0, 0, 30]], tube, up: y)
+foot = extrude(rect(8, 8) on xy, 0.5)
+pin = hole(foot.top, at: [3, 3], d: 0.125)
+drain = extrude(rect(4, 4, center: [6, 0]) on xy, 0.5)`,
+    },
+    "drawing",
+    ["OUT/s.pdf", "--only", "stand"],
+  );
+  const words = printed(join(folder, "s.pdf"));
+  assert.match(words, /^Stand, welded$/m);
+  assert.match(words, /^Stand: where things go$/m);
+  assert.match(words, /^Stand: foot$/m, "the hole is a thousandth of the plate");
+  assert.doesNotMatch(words, /^Stand: post$|^Top$/m);
+});

@@ -93,6 +93,8 @@ function boxed(area: Area): { high: number; wide: number; wall: number } | undef
 }
 /** Whether a part is only its stock, sawn off square: its size says it all, and it needs no drawing. */
 export function sawn(part: Part, solid: SolidFacts): boolean {
+  // However small, a hole or a boss needs a drawing. Fitting against a tube's rounded corner takes a sliver, and the weld fills it.
+  if (part.steps.some((o) => o.do !== "add" && o.do !== "fit") || part.steps.filter((o) => o.do === "add").length !== 1) return false;
   const s = stock(part, solid),
     first = part.steps.find((o) => o.do === "add"),
     area = first?.do === "add" && first.solid.is === "extrude" ? first.solid.sketch.area : undefined;
@@ -102,7 +104,7 @@ export function sawn(part: Part, solid: SolidFacts): boolean {
     full = (Math.PI / 4) * (s.d ** 2 - (s.wall ? s.d - 2 * s.wall : 0) ** 2) * s.long;
   } else if (s.form === "plate" || s.form === "block") full = s.thick * s.wide * s.long;
   else full = edgesOf(area!).reduce((t, [p, q]) => t + (p[0] * q[1] - q[0] * p[1]) / 2, 0) * s.long;
-  return Math.abs(solid.volume / full - 1) < 0.002;
+  return Math.abs(solid.volume / full - 1) < 0.01;
 }
 
 const known = new WeakMap<SolidFacts, Stock>();
