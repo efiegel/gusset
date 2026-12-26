@@ -42,4 +42,4 @@ export const inner = (design: string): string[] =>
     : readdirSync(folderOf(design))
         .filter((f) => f.endsWith(".asm") && f !== "main.asm")
         .map((f) => fileOf(design, f))
-        .filter((d) => [".brief", ".fem", ".calc", ".solid"].some((e) => named(d, e).length));
+        .filter((d) => [".brief", ".fem", ".calc", ".stress"].some((e) => named(d, e).length));

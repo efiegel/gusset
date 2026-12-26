@@ -22,7 +22,7 @@ export type Item = {
   /** How many times over a limit holds: 1 is right at it. */ room?: number;
   /** What kind of thing a person is asked. */ about?: "decision" | "guess";
 };
-export type Section = { title: string; items: Item[] };
+export type Section = { title: string; /** What was checked. */ file: string; items: Item[] };
 export type Review = {
   title: string;
   built: Built;
@@ -34,9 +34,11 @@ export type Review = {
   /** The shapes whose strength something judged. */ judged: Set<string>;
 };
 
+export const UNRUN = "It can't be run";
 const STEPS = 8; // places along each joint's travel
 
-export async function review(design: Design): Promise<Review> {
+/** `files` picks the files whose checks are run. The main one stands for how it fits together. */
+export async function review(design: Design, files = (_: string) => true): Promise<Review> {
   const built = await build(design),
     { folder } = design,
     sections: Section[] = [],
@@ -46,13 +48,14 @@ export async function review(design: Design): Promise<Review> {
   const length = (v: number) => (design.inches ? `${+(v / 25.4).toPrecision(3)} in` : `${+v.toPrecision(3)} mm`);
   /** A file with a mistake in it is a finding too, and mustn't hide the rest. */
   const tried = async (title: string, file: string, work: () => Promise<Item[]>) => {
+    if (!files(file)) return;
     let items: Item[];
     try {
       items = await work();
     } catch (e) {
-      items = [{ says: "fails", text: "It can't be run", got: faultIn(file, e).message }];
+      items = [{ says: "fails", text: UNRUN, got: faultIn(file, e).message }];
     }
-    sections.push({ title, items });
+    sections.push({ title, file, items });
   };
 
   for (const name of briefs(folder))
@@ -81,7 +84,8 @@ export async function review(design: Design): Promise<Review> {
       );
     if (bolts.length && !amiss.length)
       items.push({ says: "holds", text: `${bolts.length} bolts fit their holes, and are far enough from every edge` });
-    if (!items.some((i) => i.says === "fails")) items.push({ says: "holds", text: `${built.bodies.length} parts fit together, as drawn` });
+    if (!items.some((i) => i.says === "fails"))
+      items.push({ says: "holds", text: `${built.bodies.length} part${built.bodies.length === 1 ? "" : "s"} fit together, as drawn` });
     for (const j of built.joints) {
       if (j.free || !j.limit || j.limit[0] === j.limit[1]) continue;
       const met = new Set<string>();
@@ -149,10 +153,14 @@ export async function review(design: Design): Promise<Review> {
     };
   };
   // Every pose but the first, and every solid, runs beside the rest of this
-  const beside = new Map(solids(folder).map((solid) => [solid, aside({ folder, solid })]));
+  const beside = new Map(
+    solids(folder)
+      .filter((s) => files(`${s}.stress`))
+      .map((solid) => [solid, aside({ folder, solid })]),
+  );
   const moving = built.joints.filter((j) => j.limit && !j.free).map((j) => j.name);
   for (const name of models(folder))
-    await tried(`Strength: ${name}.fem`, `${name}.fem`, async () => {
+    await tried(`Structure: ${name}.fem`, `${name}.fem`, async () => {
       const all = (await everywhere(folder, name)).map((k) => k.digest),
         [{ model, pose: first, parts }] = all,
         pieces = Object.entries(model.kinds).filter(([, kind]) => kind !== "block");
@@ -194,7 +202,7 @@ export async function review(design: Design): Promise<Review> {
       return items;
     });
   for (const name of solids(folder))
-    await tried(`Solid: ${name}.solid`, `${name}.solid`, async () => {
+    await tried(`Stress: ${name}.stress`, `${name}.stress`, async () => {
       await beside.get(name);
       const r = await solve(design, built, name);
       r.judges.forEach((n) => judged.add(n));
@@ -241,7 +249,7 @@ export async function review(design: Design): Promise<Review> {
   if (!shapes.size && made.length && !models(folder).length && !solids(folder).length)
     ask("Nothing here says whether it's strong enough. Does it need to be?");
   // Something that's near nothing is often a part that somebody forgot to hold up, or to connect
-  const lost = await adrift(built),
+  const lost = files(design.entry) ? await adrift(built) : [],
     alone = lost.filter((g) => g.length === 1).flat();
   if (alone.length) ask(`These touch nothing: ${grouped(alone)}. What holds them, or what are they joined to?`);
   for (const g of lost) if (g.length > 1) ask(`These touch only each other, and nothing else: ${grouped(g)}. What holds them to the rest?`);
@@ -249,7 +257,7 @@ export async function review(design: Design): Promise<Review> {
   if (bare.length) ask(`These sizes have a range and no reason: ${bare.map((s) => `${s.name} (${s.file})`).join(", ")}.`);
   const light = built.bodies.filter((b) => about(b).bought !== undefined && !b.grams);
   if (light.length) ask(`These are bought, and have no weight given: ${plain(light)}.`);
-  sections.push({ title: "For a person to answer", items: asks });
+  sections.push({ title: "For a person to answer", file: "", items: asks });
 
   const count = (k: Item["says"]) => sections.reduce((s, t) => s + t.items.filter((i) => i.says === k).length, 0);
   return {

@@ -1,7 +1,4 @@
 fem "Jib crane"
-let lift = guess 1.15..1.5 "How much a hoist jerks the load. Codes for hoists give 1.15 to 1.25; a snatch is worse"
-let rated = 1000 lb
-let hoist = 80 lb
 idealize column.post, boom.beam as beam
 idealize column.*, boom.* as block
 connect column.* to column.*: welded
@@ -9,10 +6,10 @@ connect boom.* to boom.*: welded
 connect boom.plate to column.head: bolted
 support column.foot at column.anchor_1, column.anchor_2, column.anchor_3, column.anchor_4: pinned "Anchors in the floor"
 case "Lift at the end"
-  load boom.beam at boom.hook: lift * rated down, hoist down
+  load boom.beam at boom.hook: sizing.load down
 case "Pushed sideways"
-  load boom.beam at boom.hook: rated down, hoist down, 0.1 * rated right
+  load boom.beam at boom.hook: sizing.rated down, sizing.hoist down, 0.1 * sizing.rated right
 check strength() > 1.67
 check bolts() > 2
 check welds() > 2
-check moves() < 120 in / 150
+check moves() < boom.long / 150

@@ -1,0 +1,7 @@
+brief "Hangs a 2 in pulley under a steel beam, to lift 100 lb on a rope that's pulled from the side"
+
+check drop - 1 in - thick >= 1/16 in "The rope passes over the pulley without rubbing the base"
+check slot + 2 * ear within 0.999..1.001 in "Cut from 1 in bar, with nothing to face"
+check wide() < 4 in "The beam's flange is 4 in"
+check weight() < 0.5 lb
+open "Who will stand under the load? This is for lifting things, not people."

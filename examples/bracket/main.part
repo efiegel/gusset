@@ -1,0 +1,24 @@
+part "Hoist pulley bracket"
+units in
+material "6061-T6"
+made by saw, mill, then drill
+size drop = 1.5 within 1.25..2 "Pin to beam: lets the pulley clear the base, and no more than that"
+size ear = 1/4 within 3/16..3/8 "Each side of the pulley. With the slot, 1 in: the bar that it's cut from"
+size slot = 1/2 "The pulley's hub is 7/16 long, with a washer each side"
+size thick = 7/16 within 1/4..1/2 "Bent from the bolts to the ears. At 5/16 the corners there held only 2.2 times the load"
+size apart = 2.75 within 2.5..3.5 "Between bolts: room for a socket beside the ears"
+size bolt_d = 5/16 "Shoulder bolt"
+
+// The beam's underside is at z = 0, and the rope's plane is along x
+let round = 1/2
+base = extrude(rect(apart + 1, 2 * ear + slot, corner: 1/8) on xy, -thick)
+let outline = polygon([[-0.9, 0], [0.9, 0], [round, -drop - round], [-round, -drop - round]], corner: [0, 0, round, round])
+ears = extrude(outline on xz, 2 * ear + slot, both: true)
+opening = cut(rect(3, 4, center: [0, -thick - 2]) on xz, slot, both: true)
+bore = hole(ears.front, at: [0, -drop], d: bolt_d + 0.0035)
+bolts = hole(base.bottom, at: [[-apart / 2, 0], [apart / 2, 0]], d: 11/32)
+soft = fillet(edges(ears.sides, base.bottom, concave), 1/8)
+
+frame pulley = [0, 0, -drop] along y
+frame seats = axis(bolts, base.bottom)
+note bore.sides "Reamed for a 5/16 shoulder bolt"

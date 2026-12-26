@@ -86,7 +86,7 @@ export const calc = (folder: string, name: string, built?: Built, kind: "calc" |
 /** A sheet that's ready to be worked out, with its guesses wherever they're wanted. They're named as another file would, such as sums.push. */
 export type Book = { guesses: Param[]; at: (end: (guess: string) => End | undefined) => Sheet; inches: boolean };
 /**
- * Opens a sheet and those that it reads. `from` are the sheets that are waiting for this one. For a stress model (`bare`), what comes out of a stress model
+ * Opens a sheet and those that it reads. `from` are the sheets that are waiting for this one. For a structural model (`bare`), what comes out of a structural model
  * itself is left out.
  */
 export async function open(folder: string, name: string, built?: Built, from: string[] = [], bare = false, kind = "calc"): Promise<Book> {
@@ -407,7 +407,7 @@ function worked(
         ...(is(v, "amount") && { n: v.n }),
       });
     } else if (s.is === "check" && (s.when || s.through)) {
-      if (studies === "later") return; // a stress model wants a sheet's figures, and not its checks
+      if (studies === "later") return; // a structural model wants a sheet's figures, and not its checks
       // The same sheet again, on the design as it stands in each of those places
       const { when: _, through: __, over: ___, ...plainly } = s,
         before = file.statements.slice(0, file.statements.indexOf(s)).filter((o) => !["check", "open", "decided"].includes(o.is)),
@@ -475,7 +475,7 @@ function worked(
   for (const s of file.statements) {
     const on = s.is === "act" || s.is === "unknown";
     try {
-      if (lost && on) throw new Later(s.line, "Its body hangs on what comes out of a stress model.");
+      if (lost && on) throw new Later(s.line, "Its body hangs on what comes out of a structural model.");
       lost = false;
       step(s);
     } catch (e) {
@@ -501,19 +501,20 @@ const spare = (got: Quantity, s: { sign: string; limit: Tree }, sums: Sums) => {
 const turned = (t: Tree): boolean =>
   t.is === "minus"
     ? turned(t.a)
-    : t.is === "call" && t.of.is === "name" && ["slope", "heading", "asin", "acos", "atan", "atan2"].includes(t.of.value);
+    : (t.is === "number" && t.unit === "deg") ||
+      (t.is === "call" && t.of.is === "name" && ["slope", "heading", "asin", "acos", "atan", "atan2"].includes(t.of.value));
 const zero = (t: Tree) => t.is === "number" && !t.value;
 /** The unit that a limit is written in. */
 const asked = (t: Tree): string | undefined =>
   t.is === "number" ? t.unit : t.is === "range" ? (asked(t.to) ?? asked(t.from)) : t.is === "minus" ? asked(t.a) : undefined;
 
 const solved = async (folder: string): Promise<Answer[]> => {
-  if (!models(folder).length) throw Error("solved() compares with a stress model, and there's no .fem file yet.");
+  if (!models(folder).length) throw Error("solved() compares with a structural model, and there's no .fem file yet.");
   const out: Answer[] = [];
   for (const name of models(folder)) out.push(...(await answers(folder, name)));
   return out;
 };
-/** What only a real design can say: its points, sizes, weights, cuts, and what its stress models found. */
+/** What only a real design can say: its points, sizes, weights, cuts, and what its structural models found. */
 function design(
   built: Built,
   on: Measures,
@@ -534,18 +535,26 @@ function design(
         : s.kind === "force"
           ? of(s.value, "N")
           : plain(s.kind === "angle" ? (s.value * Math.PI) / 180 : s.value);
+  /** A design that's one part. Its points go by their own names, as its sizes do. */
+  const alone = built.bodies.length === 1 && built.bodies[0].name === "main" ? built.bodies[0] : undefined;
   const list = (t: Tree) => on.parts(path(t, number), t.line);
   return (t: Tree): Value | undefined => {
     if (t.is === "name")
-      return main.has(t.value) ? sizeOf(main.get(t.value)!) : on.body(t.value) ? { is: "part", name: t.value } : undefined;
+      return main.has(t.value)
+        ? sizeOf(main.get(t.value)!)
+        : on.body(t.value)
+          ? { is: "part", name: t.value }
+          : alone?.frames[t.value]
+            ? on.spot(alone, t.value, t.line).map(mm)
+            : undefined;
     if (t.is === "part" || t.is === "pick") {
       const root = path(t, number).split(/[.[]/)[0];
       if (root === "?" || sums.names.has(root)) return undefined; // something worked out, and not a part
       if (on.body(path(t, number))) return { is: "part", name: path(t, number) };
       if (t.is === "pick") {
         // The third of a point's several places. Of a single place, it's how far up
-        const of = t.of.is === "part" ? on.body(path(t.of.of, number)) : undefined,
-          point = t.of.is === "part" ? t.of.name : "";
+        const of = t.of.is === "part" ? on.body(path(t.of.of, number)) : alone,
+          point = t.of.is === "part" ? t.of.name : t.of.is === "name" ? t.of.value : "";
         return of && of.frames[point]?.length > 1 ? on.spot(of, `${point}[${number(t.which)}]`, t.line).map(mm) : undefined;
       }
       const body: Body | undefined = on.body(path(t.of, number));
@@ -622,7 +631,8 @@ function design(
       return table(t, folder, body.material ?? no(t.line, `${body.name} has no material.`), body.part.about.properties);
     }
     if (f === "solved") {
-      if (studies === "later") throw new Later(t.line, "It comes out of a stress model, so a stress model can't take its loads from it.");
+      if (studies === "later")
+        throw new Later(t.line, "It comes out of a structural model, so a structural model can't take its loads from it.");
       const name = path(given[0], number),
         other = given[1] && path(given[1], number),
         only = named.case && String(sums.value(named.case)).toLowerCase(),
@@ -646,7 +656,7 @@ function design(
               middle = all.reduce((s, j) => add(s, j.at, 1 / all.length), [0, 0, 0] as Point);
             return { force: size(sum((j) => j.F)), moment: size(sum((j) => add(j.M, cross(add(j.at, middle, -1), j.F)))) };
           });
-        if (!each.length) no(t.line, `No stress model joins ${name} to ${other}.`);
+        if (!each.length) no(t.line, `No structural model joins ${name} to ${other}.`);
         return several({
           force: of(Math.max(...each.map((e) => e.force)), "N"),
           moment: of(Math.max(...each.map((e) => e.moment)) / 1000, "N m"),
@@ -656,7 +666,7 @@ function design(
         feet = cases.flatMap((c) => c.feet.filter((f) => mine(f.part))),
         inside = cases.flatMap((c) => Object.entries(c.inside).flatMap(([n, p]) => (mine(n) ? [p] : []))),
         most = (list: number[]) => list.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
-      if (!rows.length) no(t.line, `No stress model has ${name}${only ? ` in a case called "${only}"` : ""} in it.`);
+      if (!rows.length) no(t.line, `No structural model has ${name}${only ? ` in a case called "${only}"` : ""} in it.`);
       return several({
         factor: plain(Math.min(...rows.map((p) => p.factor))),
         stress: of(Math.max(...rows.map((p) => p.stress ?? 0)), "MPa"),

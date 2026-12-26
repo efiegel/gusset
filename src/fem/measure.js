@@ -1,5 +1,5 @@
 // Measures a beam's line and sections, or a plate's middle and thickness, from the real part. This is what keeps the
-// stress model and the design from drifting apart: nobody types a section in.
+// structural model and the design from drifting apart: nobody types a section in.
 
 import { notes } from "../cache.ts";
 import { closest, run, spotAt } from "../geometry/stock.ts";

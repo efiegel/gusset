@@ -1,4 +1,0 @@
-solid "Brace lug"
-part truss.lugs
-loads from leg
-check strength() > 1.35

@@ -4,7 +4,7 @@ color "#d9dde0"
 made by turn then weld
 size d = 180 "Outside"
 size wall = 4 "Wall"
-size long = 2050 "Top pivot to lower end: leaves the piston 1 m of guide when it's fully out"
+size long = 2050 "Top pivot to lower end: leaves the piston 0.9 m of guide when it's fully out"
 size knee = 1500 "Top pivot to where the side struts join"
 // Drawn hanging straight down from its top pivot
 barrel = tube([[0, 0, -100], [0, 0, -long]], d: d, wall: wall)

@@ -1,7 +1,0 @@
-part "Floor pan"
-material "6061-T6"
-color "#8f959b"
-made by shear, then drill for the clamps
-size front = -1280
-pan = extrude(polygon([[-190, front], [190, front], [205, front + 20], [205, -625], [245, -560], [-245, -560], [-205, -625], [-205, front + 20]]) on xy, 1.6)
-frame top = [0, 0, 1.6]

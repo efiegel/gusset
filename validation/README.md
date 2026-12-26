@@ -1,6 +1,6 @@
 # The solid solver: how it works, and how it was checked
 
-`gusset solid` says how high the stress peaks in a solid part. This is why we think it can be believed, and where it can't. Nearly all of it can be run again,
+`gusset stress` says how high the stress peaks in a solid part. This is why we think it can be believed, and where it can't. Nearly all of it can be run again,
 with the command beside it.
 
 **It isn't for safety-critical use.** These checks say that the solver works out the problem it's given. They say nothing of whether the loads, the material or the way a part is held
@@ -86,7 +86,7 @@ Left, colored by gusset's stress. Right, by CalculiX's. Each shows the whole par
 | ![A stepped bar with a 5 mm fillet, by gusset](pictures/fillet.png) | ![The same, by CalculiX](pictures/fillet-calculix.png) |
 | ![The same bar with a sharp corner, by gusset](pictures/corner.png) | ![The same, by CalculiX](pictures/corner-calculix.png) |
 
-The last has a sharp corner, where the stress has no true answer: it only grows with a finer mesh. So the peak is read a little way out from it. See `gusset guide solid`.
+The last has a sharp corner, where the stress has no true answer: it only grows with a finer mesh. So the peak is read a little way out from it. See `gusset guide stress`.
 
 ## Real parts
 

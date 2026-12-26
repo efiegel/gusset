@@ -2,7 +2,7 @@ part "Descent stage, this corner"
 // rough: a stand-in for the craft's own structure, with the leg's four sets of lugs
 material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
 color "#c9b27a"
-bought
+stands for "the craft's corner"
 box = extrude(polygon([[1500, 1580], [2040, 1580], [2040, 3230], [1500, 3230]]) on xz, 1900, both: true)
 // The outrigger that holds the main strut's top
 arm_l = tube([[2030, 420, 3150], [2520, 90, 3100]], d: 80, wall: 5)

@@ -49,8 +49,8 @@ const text = (name: string) => readFileSync(new URL(`../guide/${name}.md`, impor
   blocks = (name: string) => [...text(name).matchAll(/```\n([\s\S]*?)```/g)].map((m) => m[1]);
 
 test("the other guides' files", async () => {
-  assert.equal(stressModel(opened(blocks("stress")[0].replace(/guess joint.*/, "3 kN m/rad")), new Sums(handbook())).cases.length, 1);
-  const [given, typed] = blocks("solid").map((f) => parse(f).statements.map((s) => s.is));
+  assert.equal(stressModel(opened(blocks("fem")[0].replace(/guess joint.*/, "3 kN m/rad")), new Sums(handbook())).cases.length, 1);
+  const [given, typed] = blocks("stress").map((f) => parse(f).statements.map((s) => s.is));
   assert.ok(given.includes("loads") && typed.filter((s) => s === "load").length === 2, `${given} / ${typed}`);
   assert.equal(parse(blocks("review")[0]).statements.length, 7);
   const [winch, shop] = blocks("calc"),
@@ -63,10 +63,10 @@ test("the other guides' files", async () => {
   assert.ok(proven(rules.get("bend_radius")!, rules).every((p) => p.ok));
 });
 
-test("the guide's lines for a stress model", () => {
-  const joins = [...text("stress").matchAll(/^    (connect .*?)(?: {4,}.*)?$/gm)].map((m) => m[1]),
+test("the guide's lines for a structural model", () => {
+  const joins = [...text("fem").matchAll(/^    (connect .*?)(?: {4,}.*)?$/gm)].map((m) => m[1]),
     fatigue = blocks("fatigue")[0],
-    checks = [...text("stress").matchAll(/`check ([^`]+)`/g)].map((m) => m[0].slice(1, -1)).filter((l) => !/PART|SUM|\.\.\./.test(l));
+    checks = [...text("fem").matchAll(/`check ([^`]+)`/g)].map((m) => m[0].slice(1, -1)).filter((l) => !/PART|SUM|\.\.\./.test(l));
   assert.ok(joins.length > 9 && checks.length > 0, `${joins.length} and ${checks.length}`);
   for (const line of [...joins, ...checks]) assert.doesNotThrow(() => parse(`fem "T"\nlet give = 2 kN m/rad\n${line}`), line);
   parse(`fem "T"\n${fatigue}`);
@@ -74,7 +74,7 @@ test("the guide's lines for a stress model", () => {
 
 test("every command in the guides is one that there is", () => {
   const known = new Set(Object.keys(FILES));
-  for (const name of ["start", "language", "stress", "solid", "calc", "review", "fatigue"])
+  for (const name of ["start", "language", "fem", "stress", "calc", "review", "fatigue"])
     for (const [, verb] of text(name).matchAll(/gusset ([a-z]+) (?=[A-Z]|bracket|find|guide)/g))
       assert.ok(known.has(verb) || verb === "help", `${name}: ${verb}`);
 });

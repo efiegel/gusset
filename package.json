@@ -1,7 +1,7 @@
 {
   "name": "gusset",
   "version": "0.1.0",
-  "description": "Design physical things in plain text, and check that they fit and hold",
+  "description": "Mechanical engineering in plain text: hand calculations, 3D parts and assemblies, stress analysis and shop drawings",
   "type": "module",
   "license": "MIT",
   "bin": {

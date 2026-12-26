@@ -1,8 +1,0 @@
-part "Upper pivot pin"
-units in
-material "mild steel" (density: 0.00785 g/mm3, modulus: 200000 MPa, yield: 250 MPa, ultimate: 400 MPa)
-color "#c9ced2"
-made by saw
-// why: drops in from above and sits flush, so the gate can be lifted into the welded frame first. The top covers it in use.
-rod = extrude(circle(d: 0.5) on xy, -1.25)
-frame top = [0, 0, 0]

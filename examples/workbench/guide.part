@@ -1,0 +1,11 @@
+part "Parallel guide"
+units in
+material "hard maple"
+color "#cfa56f"
+made by saw, then drill
+bar_ = extrude(rect(0.75, 3) on xz, 17)
+tongue = extrude(rect(0.75, 3) on xz, -1.5)
+// The pin goes in the first hole past the leg's face. Two rows, half a step apart, so it's never more than 1/2 in out
+upper = hole(bar_.right, at: row([1, 0.6], [9, 0.6], count: 9), d: 13/32)
+lower = hole(bar_.right, at: row([1.5, -0.6], [8.5, -0.6], count: 8), d: 13/32)
+frame end = [0, 0, 0] along -y

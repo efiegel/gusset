@@ -1,0 +1,10 @@
+brief "A bench for hand tools: it stays put under a plane, and its vise holds a door on edge"
+
+check weight(* except chop, guide, screw) > 220 lb "Weight is all that keeps it from sliding"
+check high(top) within 32..38 in
+check high(chop) - high(top) within -0.01..0.01 in "Work lies flat over both"
+check distance(screw.collar, chop.jaw, along: z) > 8 in "Room for a wide board above the screw"
+check gap(guide, long_rails) > 0.25 in "The guide slides past the rail inside the leg"
+check gap(screw, high_rails[0]) > 0.5 in
+open "How is the top's movement let go? Maple 24 in wide moves about 1/4 in with the seasons, so only the front tenons are glued."
+open "Is the floor flat? A bench this stiff rocks on three feet. Shim it, or plane one leg."

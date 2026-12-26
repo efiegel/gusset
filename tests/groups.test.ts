@@ -114,7 +114,7 @@ test("A sheet's guess reaches the model that reads it, with both ends", async ()
   const folder = folderOf({
     "main.part": `part "Bar"\nmaterial "A36"\nbar = extrude(rect(10, 20) on xy, 500)`,
     "sums.calc": `calc "Loads"\nlet push = guess 100..200 N "A hand"\nlet twice = 2 * push`,
-    "bar.fem": `fem "Bar"\ngravity off\nidealize Bar as beam\nsupport Bar at bottom: fixed\ncase "Pushed"\n  load Bar at top: sums.twice toward y\ncheck strength() > 1.5\ncheck strength() > 3`,
+    "bar.fem": `fem "Bar"\ngravity off\nidealize main as beam\nsupport main at bottom: fixed\ncase "Pushed"\n  load main at top: sums.twice toward y\ncheck strength() > 1.5\ncheck strength() > 3`,
   });
   const verdicts = (await stress(folder)).study().verdicts();
   // 400 N at 500 mm on Z = 10 x 20^2 / 6, at 250 MPa: 0.833, and twice that at the low end

@@ -1,234 +1,208 @@
 {
-  "strength": {
-    "bench": {
-      "Two people": [
-        "legs[0]",
-        9.29
-      ],
-      "One person at the end": [
-        "end_rails[1]",
-        10.82
-      ],
-      "Shoved lengthwise, one person on it": [
-        "legs[0]",
-        5.79
-      ]
-    },
-    "gantry": {
-      "Midspan lift": [
-        "rail",
-        36.89
-      ],
-      "Near-end lift": [
-        "braces[2]",
-        81.93
-      ],
-      "Near-end transverse force": [
-        "rail",
-        6.59
-      ],
-      "Near-end longitudinal stop": [
-        "posts[1]",
-        11.87
-      ],
-      "Combined stop and transverse force": [
-        "rail",
-        4.38
-      ],
-      "Unloaded shop push": [
-        "braces[3]",
-        59.25
-      ]
-    },
-    "lander-leg": {
-      "First touch": [
-        "piston",
-        1.49
-      ],
-      "Drags inward": [
-        "piston",
-        1.57
-      ],
-      "Pulls outward": [
-        "upper[0]",
-        1.77
-      ],
-      "Sideways": [
-        "lower[1]",
-        1.58
-      ]
-    },
-    "nose-gear": {
-      "Aft: brakes or a rut": [
-        "barrel",
-        2.15
-      ],
-      "Forward: spring-back": [
-        "barrel",
-        2.34
-      ],
-      "Side, at the ground": [
-        "legs[0]",
-        1.35
-      ],
-      "Hard landing on three wheels": [
-        "axle",
-        1.86
-      ]
-    },
-    "suspension-corner": {
-      "Landing": [
-        "lower.front",
-        1.79
-      ],
-      "Hard corner": [
-        "spindle",
-        4.5
-      ],
-      "Hits a rock": [
-        "lower.front",
-        4.24
-      ]
-    },
-    "wall-bench": {
-      "Spread over the top": [
-        "angle_low",
-        6.56
-      ],
-      "All on the front edge, middle": [
-        "top",
-        3.41
-      ],
-      "All on a front corner": [
-        "angle_low",
-        1.94
-      ],
-      "All at the back edge": [
-        "top",
-        8.92
-      ],
-      "Leaning and shoving sideways": [
-        "top",
-        3.41
-      ],
-      "Pulled away from the wall": [
-        "top",
-        3.39
-      ]
-    }
+ "strength": {
+  "bench": {
+   "Two people": [
+    "legs[0]",
+    9.29
+   ],
+   "One person at the end": [
+    "end_rails[1]",
+    10.82
+   ],
+   "Shoved lengthwise, one person on it": [
+    "legs[0]",
+    5.79
+   ]
   },
-  "moves": {
-    "lander-leg": [
-      {
-        "at": 0,
-        "foot_out": 4648.2,
-        "foot_up": 98.8
-      },
-      {
-        "at": 10,
-        "foot_out": 4797.2,
-        "foot_up": 206.1
-      },
-      {
-        "at": 20,
-        "foot_out": 4882.1,
-        "foot_up": 272.6
-      },
-      {
-        "at": 30,
-        "foot_out": 4890.9,
-        "foot_up": 279.7
-      },
-      {
-        "at": 40,
-        "foot_out": 4803.7,
-        "foot_up": 211
-      },
-      {
-        "at": 50,
-        "foot_out": 4590.6,
-        "foot_up": 60.3
-      },
-      {
-        "at": 60,
-        "foot_out": 4216.4,
-        "foot_up": -154.2
-      },
-      {
-        "at": 70,
-        "foot_out": 3668.7,
-        "foot_up": -372.8
-      },
-      {
-        "at": 80,
-        "foot_out": 3024.9,
-        "foot_up": -508.6
-      }
-    ],
-    "suspension-corner": [
-      {
-        "at": -12,
-        "bump": 66.5,
-        "camber": -0.66,
-        "track": 374.4,
-        "shock": 282.3
-      },
-      {
-        "at": -9,
-        "bump": 50.1,
-        "camber": -0.37,
-        "track": 376.9,
-        "shock": 292.1
-      },
-      {
-        "at": -6,
-        "bump": 33.4,
-        "camber": -0.16,
-        "track": 378.6,
-        "shock": 301.9
-      },
-      {
-        "at": -3,
-        "bump": 16.7,
-        "camber": -0.04,
-        "track": 379.7,
-        "shock": 311.6
-      },
-      {
-        "at": 0,
-        "bump": 0,
-        "camber": 0,
-        "track": 380,
-        "shock": 321.3
-      },
-      {
-        "at": 3,
-        "bump": -16.7,
-        "camber": -0.04,
-        "track": 379.7,
-        "shock": 330.8
-      },
-      {
-        "at": 6,
-        "bump": -33.4,
-        "camber": -0.17,
-        "track": 378.6,
-        "shock": 340.3
-      },
-      {
-        "at": 9,
-        "bump": -50.1,
-        "camber": -0.4,
-        "track": 376.9,
-        "shock": 349.6
-      },
-      {
-        "at": 12,
-        "bump": -66.5,
-        "camber": -0.73,
-        "track": 374.6,
-        "shock": 358.8
-      }
-    ]
+  "gantry": {
+   "Midspan lift": [
+    "rail",
+    36.89
+   ],
+   "Near-end lift": [
+    "braces[2]",
+    81.93
+   ],
+   "Near-end transverse force": [
+    "rail",
+    6.59
+   ],
+   "Near-end longitudinal stop": [
+    "posts[1]",
+    11.87
+   ],
+   "Combined stop and transverse force": [
+    "rail",
+    4.38
+   ],
+   "Unloaded shop push": [
+    "braces[3]",
+    59.25
+   ]
+  },
+  "lander-leg": {
+   "First touch": [
+    "piston",
+    1.49
+   ],
+   "Drags inward": [
+    "piston",
+    1.57
+   ],
+   "Pulls outward": [
+    "upper[0]",
+    1.77
+   ],
+   "Sideways": [
+    "lower[1]",
+    1.58
+   ]
+  },
+  "nose-gear": {
+   "Aft: brakes or a rut": [
+    "barrel",
+    2.15
+   ],
+   "Forward: spring-back": [
+    "barrel",
+    2.34
+   ],
+   "Side, at the ground": [
+    "legs[0]",
+    1.35
+   ],
+   "Hard landing on three wheels": [
+    "axle",
+    1.86
+   ]
+  },
+  "suspension-corner": {
+   "Landing": [
+    "lower.front",
+    1.79
+   ],
+   "Hard corner": [
+    "spindle",
+    4.5
+   ],
+   "Hits a rock": [
+    "lower.front",
+    4.24
+   ]
   }
+ },
+ "moves": {
+  "lander-leg": [
+   {
+    "at": 0,
+    "foot_out": 4648.2,
+    "foot_up": 98.8
+   },
+   {
+    "at": 10,
+    "foot_out": 4797.2,
+    "foot_up": 206.1
+   },
+   {
+    "at": 20,
+    "foot_out": 4882.1,
+    "foot_up": 272.6
+   },
+   {
+    "at": 30,
+    "foot_out": 4890.9,
+    "foot_up": 279.7
+   },
+   {
+    "at": 40,
+    "foot_out": 4803.7,
+    "foot_up": 211
+   },
+   {
+    "at": 50,
+    "foot_out": 4590.6,
+    "foot_up": 60.3
+   },
+   {
+    "at": 60,
+    "foot_out": 4216.4,
+    "foot_up": -154.2
+   },
+   {
+    "at": 70,
+    "foot_out": 3668.7,
+    "foot_up": -372.8
+   },
+   {
+    "at": 80,
+    "foot_out": 3024.9,
+    "foot_up": -508.6
+   }
+  ],
+  "suspension-corner": [
+   {
+    "at": -12,
+    "bump": 66.5,
+    "camber": -0.66,
+    "track": 374.4,
+    "shock": 282.3
+   },
+   {
+    "at": -9,
+    "bump": 50.1,
+    "camber": -0.37,
+    "track": 376.9,
+    "shock": 292.1
+   },
+   {
+    "at": -6,
+    "bump": 33.4,
+    "camber": -0.16,
+    "track": 378.6,
+    "shock": 301.9
+   },
+   {
+    "at": -3,
+    "bump": 16.7,
+    "camber": -0.04,
+    "track": 379.7,
+    "shock": 311.6
+   },
+   {
+    "at": 0,
+    "bump": 0,
+    "camber": 0,
+    "track": 380,
+    "shock": 321.3
+   },
+   {
+    "at": 3,
+    "bump": -16.7,
+    "camber": -0.04,
+    "track": 379.7,
+    "shock": 330.8
+   },
+   {
+    "at": 6,
+    "bump": -33.4,
+    "camber": -0.17,
+    "track": 378.6,
+    "shock": 340.3
+   },
+   {
+    "at": 9,
+    "bump": -50.1,
+    "camber": -0.4,
+    "track": 376.9,
+    "shock": 349.6
+   },
+   {
+    "at": 12,
+    "bump": -66.5,
+    "camber": -0.73,
+    "track": 374.6,
+    "shock": 358.8
+   }
+  ]
+ }
 }

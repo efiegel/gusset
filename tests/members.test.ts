@@ -17,15 +17,15 @@ const folderOf = (files: Record<string, string>) => {
 async function both(shape: string, at: string, [left, right]: string[], from = 14, to = 26) {
   const folder = folderOf({
       "main.part": `part "M"\nmaterial "A36"\n${shape}\nframe root = [0, 0, 0]\nframe tip = [600, ${at}]`,
-      "a.fem": `fem "M"\ngravity off\nidealize M as beam\nsupport M at left: fixed\ncase "Tip"\n  load M at M.tip: 300 N down\ncheck strength() > 1\ncheck moves(M.tip, M.root, along: z) < 1 m`,
-      "s.solid": `solid "M"\npart M\ncase "Tip"\n  load b.${right} at [600, ${at}]: 300 N down\n  support b.${left}: fixed\ncheck strength() > 1`,
+      "a.fem": `fem "M"\ngravity off\nidealize main as beam\nsupport main at left: fixed\ncase "Tip"\n  load main at main.tip: 300 N down\ncheck strength() > 1\ncheck moves(main.tip, main.root, along: z) < 1 m`,
+      "s.stress": `stress "M"\npart main\ncase "Tip"\n  load b.${right} at [600, ${at}]: 300 N down\n  support b.${left}: fixed\ncheck strength() > 1`,
     }),
     beam = (await stress(folder)).solve(),
     { look } = await solve(openDesign(folder), await build(openDesign(folder)), "s"),
     { points, stress: all } = look!.skin;
   let most = 0;
   for (let n = 0; n < points.length / 3; n++) if (points[n * 3] > from && points[n * 3] < to) most = Math.max(most, all[0]![n]);
-  return { beam: [beam.cases[0].parts.M.stress, beam.checks()[1].value], solid: [most, look!.found[0].moves] };
+  return { beam: [beam.cases[0].parts.main.stress, beam.checks()[1].value], solid: [most, look!.found[0].moves] };
 }
 
 test("Tubes, bars and open shapes bend and twist as the solid solver says", async () => {

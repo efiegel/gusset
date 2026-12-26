@@ -1,4 +1,4 @@
-// Runs program/fem/solver.wasm (Rust) on a stress model.
+// Runs program/fem/solver.wasm (Rust) on a structural model.
 //
 // model = {
 //   nodes:  [[x, y, z], ...]                                                       mm

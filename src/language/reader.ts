@@ -26,7 +26,7 @@ export function* trees(from: unknown): Generator<Tree> {
   for (const v of Object.values(from)) yield* trees(v);
 }
 
-/** Goes through a file's words, one at a time. `sums` is for files that work things out, such as a sheet or a stress model: they have powers, and places after `at`. */
+/** Goes through a file's words, one at a time. `sums` is for files that work things out, such as a sheet or a structural model: they have powers, and places after `at`. */
 export class Reader {
   all: Word[];
   lines: string[];

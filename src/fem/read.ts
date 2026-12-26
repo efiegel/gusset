@@ -1,4 +1,4 @@
-// What a stress model's lines mean: parsed statements to the parts, places, forces and limits that model.js works with. In N, mm and MPa.
+// What a structural model's lines mean: parsed statements to the parts, places, forces and limits that model.js works with. In N, mm and MPa.
 import { filler } from "../handbook/fillers.js";
 import { fastener } from "../handbook/bolts.js";
 import { path } from "../assembly/measures.ts";
@@ -64,7 +64,8 @@ export function pushed(sums: Sums, p: Push): { force?: Point; moment?: Point } {
       ? { moment: toward(sums, p.about).map((d) => d * q.n * 1000) }
       : no(p.line, "A twist is a moment, as in: 20 N m about z, or 100 ft lb about x");
   }
-  if (!Array.isArray(v) || v.length !== 3) return no(p.line, "All three at once is a list, as in [0, 0, -500] N.");
+  if (!Array.isArray(v) || v.length !== 3)
+    return no(p.line, "Say which way, as in: 200 lb down, 50 N toward x, 20 N m about z, or all three at once: [0, 0, -500] N");
   return v.some((q) => is(q, "amount") && alike(q.dim, ENERGY))
     ? { moment: v.map((q) => (q as Quantity).n * 1000) }
     : { force: v.map((q) => ((q as Quantity).n === 0 ? 0 : sums.force(q, p.line))) };
@@ -283,7 +284,7 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
     if (!MEASURES.includes(kind))
       no(
         line,
-        `A stress model's check is on one of these, on the left: ${MEASURES.map((m) => `${m}()`).join(", ")}. It can be multiplied or divided by something, as in hold(lid) / lever. Any other sum goes in a calc sheet, with solved().`,
+        `A structural model's check is on one of these, on the left: ${MEASURES.map((m) => `${m}()`).join(", ")}. It can be multiplied or divided by something, as in hold(lid) / lever. Any other sum goes in a calc sheet, with solved().`,
       );
     if (t.is !== "call") return no(line, `Give ${kind} its brackets: check ${text.replace(kind, `${kind}()`)}`);
     const { given, named: opt } = t,

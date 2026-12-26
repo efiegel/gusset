@@ -1,0 +1,18 @@
+part "Top"
+units in
+material "hard maple"
+color "#cfa56f"
+made by saw, plane, glue, then drill
+size long = 72 "Set by the assembly, as the rest are"
+size deep = 24
+size thick = 3.5
+size span = 48
+size leg_deep = 3.5
+
+slab = extrude(rect(long, deep, center: [0, deep / 2]) on xy, thick)
+let legs = [[-span / 2, leg_deep / 2], [span / 2, leg_deep / 2], [-span / 2, deep - leg_deep / 2], [span / 2, deep - leg_deep / 2]]
+mortises = cut(repeat(rect(3, 1.5), at: legs) on xy, 2)
+dogs = hole(slab.top, at: row([long / 2 - 34, 6], [long / 2 - 4, 6], count: 6), d: 3/4)
+frame under = [0, 0, 0]
+frame seats = [[-span / 2, leg_deep / 2, 0], [span / 2, leg_deep / 2, 0], [-span / 2, deep - leg_deep / 2, 0], [span / 2, deep - leg_deep / 2, 0]]
+frame edge = [-span / 2, 0, thick - 1] along -y

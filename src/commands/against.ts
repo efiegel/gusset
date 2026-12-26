@@ -1,4 +1,4 @@
-// A design beside an earlier copy of it: the whole of it first, and then each part's strength if both have a stress model.
+// A design beside an earlier copy of it: the whole of it first, and then each part's strength if both have a structural model.
 import type { Design } from "../design.ts";
 import { against } from "../review/against.ts";
 import { models } from "../fem/stress.js";

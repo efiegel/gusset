@@ -127,6 +127,14 @@ function showCard() {
   if (b.stands !== undefined) add(box, "p", `Stands for ${b.stands}. It leaves room, and isn't built`);
   add(box, "p", [b.material, b.grams && weight(b.grams)].filter(Boolean).join(", "));
   add(box, "p", b.low.map((v, k) => length(b.high[k] - v)).join(" × "));
+  const solved = DESIGN.solids.filter((r) => r.parts.includes(b.name));
+  for (const r of solved) {
+    add(box, "h2", "Stress, solved as a solid");
+    add(box, "p", `${pressure(r.peak)} at its peak, and it yields at ${r.factor.toFixed(2)} times that`, {
+      className: r.fails ? "bad" : "",
+    });
+    add(box, "p", `Worst in: ${r.load}`);
+  }
   if (f?.worst) {
     const { factor, why, load, fails } = f.worst;
     add(box, "h2", "Strength, estimated");
@@ -134,7 +142,8 @@ function showCard() {
       className: fails ? "bad" : "",
     });
     add(box, "p", `Worst in: ${load}`);
-  } else if (fem) add(box, "p", f ? "A solid block in the stress model, so it has no figure here." : "The stress model leaves this out.");
+  } else if (fem && !solved.length)
+    add(box, "p", f ? "A solid block in the structural model, so it has no figure here." : "The structural model leaves this out.");
   sizeList(box, b.sizes);
   if (spot) {
     add(box, "h2", "Where you clicked");
@@ -202,7 +211,7 @@ function showDesign(box) {
     add(box, "h2", "Checks, on the stress estimate");
     for (const c of fem.checks) add(box, "p", `${c.text}: ${c.said}`, { className: { fails: "bad", depends: "warn" }[c.verdict] ?? "" });
   }
-  if (fem?.failed) add(box, "p", `The stress model couldn't run: ${fem.failed}`, { className: "bad" });
+  if (fem?.failed) add(box, "p", `The structural model couldn't run: ${fem.failed}`, { className: "bad" });
   sizeList(box, DESIGN.sizes);
   add(box, "p", "Click a part to see its strength, its sizes and their reasons, or to leave a note on it.");
 }
@@ -379,9 +388,10 @@ for (const id of ["clear", "measure", "real"])
     draw();
   };
 
-// Moving a joint and loading the design take turns: the stress model holds only as the design stands.
+// Moving a joint and loading the design take turns: the structural model holds only as the design stands.
 const jointNow = () => DESIGN.joints[$("joint").value];
 const loadNow = () => fem?.loads?.[$("case").value];
+const solidNow = () => DESIGN.solids[$("case").value.slice(1)];
 if (DESIGN.joints.length) {
   $("moving").hidden = false;
   add($("joint"), "option", "nothing", { value: "" });
@@ -414,19 +424,35 @@ $("travel").oninput = () => {
   moveIt();
   draw();
 };
-if (fem?.loads?.length) {
+if (fem?.loads?.length || DESIGN.solids.length) {
   $("loading").hidden = false;
   add($("case"), "option", "none", { value: "" });
-  fem.loads.forEach((l, i) => add($("case"), "option", l.name, { value: i }));
+  const under = (label) => add($("case"), "optgroup", undefined, { label });
+  if (fem?.loads?.length) {
+    const box = under("The whole structure, bending");
+    fem.loads.forEach((l, i) => add(box, "option", l.name, { value: i }));
+  }
+  if (DESIGN.solids.length) {
+    const box = under("Stress in one part");
+    DESIGN.solids.forEach((r, i) => add(box, "option", readable(r.parts.join(" + ")), { value: `s${i}` }));
+  }
 }
+const pressure = (v) => (inches ? `${+(v / 6.89476).toPrecision(3)} ksi` : `${+v.toPrecision(3)} MPa`);
 function loadIt() {
-  const l = loadNow();
+  const l = loadNow(),
+    r = solidNow();
   $("bend").parentElement.hidden = $("bendAt").hidden = !l;
-  $("key").hidden = !l?.used;
+  $("key").hidden = !l?.used && !r;
+  const [title, low, high] = r ? ["stress", "0", pressure(r.peak)] : ["strength used", "0%", "100%, it yields"];
+  $("key").firstChild.data = title;
+  [$("key").querySelector("i").textContent, $("key").querySelector("i + i").textContent] = [low, high];
   $("hint").className = "";
-  $("hint").textContent = l
-    ? l.says
-    : "Drag to turn. Scroll or pinch to zoom. Shift + drag, or right-drag, to pan. Double-click a part to center it.";
+  $("hint").textContent = r
+    ? `Its worst: ${r.load}. It yields at ${r.factor.toFixed(2)} times this.`
+    : l
+      ? l.says
+      : "Drag to turn. Scroll or pinch to zoom. Shift + drag, or right-drag, to pan. Double-click a part to center it.";
+  if (r) return paintStress(r);
   if (!l) return bendTo();
   const most = Math.max(...fem.nodes.map((_, n) => Math.hypot(l.moved[n * 6], l.moved[n * 6 + 1], l.moved[n * 6 + 2])), 1e-9),
     times = ($("bend").value * whole * 0.12) / most;

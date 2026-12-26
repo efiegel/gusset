@@ -98,7 +98,7 @@ test("A rule of one's own, and a rule used where it doesn't hold", async () => {
   );
 });
 
-test("On real parts: their points, sizes, weights and cuts, and next to a stress model", async () => {
+test("On real parts: their points, sizes, weights and cuts, and next to a structural model", async () => {
   const v = await got(
     `let w = weight(arm)
 let long = distance(arm.root, arm.tip)
@@ -141,7 +141,7 @@ test("A shoulder in the handbook, next to the solid solver", async () => {
     load = (way: string) => `  load body.left: 50 N m about [${way.replace("1", "-1")}]\n  load body.right: 50 N m about [${way}]\n`,
     folder = mkdtempSync(join(tmpdir(), "gusset-"));
   writeFileSync(join(folder, "main.part"), part);
-  writeFileSync(join(folder, "a.solid"), `solid "T"\ncase "Bend"\n${load("0, 1, 0")}case "Twist"\n${load("1, 0, 0")}`);
+  writeFileSync(join(folder, "a.stress"), `stress "T"\ncase "Bend"\n${load("0, 1, 0")}case "Twist"\n${load("1, 0, 0")}`);
   const design = openDesign(folder),
     { look } = await solve(design, await build(design), "a");
   const v = await got(`let bend = 32 * 50 N m / (pi * (20 mm)^3) * shoulder_bend(step: 1.5, r: 2 mm, d: 20 mm)
@@ -189,7 +189,7 @@ test("A square inch is a square inch, however it's written", async () => {
   );
 });
 
-test("What passes between two parts, from the stress model, and a part's own material", async () => {
+test("What passes between two parts, from the structural model, and a part's own material", async () => {
   const v = await got(`let f = solved(arm, post).force\nlet y = material(arm).yield`, {
     "main.asm": `assembly "T"\npose up(swing: 5 deg)\nuse post "It stands first"\nuse arm\njoint swing = revolute(post.pin, arm.root, -10..10 deg, at: 0 deg)`,
     "post.part": `part "Post"\nmaterial "mild steel"\nb = extrude(rect(20, 20, center: [-10, 0]) on xy, -20..10)\nframe pin = [0, 0, 0] along -y`,

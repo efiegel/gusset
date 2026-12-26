@@ -1,4 +1,4 @@
-// The stress model as an object. Every `fem` command is a thin layer over this, and scripts can use it the same way:
+// The structural model as an object. Every `fem` command is a thin layer over this, and scripts can use it the same way:
 //
 //   import { stress } from "./src/fem/stress.js";
 //   const bridge = await stress("designs/bridge");              // builds and measures the design, once
@@ -6,15 +6,13 @@
 //   const stiff = bridge.with({ post_joint: "rigid" }).solve(); // a new model: no file changes
 //   base.moves("front_top"); stiff.moves("front_top");          // mm. Forces are in N, and moments in N mm.
 //   base.part("floor_0", "Guard load");                         // everything that acts on one part, which adds up to zero
-//   bridge.vary(["post_joint"]); await bridge.need(["post_joint"]);  // which guess matters, and how good must it be?
-//   const thick = await bridge.resize({ rail_wall: 4 });        // the same, with one of the design's own sizes changed (in mm)
-//   await bridge.need(["rail_wall"]);                           // how thick must it be?
 import { matches } from "../language/names.ts";
 import { named, text } from "../files.ts";
-import { amount, fromFiles, openDesign, readPose, setSize, travel } from "../design.ts";
+import { openDesign, readPose, travel } from "../design.ts";
 import { prepare, survey } from "./model.js";
 import { opened, standing } from "./read.ts";
 import { params, said, valueOf } from "../calc/guess.ts";
+import { path } from "../assembly/measures.ts";
 import { Sums } from "../calc/sums.ts";
 import { table } from "../calc/table.ts";
 import { handbook } from "../calc/rules.ts";
@@ -24,11 +22,11 @@ import { fatigue } from "./fatigue.js";
 import { run } from "./results.js";
 import { add, cross, length, sub } from "./measure.js";
 
-/** The names of a folder's stress models. */
+/** The names of a folder's structural models. */
 export const models = (folder) => named(folder, ".fem");
 
 export async function stress(folder, name = models(folder)[0], { pose, only } = {}) {
-  if (!name) throw Error(`${folder} has no stress model yet. Write one as NAME.fem: see gusset guide stress.`);
+  if (!name) throw Error(`${folder} has no structural model yet. Write one as NAME.fem: see gusset guide fem.`);
   return within(`${name}.fem`, async () => {
     const file = opened(text(folder, `${name}.fem`)),
       design = openDesign(folder),
@@ -48,13 +46,13 @@ export async function stress(folder, name = models(folder)[0], { pose, only } = 
 }
 /** What an assembly or a weldment uses, by name. A sheet of the same name comes second. */
 const uses = (text) => Array.from(text.matchAll(/^\s*use\s+(\w+)/gm), ([, n]) => n);
-/** The sheets that a stress model reads, and their guesses that matter to it. */
+/** The sheets that a structural model reads, and their guesses that matter to it. */
 export async function sheetsOf(folder, name) {
-  const { sheets } = await import("../calc/calc.ts"), // which reads stress models too
+  const { sheets } = await import("../calc/calc.ts"), // which reads structural models too
     design = openDesign(folder);
   return sheets(folder, opened(text(folder, `${name}.fem`)), undefined, [], true, [...uses(design.files[design.entry])]);
 }
-/** The poses that a stress model says it's to be judged in. */
+/** The poses that a structural model says it's to be judged in. */
 export const poses = (folder, name) => standing(opened(text(folder, `${name}.fem`)));
 const ALONG = 8; // steps through a joint's travel
 /** Everywhere that a model is to be solved: in each of its poses, and at steps along the travel that a check asks about. `only` is the line of that check. */
@@ -113,9 +111,12 @@ export class Model {
     sums.bare = unit(source.file.says ? source.file.units : design.units, 0).n;
     sums.more = (t) => {
       if (t.is === "call") return table(t, design.folder);
-      const s =
-        t.is === "name" &&
-        (found.sizes.find((s) => s.name === t.value && s.file === design.entry) ?? found.lets.find((s) => s.name === t.value));
+      const own = t.is === "part" && path(t.of, (n) => sums.amount(n).n),
+        part = own && (found.sized.find((b) => b.name === own) ?? found.sized.find((b) => b.name.replace(/\[\d+\]$/, "") === own))?.part,
+        s = part
+          ? [...part.sizes, ...part.lets].find((s) => s.name === t.name)
+          : t.is === "name" &&
+            (found.sizes.find((s) => s.name === t.value && s.file === design.entry) ?? found.lets.find((s) => s.name === t.value));
       return s
         ? s.kind === "length"
           ? { is: "amount", n: s.value / 1000, dim: [1, 0, 0, 0] }
@@ -143,29 +144,6 @@ export class Model {
           `There's no value called ${n}. Values: ${[...this.params.keys()].join(", ") || "none. Add one, as in: let give = guess 3..30 kN m/rad"}.`,
         );
     return new Model(this.found, this.source, { ...this.values, ...values });
-  }
-  /** One of the design's own sizes, by name, or as FILE.NAME if several files have it. The main file's come first. */
-  size(name) {
-    const [own, file] = name.split(".").reverse(),
-      all = this.found.sizes.filter((s) => s.name === own && (!file || s.file.split(".")[0] === file)),
-      main = all.filter((s) => s.file === this.found.design.entry),
-      pick = file || !main.length ? all : main;
-    if (pick.length > 1)
-      throw Error(`Several files have a size called ${own}: ${pick.map((s) => `${s.file.split(".")[0]}.${own}`).join(", ")}. Say which.`);
-    return pick[0];
-  }
-  /** The same model of the design with some of its own sizes changed, as numbers in mm or degrees, or as typed: "3 in". It's built again, which takes a moment. Changes no files. */
-  async resize(values) {
-    const files = fromFiles({ ...this.found.design.files }, this.found.design.folder, this.found.design.entry);
-    for (const [n, v] of Object.entries(values)) {
-      const s = this.size(n);
-      if (!s)
-        throw Error(
-          `The design has no size called ${n}. Sizes: ${[...new Set(this.found.sizes.map((x) => (x.file === this.found.design.entry ? x.name : `${x.file.split(".")[0]}.${x.name}`)))].join(", ")}.`,
-        );
-      setSize(files, s.file, s.name, amount(files, s, v));
-    }
-    return new Model(await survey(files, this.found.pose), this.source, this.values);
   }
   /** What the design weighs, in N: all of it, ignored parts included, or the parts that match. */
   weight(part = "*") {
@@ -235,111 +213,6 @@ export class Model {
       short = (n, v) => `${n} ${this.say(n, v)}`;
     if (e.length > 2 && new Set(e.map(([, v]) => v)).size === 1 && ["low", "high"].includes(e[0][1])) return `all ${e[0][1]}`;
     return e.map(([n, v]) => short(n, v)).join(", ");
-  }
-
-  /** What each check comes to when one param goes to its other end, alone. Shows which guesses matter. */
-  vary(names = this.open) {
-    const base = (e) => this.with(Object.fromEntries(this.open.map((n) => [n, e]))),
-      low = base("low"),
-      high = base("high"),
-      checks = this.ready.spec.checks;
-    return {
-      checks,
-      low: low.solve().checks(),
-      high: high.solve().checks(),
-      rows: names.map((n) => ({
-        name: n,
-        up: low
-          .with({ [n]: "high" })
-          .solve()
-          .checks(),
-        down: high
-          .with({ [n]: "low" })
-          .solve()
-          .checks(),
-      })),
-    };
-  }
-  /** Each value of one param in turn, with every other range at `rest`. */
-  sweep(name, values, rest = "high") {
-    const m = this.with(Object.fromEntries(this.open.filter((n) => n !== name).map((n) => [n, rest])));
-    return values.map((v) => ({
-      value: this.say(name, v),
-      checks: m
-        .with({ [name]: v })
-        .solve()
-        .checks(),
-    }));
-  }
-
-  /**
-   * How far these params, or these sizes of the design, must go together before each check holds. Other guesses stay at
-   * `rest`, or for sizes, at whichever end is worst. `ranges` gives other ends than their own, as { wall: [2, 6] } for a size in mm (or ["2 in", "6 in"]),
-   * or { load: ["300 lb", "900 lb"] } for a param.
-   */
-  async need(names = this.open, rest = "low", ranges = {}) {
-    const mine = names.filter((n) => !this.params.has(n)),
-      kept = new Map();
-    if (mine.length && mine.length < names.length) throw Error("Ask about the model's values or the design's sizes, not both at once.");
-    const ends = mine.map((n) => {
-      const s = this.size(n),
-        r = ranges[n]?.map((v) => amount(this.found.design, s, v)) ?? s?.within ?? [],
-        per = s?.kind === "length" && this.inch ? 25.4 : 1;
-      if (s && (r[0] ?? null) === null)
-        throw Error(
-          `${n} has no range. Give one, as in: ${n}=${+(s.value / 2 / per).toPrecision(2)}..${+((s.value * 2) / per).toPrecision(2)}`,
-        );
-      return r;
-    });
-    // A param with no range of its own has nothing to try, so it needs one here.
-    const spans = names.map((n) => {
-      const p = this.params.get(n);
-      if (!p) return;
-      const [from, to] = (ranges[n] ?? ["low", "high"]).map((v) => valueOf(p, v));
-      if (from.n === to.n) throw Error(`${n} is ${p.text}, with no range. Give one, as in: "${n}=LOW..HIGH"`);
-      return { ...p, from, to };
-    });
-    const others = Object.fromEntries(this.open.filter((n) => !names.includes(n)).map((n) => [n, rest])),
-      value = (share) =>
-        names.map((n, i) => ({
-          name: n,
-          value: mine.length ? ends[i][0] + (ends[i][1] - ends[i][0]) * share : said(spans[i], valueOf(spans[i], { share })),
-        }));
-    const at = async (share) => {
-      if (!kept.has(share))
-        kept.set(
-          share,
-          mine.length
-            ? (await this.resize(Object.fromEntries(value(share).map((v) => [v.name, v.value]))))
-                .study()
-                .verdicts()
-                .map((v) => ({ ...v.worst, ok: v.verdict === "holds" }))
-            : this.with({ ...others, ...Object.fromEntries(value(share).map((v) => [v.name, v.value])) })
-                .solve()
-                .checks(),
-        );
-      return kept.get(share);
-    };
-    const a = await at(0),
-      b = await at(1),
-      out = [];
-    for (let i = 0; i < a.length; i++) {
-      const c = { check: a[i], low: a[i], high: b[i] };
-      if (a[i].ok === b[i].ok) {
-        out.push({ ...c, always: a[i].ok });
-        continue;
-      }
-      let lo = 0,
-        hi = 1;
-      for (let n = 0; n < 9; n++) {
-        const mid = (lo + hi) / 2;
-        if ((await at(mid))[i].ok === a[i].ok) lo = mid;
-        else hi = mid;
-      }
-      const share = b[i].ok ? hi : lo;
-      out.push({ ...c, up: b[i].ok, value: value(share), got: (await at(share))[i] });
-    }
-    return out;
   }
 }
 
@@ -569,11 +442,6 @@ export class Result {
             }
           : null,
     };
-  }
-  /** Checks side by side with another result's. */
-  compare(other) {
-    const b = other.checks();
-    return this.checks().map((c, i) => ({ text: c.text, before: c.value, after: b[i].value, ok: [c.ok, b[i].ok] }));
   }
 }
 

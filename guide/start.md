@@ -8,8 +8,8 @@ and draw it. The text is the only source: change it, and everything else follows
     gusset render bracket a.png  look at it
     gusset fit bracket           do any parts share room, and do the bolts fit?
     gusset calc bracket          sums by hand (NAME.calc)
-    gusset fem bracket           does the whole of it hold? (NAME.fem)
-    gusset solid bracket         how high does one part's stress peak? (NAME.solid)
+    gusset fem bracket           does the whole structure hold, as beams, plates and joints? (NAME.fem)
+    gusset stress bracket        how high does the stress peak in one part, at a hole or a fillet? (NAME.stress)
     gusset review bracket        run all of that, and say what still fails and what's still open
     gusset help                  everything else
 
@@ -19,11 +19,11 @@ and draw it. The text is the only source: change it, and everything else follows
 | `.brief` | `brief "..."` | what it has to do: checks on the real parts, questions, decisions |
 | `.calc` | `calc "..."` | hand sums: loads, free bodies, formulas |
 | `.fem` | `fem "..."` | the whole structure as beams, plates and joints |
-| `.solid` | `solid "..."` | one part's own shape, under the loads that the `.fem` found |
+| `.stress` | `stress "..."` | one part's own shape, under the loads that the `.fem` found |
 | `.handbook` | `handbook "..."` | your own materials, bought parts and formulas |
 
-Read a guide when you need it, with `gusset guide NAME`: `language` before you write a part, and `review` first for anything with many parts, since it says how to lay one out. Then `calc`, `stress` before a
-`.fem`, `solid`, and `fatigue` for welds, bought parts' ratings and fatigue.
+Read a guide when you need it, with `gusset guide NAME`: `language` before you write a part, and `review` first for anything with many parts, since it says how to lay one out. Then `calc`, `fem`, `stress`,
+and `fatigue` for welds, bought parts' ratings and fatigue.
 
 ## The same in every file
 

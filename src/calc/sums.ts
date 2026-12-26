@@ -1,4 +1,4 @@
-// Works out sums on amounts that know their units. A calc sheet, a stress model and a handbook's rules all go through here.
+// Works out sums on amounts that know their units. A calc sheet, a structural model and a handbook's rules all go through here.
 import { MEASURES } from "../assembly/measures.ts";
 import { like, type Tree } from "../language/parse.ts";
 import type { Point } from "../language/shapes.ts";

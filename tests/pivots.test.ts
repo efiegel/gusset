@@ -1,4 +1,4 @@
-// The assembly's own joints in a stress model: what a pin feels, and what it takes to hold something that can move. Against hand sums.
+// The assembly's own joints in a structural model: what a pin feels, and what it takes to hold something that can move. Against hand sums.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

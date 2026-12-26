@@ -1,0 +1,17 @@
+calc "Does the main strut have enough to give?"
+let mass = 7257 kg / 4 "This leg's even share of 16,000 lb"
+let moon = 1.63 m/s^2
+let fall = 10 ft/s
+let force = 30 kN "What the honeycomb crushes at. Softer runs out of travel, and stiffer jolts the crew"
+let gives = 0.75 * cartridge.long "Crushed honeycomb still fills a quarter of its length"
+check gives >= 735 mm "The travel that the assembly gives it"
+
+// All four feet at once, on the flat: the fall's energy, and the weight as it goes on sinking, against the crush. The strut leans
+let lean = distance(piston.ball, body.top, along: z) / distance(piston.ball, body.top)
+let down = mass * fall^2 / 2 / (force * lean - mass * moon) as mm
+let flat = down * lean as mm
+check flat < gives / 1.5
+
+// One foot first is far worse, and needs the simulation
+let first = 28 in "The worst of 351 simulated landings: one foot first, straight downhill"
+check gives / first > 1.03

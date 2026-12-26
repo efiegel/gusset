@@ -4,7 +4,8 @@ A calc sheet is the page of sums an engineer does before drawing anything, and t
 size a shaft in ten lines, see that the idea doesn't close, and change it, before there's anything to throw away. Once there is a design, the sheet reads the real
 parts, so it can't go stale.
 
-    gusset calc DESIGN              work out every sheet
+    gusset calc DESIGN              work out every sheet. --set arm=2.2in tries another number, without changing a file
+    gusset need DESIGN hoist.calc arm=1..3   from what to what does each check hold?
     gusset find formula             formulas and tables to use in one
     gusset find bearing life        one of them in full: what it needs, where it holds, where it comes from
 
@@ -48,9 +49,9 @@ check bearing_life(load: size(left), rating: 14 kN, speed: 300 rpm) > 10000 h
 `section(shaft, at: shaft.gear, along: x)` cuts the part there, keyway and all, and gives `area`, `I`, `Z`, `J` and `deep`. So does `section("W8x18")` for a standard one. The handbook answers to
 `material(shaft).yield`, `component("SKF 6204").dynamic`, `bolt("M10 10.9").tight` and `screw("lag 1/4 inch in Douglas fir").pull`.
 
-**Next to a stress model:** `solved(shaft).stress`, `.factor` and `.moves`, and `.pull`, `.shear`, `.bend` and `.twist` inside a beam, are the most that the `.fem` found in any case or pose. `solved(arm, lug).force` and `.moment` are the most that pass between two parts (of two groups, the hardest pair), so that a pin's or a glued joint's sum needs no typed load, and `solved(foot).support` the most that
+**Next to a structural model:** `solved(shaft).stress`, `.factor` and `.moves`, and `.pull`, `.shear`, `.bend` and `.twist` inside a beam, are the most that the `.fem` found in any case or pose. `solved(arm, lug).force` and `.moment` are the most that pass between two parts (of two groups, the hardest pair), so that a pin's or a glued joint's sum needs no typed load, and `solved(foot).support` the most that
 the ground gives it. One line holds the two against each other: `check solved(arm).moves / hand.moves within 0.9..1.1`. The
-other way round, a `.fem`, a `.solid` or another sheet takes its loads from here: in `sizing.calc`, `mesh.along` is `sizing.mesh.along` there. **Don't type one file's answer into another.**
+other way round, a `.fem`, a `.stress` or another sheet takes its loads from here: in `sizing.calc`, `mesh.along` is `sizing.mesh.along` there. **Don't type one file's answer into another.**
 
 **Springs:** with one in the assembly, `rest(mass: 60 kg, on: tire.contact, through: travel)` is where it settles, and `landing(mass: 60 kg, from: 150 mm, on: tire.contact, through: travel)` drops it. `strut.push` and `strut.long` are what a spring does in the pose at hand. The first two give `.force`, `.travel` and `.at`, which is the
 pose to solve it in. They leave out friction, the parts' own weight, a tire's give, and what the stop does.
@@ -58,7 +59,7 @@ pose to solve it in. They leave out friction, the parts' own weight, a tire's gi
 ## Where formulas come from
 
 Use what you know, and write down whose it is: `let Kt = 1.7 "Peterson, shoulder in bending"`. **You don't have to go and read the source.** The name is for whoever checks this after you. To be surer, work
-it a second way: a limiting case, a rougher formula, the stress model. That's quicker than a book, and it also finds what a book can't, such as the wrong load.
+it a second way: a limiting case, a rougher formula, the structural model. That's quicker than a book, and it also finds what a book can't, such as the wrong load.
 
 Look something up when the brief names a standard, when two ways disagree and you can't see why, or when a table value that you can't work out decides the answer. A coefficient that may be 20% out
 is no matter with a factor of 4, and matters a lot with 1.1.
@@ -87,5 +88,5 @@ A material or a bought part goes there too, with its figures from the maker's ow
 ## Bolted joints
 
 Who carries what hangs on how stiff the plates are and how each bolt was tightened, and nobody knows either well. So nothing here tries to solve one. It shares
-the load simply, and then holds each bolt to the usual rules, with tightening taken as poor. What it checks is in `gusset guide stress`. For a joint that decides the design, `bolt_pull` in the
+the load simply, and then holds each bolt to the usual rules, with tightening taken as poor. What it checks is in `gusset guide fem`. For a joint that decides the design, `bolt_pull` in the
 handbook is a sum to start from, and a test is better than any of it.

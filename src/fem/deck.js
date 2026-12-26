@@ -1,4 +1,4 @@
-// Writes a stress model as a Nastran deck (.bdf), in N, mm and MPa, for an engineer to open or another solver to run.
+// Writes a structural model as a Nastran deck (.bdf), in N, mm and MPa, for an engineer to open or another solver to run.
 // Beams are CBAR, plates CQUAD4, and each joint is two stiff arms (RBE2) with a CBUSH between them.
 import { holding } from "./loads.js";
 import { cross, unit } from "./measure.js";

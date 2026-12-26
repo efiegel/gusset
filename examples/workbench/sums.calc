@@ -1,0 +1,32 @@
+calc "What keeps it still, and what the vise does"
+
+// Standing. Weight is all that holds it, and the vise isn't counted
+let heavy = weight(* except chop, guide, screw)
+let push = guess 40..80 lb "Along the bench: a jack plane in hard wood, up to a scrub plane driven hard"
+let across = push / 2 "Across it: short strokes, with the arms"
+let lean = 30 lb "What a planing hand presses down"
+check push / (heavy + lean) < 0.35 "Wood on a smooth floor grips at about 0.4"
+check (heavy * deep / 2) / (across * high - lean * 6 in) > 1.5 "It doesn't tip about its back feet"
+
+// The leg vise
+let hand = guess 15..30 lb "At the end of the handle, without leaning on it"
+let arm = 5.5 in
+let slip = guess 0.1..0.2 "Friction: waxed, or dry"
+let lead = 1/4 in "Four threads per inch"
+let d = 1.125 in "Middle of the thread"
+let collar = 0.9 in "Middle of the plate that turns on the jaw"
+
+// The hand turns the thread uphill against its friction, and the plate against its own
+let climb = atan(lead / (pi * d)) + atan(slip / cos(14.5 deg))
+let pull = hand * arm / (d / 2 * tan(climb) + slip * collar) as lb
+
+// The jaw is a lever. The screw pulls it at one point, and the work at the top and the pin at the bottom push back
+body jaw "Cut free of the screw, the work and the guide's pin"
+  force screw_pull = [0, pull, 0] at screw.collar
+  unknown work at chop.jaw along y
+  unknown pin at chop.guide along y
+check size(work) > 150 lb "Enough to plane a door on edge"
+
+cut at_screw = jaw at screw.collar along z
+let bent = at_screw.bend / ((8 in - 1.375 in) * chop.thick^2 / 6) as psi
+check material(chop).yield / bent > 4 "With the screw's hole taken out"

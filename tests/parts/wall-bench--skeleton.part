@@ -1,4 +1,4 @@
-// Where the bench is fixed, turns and is pushed. The parts, the joints and the stress model all use these points, so they move together.
+// Where the bench is fixed, turns and is pushed. The parts, the joints and the structural model all use these points, so they move together.
 // The wall is the plane y = 0, the floor is z = 0, and the bench stands out toward -Y.
 part "Skeleton"
 units in

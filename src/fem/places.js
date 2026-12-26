@@ -1,4 +1,4 @@
-// What a name or a place in a stress model stands for on the real parts.
+// What a name or a place in a structural model stands for on the real parts.
 import { matches, only } from "../language/names.ts";
 import { like } from "../language/reader.ts";
 import { Fault } from "../language/words.ts";

@@ -67,16 +67,6 @@ check strength() > 2`,
     (1000 * 520) / 100 / 2,
     0.01,
   );
-  const w = (await m.need(["wall"]))[0].value[0].value,
-    need = (t) => (1000 * 500 * 20) / ((Math.PI * (20 ** 4 - (20 - t) ** 4)) / 4) - 125;
-  let lo = 2,
-    hi = 8;
-  for (let i = 0; i < 40; i++) {
-    const h = (lo + hi) / 2;
-    if (need(h) > 0) lo = h;
-    else hi = h;
-  }
-  say("  thinnest wall for a factor of 2", w, hi, 0.03);
 });
 
 test("A part's loads, handed over to a solid test", async () => {

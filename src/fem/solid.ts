@@ -1,5 +1,5 @@
-// The strength of one solid part: reads NAME.solid, takes its loads from the stress model or from its own lines, solves it, and judges its checks. gusset
-// guide solid explains the words.
+// The strength of one solid part: reads NAME.stress, takes its loads from the structural model or from its own lines, solves it, and judges its checks. gusset
+// guide stress explains the words.
 import { matches } from "../language/names.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { deserialize, serialize } from "node:v8";
@@ -35,14 +35,14 @@ const OWN = new URL("../solid/", import.meta.url),
 
 const opened = (text: string): File => {
   const file = parse(text);
-  if (file.kind !== "solid") no(1, 'Start with: solid "Name"');
+  if (file.kind !== "stress") no(1, 'Start with: stress "Name"');
   return file;
 };
 /** The names of a design's solids. */
-export const solids = (folder: string) => own(folder, ".solid");
+export const solids = (folder: string) => own(folder, ".stress");
 /** The parts that each solid is about, as they're written. */
 export const about = (folder: string, name: string): string[] =>
-  opened(text(folder, `${name}.solid`)).statements.flatMap((s) => (s.is === "tests" ? s.group.map(called) : []));
+  opened(text(folder, `${name}.stress`)).statements.flatMap((s) => (s.is === "tests" ? s.group.map(called) : []));
 const called = (t: Tree) => path(t, (n) => (n.is === "number" ? n.value : NaN));
 
 export type Verdict = {
@@ -64,7 +64,7 @@ export type Result = Ready & {
 
 /** A solid, ready to be solved: its body, and every load on the face where it goes. */
 export type Ready = {
-  /** Its loads are from a stress model. */ modeled: boolean;
+  /** Its loads are from a structural model. */ modeled: boolean;
   title: string;
   body: Body;
   /** The parts that it judges: more than one if they're welded into one body, or are copies of one shape. */ judges: string[];
@@ -108,12 +108,12 @@ async function bodyOf(design: Design, built: Built, file: File) {
   return { body: await weldedOf(built, groups[0], (b) => metal(design, b).yields), groups: alike };
 }
 
-/** Reads NAME.solid and puts its loads where they go. Nothing is solved here but the stress model that it takes them from. */
+/** Reads NAME.stress and puts its loads where they go. Nothing is solved here but the structural model that it takes them from. */
 export async function ready(design: Design, built: Built, name: string): Promise<Ready> {
   const { folder } = design;
-  if (!existsSync(fileOf(folder, `${name}.solid`)))
-    throw Error(`There's no ${name}.solid in ${folder}.${solids(folder).length ? ` It has: ${solids(folder).join(", ")}.` : ""}`);
-  const file = opened(text(folder, `${name}.solid`)),
+  if (!existsSync(fileOf(folder, `${name}.stress`)))
+    throw Error(`There's no ${name}.stress in ${folder}.${solids(folder).length ? ` It has: ${solids(folder).join(", ")}.` : ""}`);
+  const file = opened(text(folder, `${name}.stress`)),
     { sheets } = await import("../calc/calc.ts"),
     others = await sheets(folder, file, built, [], true),
     { body, groups } = await bodyOf(design, built, file),
@@ -244,7 +244,7 @@ export async function ready(design: Design, built: Built, name: string): Promise
   if (!cases.some((c) => c.loads.length))
     no(
       0,
-      `It has no loads. Take them from a stress model with: loads from NAME. Or add: case "Name", and under it, load FACE: 200 lb down.`,
+      `It has no loads. Take them from a structural model with: loads from NAME. Or add: case "Name", and under it, load FACE: 200 lb down.`,
     );
   return {
     title: file.title,
@@ -281,7 +281,7 @@ function checked(design: Design, body: Body, face: string, on: number[], at: Poi
     : [];
 }
 
-/** Every case of a stress model, in each of its poses, as loads on one body: at the end of the guesses that loads it hardest. */
+/** Every case of a structural model, in each of its poses, as loads on one body: at the end of the guesses that loads it hardest. */
 async function fromModel(
   folder: string,
   model: string,

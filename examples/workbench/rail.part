@@ -1,0 +1,11 @@
+part "Rail"
+units in
+material "hard maple"
+color "#cfa56f"
+made by saw, plane, then tenon
+size long = 43 "Between shoulders, set by the assembly"
+size tall = 5.5
+let tenon = 1.5
+rail = extrude(rect(long, 1.75) on xy, tall, both: true)
+tenons = extrude(rect(long + 2 * tenon, 1) on xy, tall - 1, both: true)
+frame middle = [0, 0, 0]

@@ -34,6 +34,8 @@ joint u1 = revolute(body.brace_right, upper[1].end, at: -57 deg, free: true)
 joint k1 = revolute(upper[1].far, lower[1].end, at: -6 deg, free: true)
 close b1 = revolute(lower[1].near, truss.mate_right)
 
-joint crush = prismatic(cylinder.slide, piston.slide, 0..850 mm, at: 0 mm)
+joint crush = prismatic(cylinder.slide, piston.slide, 0..735 mm, at: 0 mm)
 put cartridge.slide on cylinder.slide
+overlap piston, cartridge "The honeycomb crushes as the piston comes up"
+pose stowed(swing: 80 deg)
 joint ball = revolute(piston.ball, pad.ball, -60..60 deg, at: -34.35 deg)

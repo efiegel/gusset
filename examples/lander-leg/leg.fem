@@ -1,5 +1,5 @@
 fem "Lander main leg"
-// Loads are what the ground does to the foot at the worst moments of 351 landings, from `node landings.mjs`
+// Loads are what the ground does to the foot at the worst moments of 351 simulated landings. The simulation was a script of its own, and isn't here
 gravity off
 idealize cylinder, piston, left, right, truss, upper, lower as beam
 idealize cross, pad, truss.lugs as block

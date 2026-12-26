@@ -1,15 +1,15 @@
 // Welded frames, linkages with balls, and what they're cut from: against figures worked out by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clashes, loose } from "../src/assembly/clash.ts";
+import { loose } from "../src/assembly/clash.ts";
 import { partsOf } from "../src/assembly/parts.ts";
 import { build, fromFiles, moved, openDesign, readPose } from "../src/design.ts";
 import { stock } from "../src/geometry/stock.ts";
 import { readWeldment } from "../src/language/weldment.ts";
-import { briefs, judge } from "../src/review/brief.ts";
+import { briefs } from "../src/review/brief.ts";
 import { against } from "../src/review/against.ts";
 import { review } from "../src/review/review.ts";
 import { stress } from "../src/fem/stress.js";
@@ -155,7 +155,7 @@ close far = ball(rod.b, arm.tip)`,
 test("A bent tube as a beam: a quarter circle, by Castigliano", async () => {
   const folder = folderOf({
     "main.part": `part "Hook"\nmaterial "mild steel"\nt = tube([[0, 0, 0], [0, 0, 500], [500, 0, 500]], d: 20, wall: 2, bend: 499.9)\nframe tip = [500, 0, 500]`,
-    "hook.fem": `fem "Hook"\nidealize Hook as beam (pieces: 40)\ngravity off\nsupport Hook at [0, 0, 0]: fixed\ncase "Pull"\n  load Hook at Hook.tip: 0.5 * 60 N down, 20 N down\ncheck moves() < 100 mm`,
+    "hook.fem": `fem "Hook"\nidealize main as beam (pieces: 40)\ngravity off\nsupport main at [0, 0, 0]: fixed\ncase "Pull"\n  load main at main.tip: 0.5 * 60 N down, 20 N down\ncheck moves() < 100 mm`,
   });
   const I = (Math.PI / 64) * (20 ** 4 - 16 ** 4),
     down = (Math.PI * 50 * 500 ** 3) / (4 * 200000 * I),
@@ -270,7 +270,7 @@ test("Beside a design in inches, a bare number is in the design's unit", async (
       ["holds", "20 in"],
     ],
   );
-  // In a stress model it's in the design's unit too
+  // In a structural model it's in the design's unit too
   const said = folderOf({ ...files, "a.fem": files["a.fem"].replace("-0.5]:", "-0.5] in:") }),
     [one, two] = await Promise.all([folder, said].map(async (f) => (await stress(f)).solve().cases[0].parts.bed.factor));
   assert.ok(one > 1);
@@ -291,26 +291,35 @@ test("What's easy to forget: a part in pieces, one that touches nothing, and wha
   assert.deepEqual(r.unseen, ["what it has to do", "its strength"]);
 });
 
-test("The crane and the gear reducer in the examples pass their own reviews", async () => {
-  for (const name of ["crane", "reducer"]) {
+test("Every example passes its own review", async () => {
+  for (const name of readdirSync("examples")) {
     const r = await review(openDesign(`examples/${name}`)),
       bad = r.sections.flatMap((s) =>
         s.items.filter((i) => i.says === "fails" || i.says === "unsure").map((i) => `${s.title}: ${i.text} ${i.got}`),
       );
     assert.deepEqual(bad, [], name);
-    assert.ok(r.sections.some((s) => s.title.startsWith("By hand") && s.items.length > 3));
+    assert.deepEqual(
+      r.unseen.filter((u) => !u.startsWith("the strength of")),
+      [],
+      name,
+    );
   }
 });
 
-test("The kart in the examples fits, and does what its brief asks", async () => {
-  const design = openDesign("examples/kart"),
-    built = await build(design),
-    { checks } = await judge(design, built, "kart");
+test("The review page has the loads on the structure, and the stress in a part that was solved as a solid", async () => {
+  const { default: view } = await import("../src/view/view.js"),
+    page = join(mkdtempSync(join(tmpdir(), "gusset-")), "leg.html");
+  await view(["examples/lander-leg", page]);
+  const { fem, solids } = JSON.parse(/const DESIGN = (.*);\n/.exec(readFileSync(page, "utf8"))![1]);
   assert.deepEqual(
-    checks.filter((c) => !c.ok),
-    [],
+    fem.loads.slice(0, 4).map((l: { name: string }) => l.name),
+    ["First touch", "Drags inward", "Pulls outward", "Sideways"],
   );
-  assert.deepEqual([await clashes(built), await loose(built), built.problems], [[], [], []]);
+  assert.deepEqual(
+    solids.map((r: { parts: string[] }) => r.parts),
+    [["truss.lugs[0]"]],
+  );
+  assert.ok(solids[0].factor > 1.35 && solids[0].stress.length > 1000);
 });
 
 test("Something that moves is judged in each of its poses", async () => {

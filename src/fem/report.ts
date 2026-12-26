@@ -1,4 +1,4 @@
-// What a stress model says, short: first whether it holds, then what's thinnest, then what to look at. The detail of each case is in commands/fem.js.
+// What a structural model says, short: first whether it holds, then what's thinnest, then what to look at. The detail of each case is in commands/fem.js.
 import { show, type Dim, type Quantity } from "../language/units.ts";
 import { MORE } from "./stress.js";
 

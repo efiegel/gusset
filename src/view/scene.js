@@ -199,7 +199,7 @@ function draw() {
   gl.enable(gl.POLYGON_OFFSET_FILL);
   gl.polygonOffset(1, 1);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  // Solid parts first, then the see-through ones over them. Under a load, so are those that the stress model leaves out.
+  // Solid parts first, then the see-through ones over them. Under a load, so are those that the structural model leaves out.
   const solid = (b) => b === picked || group?.parts.includes(b) || !(pressed("clear") || (arrows && !b.bent)),
     shown = bodies.filter((b) => !b.hidden);
   for (const b of [...shown.filter(solid), ...shown.filter((b) => !solid(b))]) {
@@ -428,7 +428,7 @@ function anchors(b, part) {
   }
   return list;
 }
-/** Bends every part that the stress model has, `times` as far as it really moves. */
+/** Bends every part that the structural model has, `times` as far as it really moves. */
 function bendTo(load, times) {
   for (const b of bodies) {
     release(b.bent);
@@ -468,6 +468,42 @@ function bendTo(load, times) {
     indices: new Uint32Array(0),
     lines: arrowLines(load, times),
   };
+}
+/** Paints a part's stress on it, as it was solved: from none to its peak. The rest of the design fades. */
+function paintStress(r) {
+  bendTo();
+  const P = decode(r.points, Float32Array),
+    T = decode(r.triangles, Uint32Array),
+    S = decode(r.stress, Float32Array),
+    n = T.length,
+    positions = new Float32Array(n * 3),
+    normals = new Float32Array(n * 3),
+    used = new Float32Array(n);
+  // Each triangle has its own corners, so that the part's edges stay sharp
+  for (let i = 0; i < n; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => put(r.matrix, at3(P, T[i + k] * 3))),
+      [e, f] = [b, c].map((p) => p.map((v, k) => v - a[k])),
+      way = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]],
+      long = Math.hypot(...way) || 1;
+    [a, b, c].forEach((p, k) => {
+      positions.set(p, (i + k) * 3);
+      normals.set(
+        way.map((v) => v / long),
+        (i + k) * 3,
+      );
+      used[i + k] = S[T[i + k]] / r.peak;
+    });
+  }
+  const none = { positions: new Float32Array(3), normals: new Float32Array(3), indices: new Uint32Array(0) };
+  bodies
+    .filter((b) => r.parts.includes(b.name))
+    .forEach((b, i) => {
+      const { lines: own } = shapes[b.shape],
+        lines = new Float32Array(own.length);
+      for (let k = 0; k < own.length; k += 3) lines.set(put(b.home, at3(own, k)), k);
+      b.bent = i ? { ...none, lines } : { positions, normals, used, indices: Uint32Array.from({ length: n }, (_, k) => k), lines };
+    });
+  arrows = { ...none, lines: new Float32Array(0) };
 }
 function nearestPoints(s) {
   const key = (P, i) =>

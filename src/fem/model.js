@@ -1,4 +1,4 @@
-// Turns a stress model's text and the real design into numbers for a solver, a step at a time: what each part stands for, where they're joined, held and
+// Turns a structural model's text and the real design into numbers for a solver, a step at a time: what each part stands for, where they're joined, held and
 // loaded (places.js, joints.js, loads.js), the nodes and pieces between those places (pieces.js), and then how stiff the joints are and what each node carries.
 import { matches, only } from "../language/names.ts";
 import { build, lets, moved, sizes } from "../design.ts";
@@ -89,6 +89,7 @@ export async function survey(design, pose) {
     up,
     frames,
     bodies,
+    /** Everything with sizes to read, skeletons too. */ sized: [...built.bodies, ...built.skeletons],
     meshes,
     real,
     line,
@@ -144,7 +145,7 @@ function idealize(found, spec, find, parts, { notes, warnings }) {
       strength = said.yield ?? own("yield") ?? usual.yield ?? (lump ? Infinity : undefined);
     if (!E || !strength)
       throw Error(
-        `I need the stiffness and strength of "${name}" (${b.file}). Put them on its material line, as in (density: 7850 kg/m3, modulus: 200 GPa, yield: 250 MPa), or in the stress model: material "${name}" (modulus: 200 GPa, yield: 250 MPa).`,
+        `I need the stiffness and strength of "${name}" (${b.file}). Put them on its material line, as in (density: 7850 kg/m3, modulus: 200 GPa, yield: 250 MPa), or in the structural model: material "${name}" (modulus: 200 GPa, yield: 250 MPa).`,
       );
     const nu = said.nu ?? 0.3,
       G = said.shear_modulus ?? (wood ? E / 16 : E / (2 * (1 + nu))),
@@ -272,12 +273,12 @@ function idealize(found, spec, find, parts, { notes, warnings }) {
   const forgotten = names.filter((n) => !parts.has(n) && !ignored.has(n));
   if (forgotten.length)
     throw Error(
-      `The stress model doesn't mention ${forgotten.join(", ")}. Idealize each one, or ignore it and say why, as in: ignore ${forgotten[0].replace(/\[\d+\]$/, "")} "Carries no load".`,
+      `The structural model doesn't mention ${forgotten.join(", ")}. Idealize each one, or ignore it and say why, as in: ignore ${forgotten[0].replace(/\[\d+\]$/, "")} "Carries no load".`,
     );
   return { ignored, slack };
 }
 
-/** Turns a stress model's file into numbers, with `sums` for its values. Returns { spec, parts, joints, nodes, beams, plates, cases, ... }. */
+/** Turns a structural model's file into numbers, with `sums` for its values. Returns { spec, parts, joints, nodes, beams, plates, cases, ... }. */
 export function prepare(found, source, sums, params) {
   const { design, settings, up, bodies } = found,
     spec = { ...read(source.file, sums, source, design.inches), params },

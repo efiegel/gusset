@@ -1,4 +1,4 @@
-// What a stress model found, for a calc sheet to use: solved(beam).bend. Kept until something in the model changes, so that a sheet can be worked out again at once.
+// What a structural model found, for a calc sheet to use: solved(beam).bend. Kept until something in the model changes, so that a sheet can be worked out again at once.
 import { readFileSync, readdirSync } from "node:fs";
 import { hash, load, save } from "../cache.ts";
 import { openDesign } from "../design.ts";

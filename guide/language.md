@@ -20,7 +20,7 @@ frame tip = [long, 0, 0]
 ## Sizes and units
 
 - `size` is a number someone may want to change. Give it a range with `within`, and the reason for it in quotes.
-- `count` is a whole number of things. `let` names anything else: a formula, a point, a shape. A sheet, a brief or a stress model can read either: `arm.wall`.
+- `count` is a whole number of things. `let` names anything else: a formula, a point, a shape. A sheet, a brief or a structural model can read either: `arm.wall`.
 - A bare number is in mm, or say `units in` at the top. `units mm show in` works in mm and
   reports in inches and pounds.
 - Sums use `+ - * / ( )`, `pi`, and `min max abs sqrt round floor ceil sin cos tan asin acos atan atan2`. Angles are in degrees.
@@ -112,7 +112,7 @@ spring back = spring(post.lug, arm.lug, rate: 2 N/mm, free: 90 mm, shortest: 40 
 pose parked(swing: -90 deg)
 ```
 
-A `pose` is a position with a name, for `--pose parked`, a brief, or a stress model. It reaches joints further in too: `pose raised(carriage.lift: 28 in)`.
+A `pose` is a position with a name, for `--pose parked`, a brief, or a structural model. It reaches joints further in too: `pose raised(carriage.lift: 28 in)`.
 
 - `main.asm` is the whole design. Any other one can be worked on by itself, as in `gusset build mill/head.asm`, and `head.brief`, `head.fem` or `head-raised.fem` beside it are its own.
   Assemblies that meet can each `use skeleton`, a part with only named points and sizes. Then where they meet is written once, and several people can work on them side by side.
@@ -128,6 +128,6 @@ A `pose` is a position with a name, for `--pose parked`, a brief, or a stress mo
   `joint`, and give each joint that just follows `free: true` and a rough `at:`.
 - `bolt rim = "M6 8.8" at cover.bolts "Why this size"` puts a bolt in every hole of that frame, from the head's side. It's for what has a thread or a shank and goes through the parts, a pivot's pin included. Lengths, nuts and torques follow, and `fit` says if one is loose, too near an edge
   or short of thread. `tight 15 ft lb` after its places sets the torque. `buy 2 "Oil seal 25 x 40 x 7"` lists anything else that has no shape here.
-- `spring` pushes its two frames apart, by its `rate` and how much shorter it is than `free`. A gas strut has `push: 60 N, rise: 1.3, free: 350 mm, shortest: 230 mm` instead: its push fully out, and how much harder it is fully in. `damper: 2 N s/mm` is for `landing()` in a calc sheet. It's never drawn, but it's in `parts`, `fit` and every stress model.
+- `spring` pushes its two frames apart, by its `rate` and how much shorter it is than `free`. A gas strut has `push: 60 N, rise: 1.3, free: 350 mm, shortest: 230 mm` instead: its push fully out, and how much harder it is fully in. `damper: 2 N s/mm` is for `landing()` in a calc sheet. It's never drawn, but it's in `parts`, `fit` and every structural model.
 - `overlap rods, studs "Screwed in"` says that two parts share room on purpose, so `fit` and the review pass it.
 - `arm.tip` is a part's frame. In an assembly inside another, it's `gate.arm.tip`.

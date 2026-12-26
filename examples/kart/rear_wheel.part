@@ -1,9 +1,0 @@
-part "Rear wheel and tire"
-bought "11 x 7.10-5 tire on an 8 in rim"
-mass 4.6 kg
-color "#26282b"
-tire = revolve(polygon([[-92, 72], [92, 72], [105, 98], [103, 126], [88, 138], [-88, 138], [-103, 126], [-105, 98]]) on xz, about: x)
-rim = revolve(polygon([[-94, 62], [94, 62], [94, 72], [-94, 72]]) on xz, about: x)
-web = revolve(polygon([[20, 30], [28, 30], [28, 62], [20, 62]]) on xz, about: x)
-frame middle = [0, 0, 0] along x
-frame web_face = [20, 0, 0] along x

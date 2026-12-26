@@ -69,6 +69,7 @@ export function valueOf(p: Param, v: End | undefined): Quantity {
     return { ...p.from, n: lo > 0 && hi > 0 ? lo * (hi / lo) ** v.share : lo + (hi - lo) * v.share };
   }
   if (typeof v === "number" || /^\s*[-+]?[\d.]+(e[-+]?\d+)?\s*$/i.test(v)) return of(Number(v), p.unit ?? "");
+  if (v.trim() === "rigid") return { ...p.from, n: Infinity };
   const sums = new Sums(new Map()),
     q = sums.amount(new Reader(v).sum());
   if (q.n === Infinity) q.dim = p.from.dim;

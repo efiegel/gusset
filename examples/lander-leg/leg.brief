@@ -1,0 +1,8 @@
+brief "One of four legs that set 16,000 lb down on the Moon: at 10 ft/s, or 7 ft/s with 4 ft/s sideways, on a 12 degree slope"
+
+check distance(piston.ball, body.top, along: z) > 2.9 m "Holds the engine's bell clear of a rock under the craft"
+check right() < 3.5 m when stowed "Under three quarters of its reach. Nobody has said how wide the rocket's shroud is"
+check weight() < 200 lb "Apollo's was about 105 lb, with a honeycomb foot. This foot is solid"
+open "Do the side struts have room? Each has to crush both ways, and only one tube is drawn."
+open "What springs it out, and what holds it folded? Neither is here."
+open "How much do the strut's guides rub? Friction adds to the crush force, and so to the jolt."

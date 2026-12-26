@@ -8,7 +8,7 @@ Something with many parts starts with a layout: where everything goes, before an
 2. **Put the few points that everything hangs on in a skeleton:** axles, pivots, where the load comes in, the floor.
 3. **Stand in for what you don't design.** Bought parts as plain blocks with their real `mass` and mounting holes. People, loads and room to keep clear as parts that
    say `stands for "a large driver, 1.88 m"`: they show, they weigh in the brief, and `fit` keeps other parts out of them, but they're never drawn, listed or built.
-4. **Rough parts next,** sized by a stress model (`gusset guide stress`). Then `gusset review`, and put right what it finds, before you add detail.
+4. **Rough parts next,** sized by a structural model (`gusset guide fem`). Then `gusset review`, and put right what it finds, before you add detail.
 5. **Before any detail, and after any big change, show the person what it has become:** how big, how heavy, how it's used, what's still open, and one like it that they could buy.
    `gusset review DESIGN --against COPY` sets it beside an earlier copy of the folder.
 6. **Detail, and review again.** Moving one thing upsets another.
@@ -51,8 +51,8 @@ leave out `by` and say what you turned down: the review then asks about it.
 
     gusset review DESIGN [out.md]
 
-It runs everything there is, afresh: the brief, the fit, each joint through its travel, every calc sheet, stress model and solid. Then it lists what a person must
-answer: the open questions, the guesses in the stress models, and the parts that nothing has judged. `gusset view` shows the brief beside the model.
+It runs everything there is, afresh: the brief, the fit, each joint through its travel, every calc sheet, structural model and solid. Then it lists what a person must
+answer: the open questions, the guesses in the structural models, and the parts that nothing has judged. `gusset view` shows the brief beside the model.
 
 It can only check what's written down. So before you call a design ready, go through the list below, and write an `open` line for each that hasn't been settled.
 

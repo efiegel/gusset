@@ -1,0 +1,16 @@
+part "Chop"
+units in
+material "hard maple"
+color "#cfa56f"
+made by saw, plane, then mortise
+size tall = 30 "From the guide to the top's upper face"
+size thick = 2.5 within 1.75..3 "The jaw, bent about its screw"
+
+// It stands 4 in off the floor, so heights here are 4 less than the bench's
+board = extrude(polygon([[-2.5, 0], [2.5, 0], [4, tall - 14], [4, tall], [-4, tall], [-4, tall - 14]], corner: [0, 0, 6, 0.25, 0.25, 6]) on xz, -thick)
+screw_hole = hole(board.front, at: [0, 20], d: 1.375)
+guide_mortise = cut(rect(0.75, 3, center: [0, 1.5]) on board.back, 1.5)
+frame back = [0, 0, -4] along -y
+frame guide = [0, 0, 1.5] along -y
+frame screw = [0, -thick, 20] along -y
+frame jaw = [0, 0, tall - 1] along -y

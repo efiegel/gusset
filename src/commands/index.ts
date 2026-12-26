@@ -2,6 +2,8 @@
 import { appendFileSync, existsSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { like } from "../language/parse.ts";
+import { altered, knob, typed } from "../altered.ts";
+import { openDesign } from "../design.ts";
 import { Fault } from "../language/words.ts";
 import { Done } from "./done.ts";
 
@@ -17,13 +19,13 @@ Build and look
   build DESIGN                build it: what's wrong, then size and weight
   render DESIGN out.png       a picture (--turn, --up, --only, --size, --samples 2 for a quick one)
   measure DESIGN PART [PART]  one part's faces and frames, or the gap between two
-  fit DESIGN                  what shares room, and whether the bolts fit: as it stands, --through JOINT, --ranges
+  fit DESIGN                  what shares room, and whether the bolts fit: as it stands, or --through JOINT
 
 Work out
   calc DESIGN [NAME]          hand sums: units, free bodies, checks (NAME.calc)
   fem DESIGN [NAME]           the whole of it as beams, plates and joints, under every load (NAME.fem). --look first, --on PART after
-  solid DESIGN [NAME]         one part's own shape: how high its stress peaks, and where (NAME.solid). --look first
-  need DESIGN [NAME]          which guess matters, and how good it, or how big a size, must be before each check holds
+  stress DESIGN [NAME]        one part's own shape: how high its stress peaks, and where (NAME.stress). --look first
+  need DESIGN [FILE] NAME     how big that size, or how good that guess, must be before each check holds. Without NAME, which of them matter
 
 Decide
   review DESIGN [out.md]      run everything: what fails, what's nearest its limit, what's still open. --against OLDER
@@ -34,12 +36,13 @@ Hand over
   drawing DESIGN out.pdf      engineering drawings
   export DESIGN out.step      or .stl, or .dxf of a plate or a bent sheet laid flat (--only PART)
 
+--set NAME=VALUE tries another size or guess with any of these, and changes no file.
 --pose NAME, or JOINT=30, or SLIDE=2in, works with most of these. build, fem and review are short, and --full gives all of it.
 Exit codes: 0 fine, 2 something fails, 1 the command couldn't run.`;
 
-const FEM = ["fem", "need"];
 export const FILES: Record<string, string> = {
-  ...Object.fromEntries(FEM.map((v) => [v, "./fem.js"])),
+  fem: "./fem.js",
+  need: "./need.ts",
   new: "./new.ts",
   guide: "./guide.ts",
   build: "./build.ts",
@@ -49,7 +52,7 @@ export const FILES: Record<string, string> = {
   calc: "./calc.ts",
   parts: "./parts.ts",
   review: "./review.ts",
-  solid: "./solid.ts",
+  stress: "./stress.ts",
   find: "./find.js",
   view: "../view/view.js",
   render: "../view/render.js",
@@ -68,6 +71,22 @@ export async function run(args: string[]): Promise<number> {
     );
   return code;
 }
+/** Takes --set NAME=VALUE out of any command, and gives it a copy of the design with those in it. */
+function changed(args: string[]): string[] {
+  const values: Record<string, string> = {},
+    rest = [...args];
+  for (let i; (i = rest.indexOf("--set")) >= 0;) {
+    const [, name, value] = /^([\w.]+)\s*=\s*(.+)$/.exec(rest[i + 1] ?? "") ?? [];
+    if (!name) throw new Fault(0, "Write --set NAME=VALUE, for one of the design's sizes or guesses.");
+    values[name] = value;
+    rest.splice(i, 2);
+  }
+  if (!Object.keys(values).length) return rest;
+  const design = openDesign(rest[0]),
+    said = Object.entries(values).map(([k, v]) => `${k} = ${typed(design, knob(design, k), v)}`);
+  console.log(`With ${said.join(", ")}, in a copy. The design itself is unchanged.`);
+  return [altered(rest[0], values), ...rest.slice(1)];
+}
 async function one([verb = "help", ...rest]: string[]): Promise<[code: number, error?: string]> {
   try {
     if (["help", "--help", "-h"].includes(verb)) {
@@ -80,9 +99,10 @@ async function one([verb = "help", ...rest]: string[]): Promise<[code: number, e
     const file = rest[0] ?? "",
       [, name] = /^(.+)\.(?:calc|fem|solid|brief)$/.exec(basename(file)) ?? [];
     if (name && existsSync(file)) rest = [dirname(file), ...(name && !file.endsWith(".brief") ? [name] : []), ...rest.slice(1)];
+    rest = changed(rest);
     const { default: command } = await import(FILES[verb]);
     if (rest.some((w) => w === "--help" || w === "-h")) rest = []; // which every command answers with how to use it
-    return [(await command(FEM.includes(verb) ? [verb === "fem" ? "solve" : verb, ...rest] : rest)) ?? 0];
+    return [(await command(rest)) ?? 0];
   } catch (e) {
     if (e instanceof Done) return [e.code];
     console.log(`ERROR ${(e as Error).message}`);

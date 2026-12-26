@@ -1,4 +1,4 @@
-// Work that doesn't depend on the rest, each piece on a core of its own: a stress model in one more pose, or a solid. Its answer is kept, for whoever asks next.
+// Work that doesn't depend on the rest, each piece on a core of its own: a structural model in one more pose, or a solid. Its answer is kept, for whoever asks next.
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { faultIn } from "../language/words.ts";
@@ -18,7 +18,7 @@ async function work({ folder, model, pose, only, at, solid }) {
     await solved(folder, model, { pose, only, at });
     return {};
   } catch (e) {
-    return { error: faultIn(`${model ?? solid}.${solid ? "solid" : "fem"}`, e) };
+    return { error: faultIn(`${model ?? solid}.${solid ? "stress" : "fem"}`, e) };
   }
 }
 

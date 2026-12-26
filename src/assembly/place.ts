@@ -48,7 +48,8 @@ export const inside = (a: Frame, b: Frame): Frame => ({
   x: out(a, b.x),
 });
 const back = (f: Frame): Frame => {
-  const to = (p: Point) => [dot(p, f.x), dot(p, y(f)), dot(p, f.z)];
+  const v = y(f),
+    to = (p: Point) => [dot(p, f.x), dot(p, v), dot(p, f.z)];
   return { is: "frame", at: times(to(f.at), -1), z: to([0, 0, 1]), x: to([1, 0, 0]) };
 };
 const move = (l: Link, q: number, turn: Point): Frame =>
@@ -259,6 +260,7 @@ export function place(
           moving: moving.f,
           on: base.top,
           its: moving.top,
+          undo: back(moving.f),
           called: [base, moving].map((s, k) => `${s.part || "the design"}.${(k ? l.moving : l.base[0]).frame}`),
         })),
       ),
@@ -270,6 +272,11 @@ export function place(
       };
     /** How each ball joint stands. It has no angle that anyone sets: it follows. */
     const balls = new Map(links.filter((l) => l.does === "any" && !l.closes).map((l) => [l, [0, 0, 0]]));
+    /** Where a joint puts the part that it moves, from where the part that it's on stands. */
+    const put = ({ l, base, undo }: (typeof ends)[0], on: Frame, q: Map<Link, number>) => {
+      const joint = inside(inside(on, base), move(l, q.get(l) ?? l.at, balls.get(l) ?? [0, 0, 0]));
+      return inside(l.facing ? inside(joint, FACING) : joint, undo);
+    };
     const lay = (q: Map<Link, number>) => {
       const at = new Map<string, Frame>([["", START]]),
         held = new Set(ends.filter((e) => !e.l.closes).map((e) => e.its)),
@@ -277,10 +284,10 @@ export function place(
       if (!held.has(first)) at.set(first, START);
       for (let more = true; more;) {
         more = false;
-        for (const { l, base, moving, on, its } of ends) {
+        for (const e of ends) {
+          const { l, on, its } = e;
           if (l.closes || at.has(its) || !at.has(on)) continue;
-          const joint = inside(inside(at.get(on)!, base), move(l, q.get(l) ?? l.at, balls.get(l) ?? [0, 0, 0]));
-          at.set(its, inside(l.facing ? inside(joint, FACING) : joint, back(moving)));
+          at.set(its, put(e, at.get(on)!, q));
           more = true;
         }
       }
@@ -323,9 +330,15 @@ export function place(
       ...[...balls.values()].flatMap((b) => [0, 1, 2].map((i) => ({ get: () => b[i], set: (v: number) => void (b[i] = v) }))),
     ];
     if (closing.length) {
+      // Only what stirs, and leads to a joint that has to close, is laid again each time it's tried
+      const from = new Map(ends.filter((e) => !e.l.closes && !again.includes(e)).map((e) => [e.its, e])),
+        chain = (n: string): (typeof ends)[0][] => (from.has(n) ? [...chain(from.get(n)!.on), from.get(n)!] : []),
+        stirs = (e: (typeof ends)[0]) => chain(e.its).some(({ l }) => l.free || l.does === "any" || asked.includes(l)),
+        loop = [...new Set(closing.flatMap((e) => [...chain(e.on), ...chain(e.its)]))].filter(stirs),
+        at = new Map(first);
       const gaps = () => {
         // each closing joint's ends must meet, with their axes in line
-        const at = lay(q);
+        for (const e of loop) at.set(e.its, put(e, at.get(e.on)!, q));
         return closing.flatMap(({ l, base, moving, on, its }) => {
           const p = inside(at.get(on)!, base),
             o = inside(at.get(its)!, moving),
@@ -459,7 +472,7 @@ export function place(
     return all;
   };
   const { parts, ...rest } = one(main, {}, {}, pose);
-  return { parts: parts.map((p) => ({ ...p, name: p.name || p.part.title })), ...rest };
+  return { parts: parts.map((p) => ({ ...p, name: p.name || "main" })), ...rest };
 }
 
 /** The smallest change that comes closest to `want`, for columns `a`. */

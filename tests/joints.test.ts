@@ -106,7 +106,7 @@ test("An I-beam rolls over where the book says", async () => {
         "bar = bar",
         "beam = bar",
       ),
-      "a.fem": `fem "Beam"\ngravity off\nidealize Beam as beam (pieces: 24)\nsupport Beam at [0, 0, 0]: hold x, y, z, turn x\nsupport Beam at [${L}, 0, 0]: hold y, z, turn x\ncase "Bend"\n  load Beam at [0, 0, 0]: 1 kN m about y\n  load Beam at [${L}, 0, 0]: 1 kN m about -y\ncheck strength() > 1`,
+      "a.fem": `fem "Beam"\ngravity off\nidealize main as beam (pieces: 24)\nsupport main at [0, 0, 0]: hold x, y, z, turn x\nsupport main at [${L}, 0, 0]: hold y, z, turn x\ncase "Bend"\n  load main at [0, 0, 0]: 1 kN m about y\n  load main at [${L}, 0, 0]: 1 kN m about -y\ncheck strength() > 1`,
       "b.calc": `calc "The same"\nlet s = section("W8x18")\nlet limit = rollover(long: ${L} mm, E: 200 GPa, G: 77 GPa, I_weak: s.I_weak, J: s.J, flanges: 198.4 mm).bend as kN m`,
     });
   const { calc } = await import("../src/calc/calc.ts"),
@@ -128,7 +128,7 @@ test("Loads from a calc sheet", async () => {
   const files = {
     "main.part": `part "Arm"\nmaterial "A36"\nbar = extrude(rect(10, 20) on yz, 400)\nframe tip = [400, 0, 0]`,
     "sums.calc": `calc "Loads"\nlet push = 1.5 * 100 N\nlet both = beam_end(load: push, long: 400 mm, E: 200 GPa, I: 6666.7 mm4)`,
-    "a.fem": `fem "Arm"\ngravity off\nidealize Arm as beam\nsupport Arm at [0, 0, 0]: fixed\ncase "Push"\n  load Arm at Arm.tip: sums.push down\ncheck moves() < 10 mm`,
+    "a.fem": `fem "Arm"\ngravity off\nidealize main as beam\nsupport main at [0, 0, 0]: fixed\ncase "Push"\n  load main at main.tip: sums.push down\ncheck moves() < 10 mm`,
   };
   const r = (await stress(folderOf(files))).solve();
   near(r.moves(), (150 * 400 ** 3) / (3 * 200000 * 6666.7), "mm", 0.01);

@@ -1,4 +1,0 @@
-solid "Front spindle: boss"
-part spindle_r.boss
-loads from kart
-check strength() > 1.5

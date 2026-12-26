@@ -1,11 +1,12 @@
 // The review page: one .html file, for any browser, where a person looks a design over and leaves notes for the agent.
-// It has the parts in 3D, what the stress model says of each, the reasons beside its sizes, the joints to move, and the loads.
+// It has the parts in 3D, what the structural model says of each, the stress in what was solved as a solid, the reasons beside its sizes, the joints to move, and the loads.
 // Use: gusset view FOLDER out.html [--pose JOINT=90]
 //
 // This gathers the facts. The page itself is in view/: page.html, scene.js (drawing), real.js (light) and panel.js (everything else).
 import { readFileSync, writeFileSync } from "node:fs";
 import { finishOf } from "./finish.js";
 import { briefs, judge } from "../review/brief.ts";
+import { solids, solve } from "../fem/solid.ts";
 import { models, MORE, stress } from "../fem/stress.js";
 import { clashes } from "../assembly/clash.ts";
 import { quit } from "../commands/done.ts";
@@ -94,7 +95,7 @@ async function travels(design, bodies, skeletons, joints, pose) {
   return list;
 }
 
-/** What the stress model says: each part's worst, each case's movements, and the checks. */
+/** What the structural model says: each part's worst, each case's movements, and the checks. */
 async function strength(folder, pose) {
   if (!models(folder).length) return;
   try {
@@ -166,6 +167,35 @@ async function strength(folder, pose) {
   }
 }
 
+/** Every part that has a stress file, in its worst case: its surface, and the stress all over it. */
+async function solved(design, built) {
+  const out = [];
+  for (const name of solids(design.folder)) {
+    try {
+      const { body, look, yields, verdicts } = await solve(design, built, name),
+        i = look.found.reduce((b, f, k, all) => (f.upTo > all[b].upTo ? k : b), 0),
+        { peak, name: load } = look.found[i],
+        [first, ...more] = body.name.split(" + "); // pieces that are welded into one
+      if (!look.skin.stress[i]) continue;
+      out.push({
+        name,
+        parts: [first, ...more.map((n) => first.slice(0, first.lastIndexOf(".") + 1) + n)],
+        load,
+        peak: short(peak, 4),
+        factor: short(yields / look.found[i].upTo, 4),
+        fails: verdicts.some((v) => v.ok !== "holds"),
+        matrix: [...body.matrix],
+        points: text(look.skin.points),
+        triangles: text(look.skin.triangles),
+        stress: text(look.skin.stress[i]),
+      });
+    } catch (e) {
+      console.log(`WARNING ${name}.stress isn't on the page: ${e.message}`);
+    }
+  }
+  return out;
+}
+
 /** The sizes that matter, and why. */
 const reasons = (sizes) => sizes.map(({ name, kind, value, why }) => ({ name, kind, value, why }));
 
@@ -195,6 +225,7 @@ export default async function run(args) {
     })),
     joints: await travels(design, bodies, skeletons, joints, pose),
     fem: await strength(folder, pose),
+    solids: await solved(design, built),
     briefs: await Promise.all(briefs(folder).map((name) => judge(design, built, name))),
   };
   const file = (name) => readFileSync(new URL(name, import.meta.url), "utf8"),

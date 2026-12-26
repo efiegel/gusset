@@ -1,6 +1,7 @@
 # gusset
 
-Design physical things in plain text, and check that they fit and hold. Made for engineers and for agents that work at a command line.
+**Mechanical engineering in plain text.** Take a design from its first sums to its shop drawings in one set of small text files: hand calculations, 3D parts and assemblies, mechanisms, stress analysis,
+design reviews and drawings, all reading the same numbers. Built for engineers, and for agents that work at a command line.
 
 ```
 part "Arm"
@@ -14,8 +15,9 @@ frame root = [0, 0, 0]
 
 - **Parts, welded frames and assemblies** in one small language, with joints, linkages and assemblies inside assemblies. The guide is about two pages.
 - **Exact solids** from [OpenCascade](https://dev.opencascade.org), through [occt-wasm](https://www.npmjs.com/package/occt-wasm). STEP and STL out.
-- **Fit:** clashes and gaps between exact shapes, along a joint's whole travel, and at the ends of each size's range.
+- **Fit:** clashes and gaps between exact shapes, and along a joint's whole travel.
 - **One of everything:** a size, a load or an answer is written in one file, and the others read it from there. Change it, and they all follow.
+- **What if:** try another value of any size or guess with any command, without touching a file. Or ask how big, or how good, it must be before every check holds.
 - **Hand sums:** a page of calculations with units that must agree, free bodies that must balance, and a small handbook of formulas, each with its source and a tested example.
   It works before anything is drawn, and reads the real parts once they are.
 - **Strength:** loads through the whole structure, as beams, plates and joints, solved in a few seconds by a small solver in Rust. What nobody knows is given as
@@ -27,11 +29,11 @@ frame root = [0, 0, 0]
 - **Ready for a shop:** engineering drawings, with cut lengths, bends and copes for tubes, and a list of what to buy and cut.
 - **Something to look at:** pictures, and a page to review a design on.
 
-| `gusset render` | `gusset solid --picture` |
+| `gusset render` | `gusset stress --picture` |
 |---|---|
 | ![A landing leg, rendered](docs/lander-leg.png) | ![Stress in one of its lugs: the whole part, and a close-up of the peak with its mesh](docs/lug.png) |
 
-A larger one: [a go-kart](examples/kart) in 35 small files, laid out around its driver, with a frame of bent tube and steering that turns.
+A larger one: a go-kart in 35 small files, laid out around its driver, with a frame of bent tube and steering that turns.
 
 | `gusset render` | `gusset drawing` |
 |---|---|
@@ -53,12 +55,18 @@ You need Node 22.18 or later.
     gusset new bracket
     gusset build bracket
     gusset fem bracket
-    gusset solid bracket
+    gusset stress bracket
     gusset help
 
-`examples/` has a bench in wood, a fold-down wall bench in wood and steel that hangs from a skeleton, a landing leg whose linkage folds, with one of its lugs solved as a solid, the kart, the crane and the reducer.
+Five designs to read, each in `examples/` and each passing its own review:
 
-To have an agent use it, open a session here, or in any folder once it's linked, and say: *run `gusset guide`, then design me a ...* How well agents do with it, and how to try one: [bench/](bench/README.md).
+- [`bracket`](examples/bracket): one small part. The hand sums pass it easily, and its stress test says that the base has to be thicker.
+- [`crane`](examples/crane): a jib crane from standard sections, bolted and welded, sized by hand and then solved.
+- [`reducer`](examples/reducer): gears, shafts, keys and bearings, from a page of sums that reads the real parts.
+- [`workbench`](examples/workbench): solid maple, with a leg vise. What it's made to do is stand still, so its joints matter more than its strength.
+- [`lander-leg`](examples/lander-leg): a leg that folds for the trip and crushes as it lands.
+
+To have an agent use it, open a session here, or in any folder once it's linked, and say: *run `gusset guide`, then design me a ...*
 
 ## What does what
 
@@ -80,4 +88,4 @@ MIT, for the code here. Two parts of it are packages of their own, which `npm in
 
 - OpenCascade, in `occt-wasm`, under the LGPL 2.1 with an exception.
 - [Gmsh](https://gmsh.info), in `@loumalouomega/gmsh-wasm`, under the GPL. It makes the meshes for solid parts, and runs as a program of its own. It's optional:
-  `npm install --omit=optional` leaves it out, and everything but `gusset solid` still works.
+  `npm install --omit=optional` leaves it out, and everything but `gusset stress` still works.

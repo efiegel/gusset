@@ -1,4 +1,4 @@
-// Solves a design's stress model, and answers questions about it. A thin layer over fem/stress.js.
+// Solves a design's structural model, and answers questions about it. A thin layer over fem/stress.js.
 import { existsSync, writeFileSync } from "node:fs";
 import { models, MORE, scenes, stress } from "../fem/stress.js";
 import { faultIn } from "../language/words.ts";
@@ -6,7 +6,7 @@ import { about, solids } from "../fem/solid.ts";
 import { holding } from "../fem/loads.js";
 import { everywhere, solved } from "../fem/answers.ts";
 import { digest, measured, report } from "../fem/report.ts";
-import { amount, build, openDesign } from "../design.ts";
+import { build, openDesign } from "../design.ts";
 import { matches } from "../language/names.ts";
 import { Done, quit } from "./done.ts";
 
@@ -19,17 +19,12 @@ export default async function run(args) {
      --on "frame, legs"                a table of these parts, each where it's worst. "*" for all of them
      --on "plate to post"              what passes between them: each bolt, weld or place, in its worst case
      --case WORDS                      only the cases with these words in their names, in full. --full shows them all
-     --set NAME=VALUE                  with this value for a guess or a size (as often as you like)
      --pose raised, or JOINT=10        with a mechanism somewhere else, in degrees or in the design's units
      --picture out.png [--show bending|strength], --deck out.bdf (Nastran), --json out.json
-  gusset need DESIGN [MODEL]           which guess matters most to each check
-  gusset need DESIGN [MODEL] NAME      how good that guess, or how big that size, must be before each check holds. NAME=2..6 tries another range, and
-                                       NAME=2,3,4 tries just those. Several names move together. Changes no files
-See gusset guide stress.`;
-  let word = args.shift(); // what gusset gives: solve, need or against
+See gusset guide fem.`;
+  let word = "solve";
   const words = [],
-    opt = {},
-    set = {};
+    opt = {};
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--full" || a === "--look") {
@@ -42,13 +37,9 @@ See gusset guide stress.`;
     }
     const k = a.slice(2),
       v = args[++i];
-    if (!["set", "pose", "case", "json", "picture", "show", "deck", "on"].includes(k) || v === undefined)
+    if (!["pose", "case", "json", "picture", "show", "deck", "on"].includes(k) || v === undefined)
       quit(`I don't know ${a}${v === undefined ? " without a value" : ""}.\n\n${USE}`);
-    if (k === "set") {
-      const e = v.indexOf("=");
-      if (e < 1) quit("Write --set NAME=VALUE.");
-      set[v.slice(0, e)] = v.slice(e + 1);
-    } else opt[k] = v;
+    opt[k] = v;
   }
   if (opt.look) word = "look";
   if (opt.on) {
@@ -59,20 +50,11 @@ See gusset guide stress.`;
   if (!folder) quit(USE);
   if (!existsSync(folder)) quit(`There's no folder ${folder}.`);
   const found = models(folder);
-  if (!found.length) quit(`${folder} has no stress model yet. Write one as NAME.fem: see gusset guide stress.`);
+  if (!found.length) quit(`${folder} has no structural model yet. Write one as NAME.fem: see gusset guide fem.`);
   const given = words[0]?.replace(/\.fem$/, ""),
     chosen = found.includes(given) ? (words.shift(), [given]) : found;
   if (word === "solve" && words.length) quit(`There's no ${words[0]}.fem in ${folder}. It has: ${found.join(", ")}.`);
-  if (word === "need" && !words.some((w) => !w.includes("=") || w.includes(".."))) word = "vary";
-  if (chosen.length > 1 && (word !== "solve" || Object.keys(opt).length)) quit(`Name one stress model: ${chosen.join(", ")}.`);
-
-  /** The model with everything from --set, whether it's a param of the model or a size of the design. */
-  async function chosenModel(f, n, pose = opt.pose, only = undefined) {
-    const m = await stress(f, n, { pose, only }),
-      sizes = Object.fromEntries(Object.entries(set).filter(([k]) => !m.params.has(k) && m.size(k))),
-      rest = Object.fromEntries(Object.entries(set).filter(([k]) => !(k in sizes)));
-    return (Object.keys(sizes).length ? await m.resize(sizes) : m).with(rest);
-  }
+  if (chosen.length > 1 && (word !== "solve" || Object.keys(opt).length)) quit(`Name one structural model: ${chosen.join(", ")}.`);
 
   // ---------- Words for numbers ----------
   function units(model) {
@@ -139,7 +121,7 @@ See gusset guide stress.`;
     const kinds = [...m.parts.values()],
       count = (k) => kinds.filter((p) => p.kind === k).length;
     console.log(
-      `STRESS MODEL ${m.spec.title}: ${[count("beam") && `${plural(count("beam"), "part")} as beams (${m.beams.length} pieces)`, count("plate") && `${plural(count("plate"), "part")} as plates (${m.plates.length} pieces)`, count("block") && `${plural(count("block"), "part")} as rigid blocks`, plural(m.joints.length, "joint")].filter(Boolean).join(", ")}`,
+      `STRUCTURE ${m.spec.title}: ${[count("beam") && `${plural(count("beam"), "part")} as beams (${m.beams.length} pieces)`, count("plate") && `${plural(count("plate"), "part")} as plates (${m.plates.length} pieces)`, count("block") && `${plural(count("block"), "part")} as rigid blocks`, plural(m.joints.length, "joint")].filter(Boolean).join(", ")}`,
     );
     const same = new Map();
     for (const p of kinds) {
@@ -437,7 +419,7 @@ See gusset guide stress.`;
       blocks = [...m0.parts.values()].filter((p) => p.kind === "block" && !tested.includes(p.name)).map((p) => p.name);
     if (blocks.length && m0.spec.checks.some((c) => c.kind in MORE))
       console.log(
-        `NOT JUDGED: ${blocks.join(", ")}. A block has no stress here. For the ones that matter, a .solid file: gusset guide solid`,
+        `NOT JUDGED: ${blocks.join(", ")}. A block has no stress here. For the ones that matter, a .stress file: gusset guide stress`,
       );
     const bad = checked(study.verdicts(), many, u) || broken;
     if (!study.verdicts().some((c) => c.kind === "strength")) {
@@ -445,7 +427,7 @@ See gusset guide stress.`;
       console.log(`Lowest factor: ${f.factor.toFixed(2)}, in ${f.part}, ${f.case}. Add a line such as "check strength >= 2" to judge it.`);
     }
     console.log(
-      `ESTIMATE: it leaves out the joints' own strength (${m0.joints.some((j) => j.joint.weld) ? "glue, tenons, screws, the metal beside a weld" : "glue, welds, tenons, screws"}), sharp corners and splitting. A part's own shape is judged by gusset solid.`,
+      `ESTIMATE: it leaves out the joints' own strength (${m0.joints.some((j) => j.joint.weld) ? "glue, tenons, screws, the metal beside a weld" : "glue, welds, tenons, screws"}), sharp corners and splitting. A part's own shape is judged by gusset stress.`,
     );
     await save(model, study, m0, u);
     return bad ? 2 : 0;
@@ -722,191 +704,6 @@ See gusset guide stress.`;
     return 0;
   }
 
-  // ---------- vary and need ----------
-  /** A size's name and the values or ends given for it, as in wall=2,3,4 or wall=2..6. */
-  const asked = (w) => {
-    const at = w.indexOf("="),
-      [name, text] = at < 0 ? [w] : [w.slice(0, at), w.slice(at + 1)],
-      ends = text?.includes("..") && text.split("..").map((t) => t.trim());
-    return { name, ends, values: text && !ends ? text.split(",").map((t) => t.trim()) : null };
-  };
-  /** Checks in one line, each at the worst end of every guess. */
-  const judged = (u, model) =>
-    model
-      .study()
-      .verdicts()
-      .map((c) => `${c.text}: ${value(u, c.worst)}${c.verdict === "holds" ? "" : c.verdict === "fails" ? " FAILS" : " DEPENDS"}`)
-      .join("   ");
-
-  async function vary(model) {
-    const u = units(model),
-      list = words.map(asked),
-      sweep = list.find((w) => w.values || (w.ends && model.params.has(w.name))),
-      own = list.filter((w) => !model.params.has(w.name));
-    if (own.length) {
-      console.log("Sizes of the design, one at a time, with every guess at its worst. No file changes.");
-      for (const w of own) {
-        const z = model.size(w.name);
-        if (!z) await model.resize({ [w.name]: 0 });
-        w.ends &&= w.ends.map((t) => amount(model.found.design, z, t));
-        const tries =
-          w.values?.map((t) => amount(model.found.design, z, t)) ??
-          [...new Set([...(w.ends ?? z.within ?? []), z.value])].sort((a, b) => a - b);
-        console.log(`\n${w.name}, now ${u.size(z, z.value)}`);
-        if (tries.length < 2)
-          console.log(
-            `  It has no range, so give some values, as in ${w.name}=${[0.8, 1.25].map((k) => +((z.value * k) / (z.kind === "length" && model.inch ? 25.4 : 1)).toPrecision(2)).join(",")}`,
-          );
-        const same = new Set();
-        for (const v of tries) {
-          let text;
-          try {
-            text = judged(u, await model.resize({ [w.name]: v }));
-            same.add(text);
-          } catch (e) {
-            if (e instanceof Done) throw e;
-            text = e.message;
-          }
-          console.log(`  ${u.size(z, v).padEnd(24)} ${text}`);
-        }
-        if (tries.length > 1 && same.size === 1)
-          console.log("  It changes nothing here. If an assembly gives this part its size, name the assembly's own.");
-      }
-      return 0;
-    }
-    if (sweep) {
-      const name = sweep.name,
-        values = sweep.values ?? sweep.ends,
-        rest = model.open.filter((n) => n !== name);
-      for (const end of rest.length ? ["low", "high"] : ["high"]) {
-        const rows = model.sweep(name, values, end);
-        console.log(`\n${name}${rest.length ? `, with ${rest.join(", ")} ${end}` : ""}`);
-        for (const r of rows)
-          console.log(`  ${r.value.padEnd(24)} ${r.checks.map((c) => `${c.text}: ${value(u, c)}${c.ok ? "" : " FAILS"}`).join("   ")}`);
-      }
-      return 0;
-    }
-    if (!list.length && model.open.length === 1) {
-      words.push(model.open[0]); // with one guess, there's nothing to choose between
-      return need(model);
-    }
-    if (!model.open.length) throw Error("There's nothing to vary. Give a value a range, as in: let give = guess 3..30 kN m/rad");
-    const names = list.length ? list.map((w) => w.name) : model.open;
-    for (const n of names) if (!model.open.includes(n)) throw Error(`${n} isn't an open range. Ranges: ${model.open.join(", ")}.`);
-    const r = model.vary(names),
-      t = (c) => `${value(u, c)}${c.ok ? "" : " FAILS"}`;
-    r.checks.forEach((c, i) => {
-      const one = names.length === 1 && model.open.length === 1,
-        lo = r.low[i],
-        hi = r.high[i];
-      console.log(`\n${lo.text}`);
-      console.log(`  all low: ${t(lo)}. All high: ${t(hi)}.`);
-      if (one) return;
-      const log = (v) => Math.log(Math.max(v, 1e-9)),
-        full = Math.abs(log(hi.value) - log(lo.value)),
-        rows = r.rows
-          .map((o) => ({
-            ...o,
-            a: o.up[i],
-            b: o.down[i],
-            share:
-              full < 0.02 || !Number.isFinite(full)
-                ? 0
-                : (Math.abs(log(o.up[i].value) - log(lo.value)) + Math.abs(log(hi.value) - log(o.down[i].value))) / 2 / full,
-          }))
-          .sort((p, q) => q.share - p.share);
-      if (full < 0.02) {
-        console.log("  None of these guesses matters here.");
-        return;
-      }
-      for (const o of rows)
-        console.log(
-          `  ${o.name.padEnd(22)} only it high: ${t(o.a).padEnd(18)} only it low: ${t(o.b).padEnd(18)} ${o.share > 0.6 ? "matters most" : o.share > 0.12 ? "matters" : "hardly matters"}`,
-        );
-      const big = rows.filter((o) => o.share > 0.12);
-      if (big.length > 1 && lo.ok !== hi.ok && !big.some((o) => o.a.ok))
-        console.log(`  No single one is enough: ${big.map((o) => o.name).join(" and ")} must be good together.`);
-    });
-    return 0;
-  }
-  async function need(model) {
-    const u = units(model),
-      list = words.map(asked),
-      names = list.length ? list.map((w) => w.name) : model.open;
-    if (!names.length) throw Error("Name a value or a size, as in: gusset need DESIGN strut_wall=2..6, or give a value a range.");
-    const sizes = names.filter((n) => !model.params.has(n)),
-      rest = sizes.length ? [] : model.open.filter((n) => !names.includes(n)),
-      ranges = Object.fromEntries(
-        list
-          .filter((w) => w.ends)
-          .map((w) => [w.name, model.size(w.name) ? w.ends.map((t) => amount(model.found.design, model.size(w.name), t)) : w.ends]),
-      ),
-      say = (v) => (sizes.length ? u.size(model.size(v.name), v.value) : v.value);
-    if (sizes.length)
-      console.log(
-        `Trying ${names
-          .map((n) => {
-            const z = model.size(n),
-              r = ranges[n] ?? z?.within;
-            return z && r ? `${n} from ${u.size(z, r[0])} to ${u.size(z, r[1])}, now ${u.size(z, z.value)}` : n;
-          })
-          .join("; ")}. Every guess is at its worst.`,
-      );
-    for (const end of rest.length ? ["low", "high"] : ["low"]) {
-      if (rest.length) console.log(`\nWith ${rest.join(", ")} ${end}:`);
-      for (const r of await model.need(names, end, ranges)) {
-        if (r.always !== undefined)
-          console.log(
-            `${r.check.text}: ${r.always ? "holds" : "fails"} from one end to the other (${value(u, r.low)} to ${value(u, r.high)}).${r.always ? "" : ` These ${sizes.length ? "sizes" : "guesses"} can't fix it: change something else.`}`,
-          );
-        else
-          console.log(
-            `${r.check.text}: ${r.up ? "needs at least" : "needs at most"} ${r.value.map((v) => `${v.name} = ${say(v)}`).join(", ")}${r.value.length > 1 ? ", moved together" : ""} (${value(u, r.got)}).`,
-          );
-      }
-    }
-    return 0;
-  }
-
-  // ---------- against ----------
-  async function against(model) {
-    const u = units(model),
-      other = words[0];
-    if (!other || !existsSync(other)) throw Error("Name the older folder, as in: gusset review gear --against gear-rough");
-    const old = await stress(other, models(other).includes(chosen[0]) ? chosen[0] : undefined),
-      worst = (m) => {
-        const out = new Map();
-        for (const r of m.study().runs)
-          for (const c of r.result.cases)
-            if (!c.tips)
-              for (const [n, p] of Object.entries(c.parts)) {
-                const o = out.get(n) ?? { factor: Infinity, moves: 0 };
-                out.set(n, { factor: Math.min(o.factor, p.factor), moves: Math.max(o.moves, p.moves) });
-              }
-        return out;
-      };
-    const [a, b] = [worst(old), worst(model)],
-      text = (m, o, n) =>
-        o
-          ? `${o.factor === Infinity ? "rigid block" : `factor ${o.factor.toFixed(2)}`}, moves ${u.len(o.moves)}, ${u.weigh(m.weight(n))}`
-          : "not there";
-    console.log(`Each part at its worst, ${other} then ${folder}:`);
-    for (const n of new Set([...a.keys(), ...b.keys()]))
-      console.log(`  ${n.padEnd(18)} ${text(old, a.get(n), n).padEnd(48)} ${text(model, b.get(n), n)}`);
-    console.log(`  ${"all of it".padEnd(18)} ${u.weigh(old.weight()).padEnd(48)} ${u.weigh(model.weight())}`);
-    const was = new Map(
-      old
-        .study()
-        .verdicts()
-        .map((c) => [c.text, c]),
-    );
-    for (const c of model.study().verdicts()) {
-      const o = was.get(c.text);
-      console.log(`CHECK ${c.text}: ${o ? `${o.verdict} (${value(u, o.worst)})` : "new"} then ${c.verdict} (${value(u, c.worst)})`);
-    }
-    return 0;
-  }
-
   const names = async (f) => (await build(openDesign(f))).bodies.map((b) => b.name);
 
   // ---------- Do it ----------
@@ -919,18 +716,17 @@ See gusset guide stress.`;
         continue;
       }
       if (word !== "solve" || opt.full || opt.case) {
-        code = Math.max(code, await { solve, look, ask, vary, need, against }[word](await chosenModel(folder, n)));
+        code = Math.max(code, await { solve, look, ask }[word](await stress(folder, n, { pose: opt.pose })));
         continue;
       }
       const at = opt.pose ? [{ pose: opt.pose }] : await scenes(folder, n),
         files = ["json", "deck", "picture"].some((k) => opt[k]), // these need more than what's kept
         all = [];
       let model, study;
-      if (!files && !Object.keys(set).length)
-        all.push(...(opt.pose ? [await solved(folder, n, at[0])] : await everywhere(folder, n)).map((k) => k.digest));
+      if (!files) all.push(...(opt.pose ? [await solved(folder, n, at[0])] : await everywhere(folder, n)).map((k) => k.digest));
       else
         for (const s of at) {
-          const m = await chosenModel(folder, n, s.pose, s.only),
+          const m = await stress(folder, n, s),
             one = m.study();
           model ??= m;
           study ??= one;

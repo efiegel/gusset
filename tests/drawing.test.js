@@ -164,7 +164,7 @@ side = hole(right.right, at: [30, 25], d: 8, depth: 5)`;
   );
   // Its area is the metal's volume over its thickness, give or take what the bends stretch
   assert.ok(Math.abs(flat.area / (short * 200 + 100 * (long - 200)) - 1) < 0.01);
-  const { stdout } = spawnSync(process.execPath, [cli, "export", folder, join(folder, "t.dxf"), "--only", "Tray"], { encoding: "utf8" });
+  const { stdout } = spawnSync(process.execPath, [cli, "export", folder, join(folder, "t.dxf"), "--only", "main"], { encoding: "utf8" });
   assert.match(stdout, /4 bend lines/);
   const text = readFileSync(join(folder, "t.dxf"), "utf8");
   assert.equal(text.match(/^LINE\n8\nBEND$/gm).length, 4);

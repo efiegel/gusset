@@ -1,4 +1,4 @@
-// Hands a part's loads over from a stress model to its solid: everything that touches it, on the face where it touches, in the part's own axes.
+// Hands a part's loads over from a structural model to its solid: everything that touches it, on the face where it touches, in the part's own axes.
 import type { Body } from "../design.ts";
 import { closest, reach } from "../geometry/pick.ts";
 import type { Mesh } from "../geometry/solid.ts";

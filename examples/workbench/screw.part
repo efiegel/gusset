@@ -1,0 +1,10 @@
+part "Vise screw"
+units in
+material "mild steel"
+color "#55585c"
+bought "Bench screw, 1 1/4 x 18 in, 4 threads per inch, with a T handle"
+shaft = extrude(circle(d: 1.25) on xz, 18)
+plate = extrude(circle(d: 3) on xz, -0.375)
+hub = extrude(circle(d: 2) on xz, -2.5)
+handle = tube([[-6, -1.6, 0], [6, -1.6, 0]], d: 0.75)
+frame collar = [0, 0, 0] along -y

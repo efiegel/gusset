@@ -1,27 +1,24 @@
-// Whether everything fits: as it stands, through a joint's travel, or at both ends of every size's range.
+// Whether everything fits: as it stands, or through a joint's travel.
 import { adrift, clashes, loose, type Clash } from "../assembly/clash.ts";
 import { empties, troubles } from "../assembly/bolts.ts";
 import type { Joint } from "../assembly/place.ts";
-import { build, openDesign, readPose, setSize, sizes, travel, type Built, type Design } from "../design.ts";
+import { build, openDesign, readPose, travel, type Built, type Design } from "../design.ts";
 import { matches } from "../language/names.ts";
 import { reachOf, wrongOf } from "../assembly/springs.ts";
 import { quit } from "./done.ts";
 import { long, split, spot } from "./words.ts";
 
 const USE = `Use: gusset fit DESIGN [--pose raised]           what shares room, and whether every bolt and spring fits, as it stands
-     gusset fit DESIGN --through JOINT[=0..90]   the same at steps along a joint's travel (--steps 24). "*" is every joint
-     gusset fit DESIGN --ranges                  does it still build and fit, with each size at the ends of its range?
-Give --ranges and --through JOINT together to move the joint at each of those too.`;
+     gusset fit DESIGN --through JOINT[=0..90]   the same at steps along a joint's travel (--steps 24). "*" is every joint`;
 
 export default async function run(args: string[]) {
   const {
       words: [folder],
       opt,
-    } = split(args, ["pose", "through", "steps"], USE, ["ranges"]),
+    } = split(args, ["pose", "through", "steps"], USE),
     design = openDesign(folder),
     pose = readPose(design, opt.pose),
     steps = Number(opt.steps ?? 24);
-  if (opt.ranges) return ranges(design, opt.through && ((d) => through(d, opt.through, steps, pose)));
   const built = await build(design, { pose }),
     found = opt.through ? [] : await clashes(built);
   for (const p of built.problems) console.log(`WARNING ${p}`);
@@ -131,28 +128,4 @@ async function along(design: Design, joint: Joint, steps: number, pose: Record<s
   for (const t of tight.values()) console.log(`SPRING at ${shown(t.at)} ${unit}, ${pressed(design, t)}`);
   for (const s of stuck.slice(0, 3)) console.log(`STUCK at ${s}`);
   return clear ? 0 : 2;
-}
-
-async function ranges(design: Design, move?: "" | ((d: Design) => Promise<number>)) {
-  const main = sizes(design).filter((s) => s.file === design.entry && s.within);
-  if (!main.length) return quit(`${design.entry} has no size with a range, as in: size width = 400 within 350..500 "Fits the doorway"`);
-  const now = new Set((await clashes(await build(design))).map((c) => c.pair.join()));
-  let bad = 0;
-  for (const s of main)
-    for (const value of s.within!) {
-      const copy = { ...design, files: { ...design.files } },
-        shown = s.kind === "length" ? long(design, value) : `${+value.toFixed(3)}${s.kind === "angle" ? " deg" : ""}`;
-      setSize(copy, s.file, s.name, value);
-      let wrong = "";
-      try {
-        const c = (await clashes(await build(copy))).filter((x) => !now.has(x.pair.join()));
-        if (c.length) wrong = c.map((x) => say(design, x)).join("; ");
-      } catch (e) {
-        wrong = (e as Error).message;
-      }
-      if (wrong) bad++;
-      console.log(`${wrong ? "FAIL" : "OK  "} ${s.name} = ${shown}${wrong ? `: ${wrong}` : ""}`);
-      if (move && !wrong && (await move(copy))) bad++;
-    }
-  return bad ? 2 : 0;
 }

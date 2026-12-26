@@ -104,7 +104,14 @@ export function frame(at: Point, z: Point = [0, 0, 1], turn = 0): Frame {
   return { is: "frame", at, z, x: turn ? add(times(x, Math.cos(turn * rad)), cross(z, x), Math.sin(turn * rad)) : x };
 }
 /** A point or direction in a frame's own axes, in those of the part. */
-export const out = (f: Frame, p: Point) => add(add(times(f.x, p[0]), cross(f.z, f.x), p[1]), f.z, p[2] ?? 0);
+export function out({ x, z }: Frame, [a, b, c = 0]: Point): Point {
+  // Written out, since closing a linkage does this a hundred thousand times
+  return [
+    x[0] * a + (z[1] * x[2] - z[2] * x[1]) * b + z[0] * c,
+    x[1] * a + (z[2] * x[0] - z[0] * x[2]) * b + z[1] * c,
+    x[2] * a + (z[0] * x[1] - z[1] * x[0]) * b + z[2] * c,
+  ];
+}
 
 /** One file's names and units. Inside, numbers are in the file's own units. What comes out is in mm. */
 export class Scope {
@@ -176,7 +183,7 @@ export class Scope {
       case "call":
         return this.call(t);
     }
-    return wrong("That's for a stress model or a sheet, not for a shape.");
+    return wrong("That's for a structural model or a sheet, not for a shape.");
   };
 
   /** What an amount is, by the units in it. Bare numbers could be anything, so they aren't judged. */

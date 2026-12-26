@@ -1,155 +1,87 @@
-# Stress models
+# Stress in one part
 
-A stress model solves the whole structure at once, with long parts as beams and flat ones as plates, so you can see how loads pass from
-part to part. It's quick, so change things and run it again. What it can't see is one chunky part's own shape: see `gusset guide solid`.
+This solves one part, or a few welded ones, as the solid that it is. `fem` gives stresses too, but only the plain ones: it sees a part as a beam, a plate or a lump. It can't see the part's own shape: a hole's edge, a fillet, a lug, a pocket. This can.
 
-    gusset fem DESIGN --look        before solving: where every joint, load and support landed. Read it once for a new model
-    gusset fem DESIGN               solve every case, at both ends of every guess, and judge the checks
-    gusset fem DESIGN --on PART     everything that acts on one part, adding up to zero
-    gusset fem DESIGN --on "A to B"  what passes between two: each bolt, weld or place, in its worst case. --on "*" is a table of every part
-    gusset need DESIGN              which guess matters
-    gusset need DESIGN push         how good must it be, before each check holds?
-    gusset need DESIGN tube_wall    the same for one of the design's own sizes, over its range or tube_wall=2..6
+    gusset stress DESIGN --look         before solving: the face that each load is on. Read it once
+    gusset stress DESIGN                solve every one, and judge the checks
+    gusset stress DESIGN lug --picture lug.png --mesh
 
-`--set NAME=VALUE` tries a guess or a size without changing a file. `--case WORDS` prints the cases with those words in full, and `--full` all of them. `--pose travel=10` solves a mechanism in
-another position. `--picture loads.png` (`--show strength` colors it by strength used), `--deck gear.bdf` (Nastran) and `--json out.json`
-save results. The page that `view` makes shows the loads bending the design. The exit code is 2 if a check fails or hangs on a guess.
+Take the parts that a design hangs on: whatever `fem` says it can't judge, and those that work hardest. Not every bracket.
 
 ## The file
 
-`NAME.fem` sits beside the design. It holds only the decisions. Every size comes from the real parts, so the two can't
-drift apart: change a part, run it again, and the beams change with it.
+`NAME.stress` sits beside the design. With a structural model there's nothing to type but which part it is:
 
 ```
-fem "Bench for two"
-let glued = guess joint("glued mortise and tenon").turns
-let seat_load = 2 * 200 lb
-
-idealize legs, *_rails as beam
-idealize top as plate (grain: x)
-ignore screws "The joints below stand for them"
-
-connect *_rails to legs: turns glued
-connect top to side_rails along: bears
-connect top to side_rails at top.screws: pinned, slides along y "Screws in slots"
-
-allowance 0.7 "Grain that runs out a little"
-support legs at bottom: rests, grips
-
-case "Two people"
-  load top: seat_load down
-
+stress "Stop's dial"
+part dials
+loads from frame
 check strength() > 2
-check moves() < 0.25 in
+check moves() < 0.5 mm "The stop leans this far before the log is held"
+```
+
+`loads from frame` takes every push on the part from `frame.fem`, in each of its cases and poses, at the end of the guesses that loads it hardest. It's read as it runs, so it can't go stale. Copies of one shape are one solid: what's on
+each of them is one more case. Without a check of its own, it asks for the strength that the model asks for.
+
+For a part with no model, write the loads:
+
+```
+stress "Swing arm, at its pivot"
+part arm
+
+case "Hard stop"
+  load bore.sides: [1200, 0, -3400] N "from the post"
+  load plate.top at [180, 0, 12] within 10 mm: [-1200, 0, 3400] N, [0, 612, 0] N m "from the tray"
+
+allowance 0.7 "Weld heat"
+check strength() > 2
 ```
 
 | Line | What it does |
 |---|---|
-| `let push = 2.25 * static "Rule 23.499"` | A value, as in a calc sheet. The design's own sizes are here by name, and `sizing.push` is what `sizing.calc` found |
-| `idealize A, B as beam` | A line through the middle of the part's sections, which are measured all along it. Curves and tapers are fine. `(pieces: 20)` makes it finer than 12 |
-| `idealize A as plate (size: 1 in, grain: y)` | A grid through the middle of a flat or gently curved part, with the thickness found at each place. Solid wood needs its `grain`, in the part's own axes |
-| `idealize A as block` | One rigid lump, for a part that's too chunky for either. It passes its loads on, but has no stress here |
-| `ignore A, B "why"` | Leaves parts out. Every part must be idealized or ignored, so that none is forgotten. A narrower name wins: `ignore frame.bumper*` after `idealize frame as beam`. Stand-ins are left out by themselves |
-| `connect A to B: HOW` | Joins two beams where they come closest, and blocks where they touch. Where a name stands for several, only the pairs that meet. If A ends inside B, as a tenon does, A's beam starts where it comes out. Offsets between their middles are kept |
-| `connect frame: welded` | A frame's own pieces to each other: every pair that meets |
-| `connect A to B at PLACE, PLACE: HOW` | Joins them at those places, such as screws. A plate needs `at` or `along`. `at tail` is a point that A or B has |
-| `connect A to B along: HOW` | Joins them all along, such as a glued or closely screwed edge |
-| `support A at PLACE: rests, grips` | A foot on the floor: it can lift, and friction stops it from sliding. Plain `rests` slides freely. `fixed`, `pinned` (can turn) and `hold z`, `hold x, y` or `hold turn x` (only those ways) are bolted down: they pull as well as push. `hinge about x` turns only so, and `pinned, slides along z` is a sleeve. `support A: fixed` holds all of it |
-| `case "Name"`, `case "Name" when raised` | Loads that act together. Under it go `load` lines, and any `support` or `connect` that's only there in this case, on top of the rest. A case may be empty: weight and springs are loads |
-| `load A: 200 lb down` | Spread over the part by its volume. Each copy gets all of it, as does each place after `at`. Different parts, and a frame's pieces, share it. Commas join loads: `weight down, 1.5 * weight left` |
-| `load A at PLACE within 6 in: 50 N toward y` | At a place, or spread within a distance of it. `[0, 50, -20] N` says all three at once, and `20 ft lb about z` is a moment |
-| `poses drawn, halfway, raised` | For something that moves: every case that doesn't name its own is judged in each of these. A linkage's forces are often worst folded nearly flat |
-| `gravity off` | Leaves out the parts' own weight, which otherwise counts |
-| `allowance 0.7 "why"` | The share of strength that's left. Several multiply. For some parts only, `allowance(arms, posts) 0.6 "Weld heat"`, or for a material, `allowance("6061-T6") 0.6 "Weld heat"` |
-| `material "White oak" (modulus: 12.3 GPa, modulus_across: 1 GPa, shear_modulus: 0.8 GPa, yield: 50 MPa, shear: 8 MPa)` | Overrides figures. Otherwise they come from the part's own `material` line |
+| `part frame.lug, frame.pin` | Pieces of one weldment, as one solid, joined over all that they touch: right for a weld that goes through, and a little kind to a fillet. Faces keep the names that they have in its file. As strong as the weakest piece |
+| `loads from frame, case "Shoved"` | Only the cases with these words in their names |
+| `load from stops on dial.front` | Where a neighbor's push goes. It finds holes, and faces that touch. Where it finds neither, it stops and asks for this line |
+| `load FACE: 200 lb down` | A push on a face, named as in the part's file: `bore.sides`, `block.top`, `ear.sides.near([0, 0, 5])`, or several with commas. In the part's own axes |
+| `load FACE at [180, 0, 12] within 10 mm: ...` | Only near a place, for something smaller than the face. `at` alone is where the force acts, even off the face. It can be one of the part's frames |
+| `support FACE: fixed`, or `hold x, z` | Something that can't move. **Best left out:** see below |
+| `case "Name"` | Loads that act together. More cases cost almost nothing |
+| `check strength() > 2`, `check breaking() > 1.5` | Yield, or ultimate strength, over the peak |
+| `check moves() < 0.5 mm` | How far the loads move their own faces, which is how springy the part is |
 
-A **spring** in the assembly is in the model too: it pushes as hard as its length in that pose says. `ignore NAME` leaves it out.
+**Take a lug or a cap together with what's welded to it.** By itself it's loaded through a weld line that isn't there, or loses the pin that spreads its load.
 
-## What can be checked
+**Leave out supports if you can.** Give every push on the part, from every neighbor, and they balance, as in the real thing. A support is stiffer than anything
+real, and makes a false peak at its rim. If the loads don't balance, it says by how much. A sideways push in a hole bears on one side, as a pin does.
 
-| | |
-|---|---|
-| `strength()`, `strength(legs)` | How many times over it holds before it yields, at each beam's weakest cut: pull, bending, shear and twist together, and bowing out, twisting or rolling over |
-| `breaking()` | The same on tearing apart, for rules that ask for both |
-| `bolts()`, `clamped()`, `welds()` | Every bolt and pin, and every weld. See below |
-| `moves(top) < 5 mm` | How far a part moves. `moves(rail at P, bunk at top, along: z)` is how far two places move apart: for a machine, where what counts is a gap staying the same. Give it both ends of the whole path, frame included |
-| `hold(lift) < 500 lb` | What has to hold a joint where it stands |
-| `support(feet) > 0 N` | The least that the ground pushes up: no foot leaves it |
-| `frequency() > 40 Hz`, `frequency() outside 1500..2100 rpm` | How it swings by itself: keep it clear of every speed that it runs at. It counts the parts' own mass, so an engine is a block with its `mass`, not a load |
-| `weight(...) < 20 lb` | |
+A push on the wrong face is the likeliest way to get this wrong, so look at where each landed before you believe the answer.
 
-Each is judged at its worst, over every case and pose and every end of every guess. One can be multiplied or divided: `check hold(hinge) / sums.lever within -15..15 N through hinge` asks that a lid stays where it's left. Any other sum goes
-in a calc sheet, with `solved()`.
+## Reading the answer
 
-## How a joint holds
+    Hard stop  132 MPa at bore.sides [6.1, 0, 12] mm  settled: 118 > 129 > 131 > 132
+               its loads move 0.21 mm
+               and 260 MPa right in a sharp corner at rib.front [40, 3, 8] mm, which only grows with a finer mesh
+    HOLDS  strength() > 1.5: 1.89
 
-    connect rail to leg: rigid
-    connect rail to leg: turns give                                  a stiffness: let give = guess 2..20 kN m/rad
-    connect rail to leg: pinned                                      free to bend, but the first one named can't spin about its own length
-    connect top to rail at screw: pinned, slides along y             a slotted screw
-    connect top to rail along: bears                                 rests on it: pushes, but never pulls or rubs
+It solves a rough mesh, makes it finer wherever the stress is high or might be, and goes on until the peak stops moving. There's nothing to set. Most parts take a few seconds.
 
-    connect arm to fork.cheek_*: joint swing                         as the assembly's own joint of that name
-    connect sleeve to post at sleeve.high, sleeve.low: joint lift    a slide, carried on two pads
-    connect link to crown at pin: hinge about x                      turns only about that axis
-    connect plate to post: bolted                                    at every bolt that the assembly puts through both
-    connect frame: welded                                            as its weldment says
-    connect leg to crown at bolts: pinned, bolt "3/8-16 grade 8" along x    judged as a bolt that isn't in the assembly
+- **its loads move** says how far the pushes travel, on average, as the part gives way. Stiffness is force over that. A press frame can be strong enough and still open too far to be of use.
+- **settled** means that the peak held still while the mesh around it got finer, and that nowhere else could be much higher. Starting from other meshes gave the
+  same peak within a few percent on nearly every part it was tried on.
+- **NOT SETTLED** gives the most that it could be. If a check holds even then, it holds. If not, it says `UNSURE`: read why it stopped. If it ran out of time, give it
+  longer with `--time 200`. If the stress *grows without end*, two surfaces only just touch there: let them overlap, or leave a gap. Otherwise, make the shape simpler.
+- **A sharp inner corner has no true stress.** Every finer mesh reads higher, forever. So the peak is read a little way from it, 0.4 of the thickness, where weld rules take their first reading too, and
+  the corner is named beside it. Then it's your call:
+  - *Usually ignore it,* if the metal can stretch, the load is steady, and the corner is only sharp because nobody drew its fillet. It yields a hair and evens out.
+  - *It's real,* if the load comes and goes many times (that's where cracks start), if the material is brittle, such as cast iron, or if it's the root of a weld. Draw the fillet that will really
+    be there, and test that. A fillet's stress is true, and it settles.
+- **Under a bolt's washer** the stress is named, and not counted: `bolts()` in the structural model judges what a bolt does to the metal round it.
+- **Past yield,** the numbers mean only "too much". Real metal bends and stops climbing.
+- **Compare it with a hand sum** away from the peak: force over area, or bending. If the two are far apart, a load is on the wrong face. Look with `--picture`.
 
-- **`joint NAME`** takes the axis from the assembly, in whatever pose it's solved, and works out the rest. Its pin is a `bolt` line on it, a part that's drawn through the holes, or
-  `joint swing, bolt "12 mm 8.8"` here. Name whole frames, `connect arms to base: joint swing`, and each side gets a hinge of its own where they meet. The pin is judged in shear and bending, and the lugs at their holes, as `bolts()`. If something has to move the joint, such as a hoist or a crank, and nothing in the model
-  holds it, `HOLD` says what that would take in each pose. That's a force along the slide or a moment about the pin, above nothing if it has to push the joint toward more. A catch that holds it farther
-  out, by a tail or a hook, loads the pin more, so connect that too, with `bears`.
-- **`bolted`** bolts each carry a push or a pull, and no bending. Two leave the parts free to turn about the line between them, which only the faces that they clamp can stop.
-- **`bolt`** goes with any joint but `bears`: `"M8 8.8"`, `"3/8-24 grade 5"`,
-  `"#10-24 grade 2"`, `"1/2-20 AN"`, or `"0.5 in grade 8"` for a smooth pin or shank. Without a grade it's taken as 8.8 or grade 5. A named thread is taken to cross the joint. Shear (at 60% of its strength) and pull are
-  judged on breaking together. If the holes are drawn, so is the metal round them: crushed, torn out to the nearest edge (AISC 360, J3), or stripped of its thread. A bolt through wood is judged by the NDS's yield formulas instead: ask for 4 there, not 2. `clamped()` asks for more: that the
-  joint neither slips nor opens, tightened no better than a wrench manages. Prying and uneven tightening aren't counted. A screw into wood is a hand sum: `gusset find lag`.
-- **Only `bears` and `rests` can let go.** Everything else also pulls. The command finds what really touches and prints
-  `LIFTS` for the rest. If nothing is left to hold the design, the case fails with "it tips over". `bears` pushes square to
-  the faces that meet. If it can't tell, give the way that the second part pushes the first, as in `bears along z`.
-- A load or support sits at its real place. If that's away from the part's middle line, the force also turns the part.
-- A reason on a line tells the command that you mean it, and silences its warnings about that line. The review still asks a person whether it's so.
+## What it doesn't do
 
-## Doing it well
+Metal, or plastic that's the same in every direction. Not wood: use a `.fem` file. Small movements, one part at a time, no contact between parts, no buckling (`fem` checks slender ones), no heat, no
+fatigue. A few percent off is normal, before counting what nobody knows about the loads.
 
-- **Sizing:** give the sizes that matter ranges, write a `check strength(PART)` for each and a `check weight(...)`, and then `need DESIGN SIZE`, one at a time. To try stock sizes together,
-  write a short script (below).
-- **Guesses:** a check *holds*, *fails*, or *depends* on the guesses that it names, and then `need` says how good they must be. Report that, not a pass. Loads are usually the biggest guess, and a rule's minimum isn't the
-  real load.
-- **Supports and joints** hold no more than the real thing does. A pin with a little play can't resist bending, whatever its drawing says. Use `rests, grips` for feet on a floor: it says if
-  they'd need more friction than a floor has. If they push sideways, add a case where one end only `rests`, since floors get slippery. `pinned` is for a foot that's bolted down.
-- **Screws** count as stiff, with no play. Real ones give a little, so sideways loads on a row of them come out high. Screws into wood often decide a design that hangs on a wall: `--full` lists what each support must hold.
-- **A link between two lugs on one pin** is what `joint NAME` is for. By hand, pin it to both, and add `slides` along the pin to one of them, or they pry each other
-  apart with a force that isn't there. If the lugs are thin, use `turns 0.001 kN m/rad` instead, so that they don't take the link's twist.
-- **A frame of welded tubes** is a `.weld` file. One part that holds them all can't become beams.
-- **THINNEST** lists what works hardest, and what has weight to spare. With `--look`, a volume far from 100% means that the stand-in doesn't fit.
-- **Compare it with a hand sum** at the worst joint (`gusset guide calc`). Loads that take some working out belong there too, and this file uses them by name.
-
-A block, a lug or a hole's edge isn't judged here, and `fem` lists what it left out: `gusset guide solid`. Welds in detail, bought parts' ratings and fatigue are in `gusset guide fatigue`.
-
-## From a script
-
-Each command is a thin layer over `src/fem/stress.js`. Use it for what the commands don't do, such as trying stock sizes:
-
-```js
-import { stress } from "./src/fem/stress.js";
-const gear = await stress("designs/gear");                              // builds and measures it once
-for (const wall of [3.2, 4, 4.8]) {
-  const m = await gear.resize({ barrel_wall: wall });                   // the design's own sizes, in mm, or as "1/8 in" would be: "0.125 in". Changes no files
-  const checks = m.study().verdicts();                                  // over every guess
-  console.log(wall, checks.map((c) => c.verdict), m.weight("barrel"));  // N
-}
-const r = gear.with({ glued: "rigid" }).solve();                        // a value
-r.moves("legs"); r.factor("barrel"); r.part("crown", "Side");           // mm, factor, and everything that acts on a part
-```
-
-## What it leaves out
-
-- The strength of glue, tenons and screws, and stress at sharp corners. It says what a joint carries, not whether it holds.
-- Friction between parts, gaps, the ends of slots, large movements, yielding, impact and vibration.
-- A foot touches at the middle of its leg, not its edge, so a model tips a little sooner than the real thing.
-- Thin plates that wrinkle, and thin webs or flanges that you draw yourself, as in a bracket folded from sheet. Struts that bow or twist (EN 1993-1-1, 5.3.2), deep beams that roll over, and the walls of square tube (EN 1993-1-5) are covered.
-- Wood that crushes where something presses across its grain.
-- Plates near a screw are rough: the stress there depends on the grid. Look at the wider pattern.
-- For wood, splitting. Its shear and cross-grain figures are typical ones unless you give them.
+It needs [Gmsh](https://gmsh.info) to make its mesh, which `npm install` brings along. How it works, and how it was checked, is in `validation/README.md`.

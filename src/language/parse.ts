@@ -44,7 +44,7 @@ export type Statement = { line: number } & (
     }
   | { is: "open"; what: string }
   | { is: "decided"; what: string; by: string; why: string }
-  // In a stress model, and in a test of one solid part. `inside` is whether it's indented, under a case
+  // In a structural model, and in a test of one solid part. `inside` is whether it's indented, under a case
   | { is: "idealize"; group: Tree[]; as: "beam" | "plate" | "block"; named: Record<string, Tree> }
   | { is: "ignore"; group: Tree[]; why: string }
   | { is: "connect"; a: Tree[]; b: Tree[]; along: boolean; at?: Tree[]; how: How[]; why: string; inside: boolean }
@@ -73,7 +73,7 @@ export type Statement = { line: number } & (
   | { is: "example"; named: Record<string, Tree>; value: Tree; of?: string; why: string }
 );
 
-const KINDS = ["part", "weldment", "assembly", "brief", "calc", "fem", "solid", "handbook"] as const;
+const KINDS = ["part", "weldment", "assembly", "brief", "calc", "fem", "stress", "handbook"] as const;
 export type File = {
   kind: (typeof KINDS)[number];
   title: string;
@@ -299,7 +299,7 @@ const SHEET: Record<string, Line> = {
   },
 };
 
-// ---------- A stress model, and a test of one solid part ----------
+// ---------- A structural model, and a test of one solid part ----------
 /** Several parts, or places: legs, *_rails except legs[2], back_rail. All that comes after "except" is left out. */
 function group(r: Reader): Tree[] {
   const { line } = r.here,
@@ -360,8 +360,7 @@ function pushes(r: Reader): Push[] {
     if (r.take("toward")) all.push({ line, amount, toward: r.product() });
     else if (r.take("about")) all.push({ line, amount, about: r.product() });
     else if (w.is === "name" && WAYS.includes(w.value)) all.push({ line, amount, toward: r.one() });
-    else if (amount.is === "list") all.push({ line, amount });
-    else throw new Fault(line, "Say which way, as in: 200 lb down, 50 N toward x, 20 N m about z, or all three at once: [0, 0, -500] N");
+    else all.push({ line, amount }); // all three at once, as a list or by a name
   } while (r.take(","));
   return all;
 }
@@ -401,7 +400,7 @@ const STRESS: Record<string, Line> = {
   case: case_,
   load,
   allowance,
-  use: (r, line) => ({ line, is: "use", name: "", file: r.name("a stress model"), named: {} }),
+  use: (r, line) => ({ line, is: "use", name: "", file: r.name("a structural model"), named: {} }),
   idealize: (r, line) => {
     const g = group(r);
     r.need("as");
@@ -460,7 +459,7 @@ const SOLID: Record<string, Line> = {
   part: (r, line) => ({ line, is: "tests", group: group(r) }),
   loads: (r, line) => {
     r.need("from");
-    const from = path(r, "a stress model").replace(/\.fem$/, "");
+    const from = path(r, "a structural model").replace(/\.fem$/, "");
     return { line, is: "loads", from, ...(r.take(",") && (r.need("case"), { only: r.quoted() ?? "" })) };
   },
 };
@@ -520,7 +519,7 @@ const LINES: Record<File["kind"], Record<string, Line>> = {
   brief: SHEET,
   calc: SHEET,
   fem: STRESS,
-  solid: SOLID,
+  stress: SOLID,
   handbook: HANDBOOK,
 };
 /** What names something straight away, as in rail = tube(...). */

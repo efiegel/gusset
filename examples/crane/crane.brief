@@ -1,0 +1,8 @@
+brief "Lifts half a ton anywhere within 9 ft of its post"
+
+check distance(boom.back, boom.hook, along: y) > 108 in
+check boom.hook[2] > 8 ft "A pallet, slings and a chain hoist fit under it"
+check high() < 10.5 ft "Under the shop's roof beams"
+check weight(boom.*) < 500 lb "The forklift that puts it up"
+open "What are the anchors, and what is the floor? Each has to hold what the review's supports say, and nothing here judges concrete."
+open "Will it be turned away from the wall? It's drawn fixed: it doesn't swing."

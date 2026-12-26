@@ -20,7 +20,7 @@ const folderOf = (files: Record<string, string>) => {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
   return folder;
 };
-/** What each check of a design's stress model comes to, by kind. */
+/** What each check of a design's structural model comes to, by kind. */
 const judged = async (files: Record<string, string>): Promise<Record<string, number>> => {
   const { runs } = (await stress(folderOf(files))).study();
   return Object.fromEntries(runs[0].result.checks().map((c: { kind: string; value: number }) => [c.kind, c.value]));
@@ -42,11 +42,7 @@ test("A section's shear centre and warping, against the AISC tables", () => {
 test("A short beam fails in its web, not by bending", async () => {
   const { strength } = await judged({
     "main.part": `part "Girder"\nmaterial "A992"\nbeam = bar([[0, 0, 0], [1000, 0, 0]], section("W8x18"), up: z)`,
-    "s.fem":
-      `fem "Load near a support"\nidealize main as beam (pieces: 40)\ngravity off\nsupport main at [0, 0, 0]: pinned\nsupport main at [1000, 0, 0]: hold y, z\nsupport main at [0, 0, 0]: hold turn x\ncase "Foot"\n  load main at [150, 0, 0]: 300 kN down\ncheck strength() > 1.67`.replaceAll(
-        "main",
-        "Girder",
-      ),
+    "s.fem": `fem "Load near a support"\nidealize main as beam (pieces: 40)\ngravity off\nsupport main at [0, 0, 0]: pinned\nsupport main at [1000, 0, 0]: hold y, z\nsupport main at [0, 0, 0]: hold turn x\ncase "Foot"\n  load main at [150, 0, 0]: 300 kN down\ncheck strength() > 1.67`,
   });
   // VQ / It at mid height, by hand: Q 8.375 in3, I 60.9 in4, web 0.23 in, and 255 kN beside the support
   near(strength, 345 / ((Math.sqrt(3) * 255000 * 8.375) / (60.9 * 0.23) / IN ** 2), 0.03, "factor");
@@ -56,7 +52,7 @@ test("A hole weakens a strap wherever it is", async () => {
   for (const x of [125, 146, 160, 333]) {
     const { strength, breaking } = await judged({
       "main.part": `part "Strap"\nmaterial "mild steel"\nbar1 = extrude(rect(500, 40, center: [250, 0]) on xy, 5)\nh = hole(bar1.top, at: [${x}, 0], d: 20)`,
-      "s.fem": `fem "Pull"\nidealize Strap as beam\ngravity off\nsupport Strap at [0, 0, 2.5]: fixed\ncase "Pull"\n  load Strap at [500, 0, 2.5]: [30, 0, 0] kN\ncheck strength() > 1.5\ncheck breaking() > 2`,
+      "s.fem": `fem "Pull"\nidealize main as beam\ngravity off\nsupport main at [0, 0, 2.5]: fixed\ncase "Pull"\n  load main at [500, 0, 2.5]: [30, 0, 0] kN\ncheck strength() > 1.5\ncheck breaking() > 2`,
     });
     near(strength, 250 / (30000 / (20 * 5)), 0.02, `hole at ${x}, yielding`);
     near(breaking, 400 / (30000 / (20 * 5)), 0.02, `hole at ${x}, breaking`);
@@ -66,7 +62,7 @@ test("A hole weakens a strap wherever it is", async () => {
 test("A channel loaded through its middle twists, and its flanges bend for it", async () => {
   const { strength } = await judged({
     "main.part": `part "Arm"\nmaterial "A36"\nb = bar([[0, 0, 0], [1000, 0, 0]], section("C6x8.2"), up: z)`,
-    "s.fem": `fem "Channel"\nidealize Arm as beam\ngravity off\nsupport Arm at left: fixed\ncase "Tip"\n  load Arm at right: 5 kN down\ncheck strength() > 1.5`,
+    "s.fem": `fem "Channel"\nidealize main as beam\ngravity off\nsupport main at left: fixed\ncase "Tip"\n  load main at right: 5 kN down\ncheck strength() > 1.5`,
   });
   // 70 MPa from bending, and 75 to 100 from the flanges bending as 141 N m of twist is held at the wall
   assert.ok(strength > 250 / 175 && strength < 250 / 143, `${strength}`);
@@ -75,7 +71,7 @@ test("A channel loaded through its middle twists, and its flanges bend for it", 
 test("A thin angle fails by twisting, and a thin tube by wrinkling", async () => {
   const strut = (what: string, material: string, long: number, load: number) => ({
       "main.part": `part "Strut"\nmaterial "${material}"\na = bar([[0, 0, 0], [${long}, 0, 0]], section("${what}"), up: z)`,
-      "s.fem": `fem "Strut"\nidealize Strut as beam\ngravity off\nsupport Strut at left: pinned\nsupport Strut at left: hold turn x\nsupport Strut at right: hold y, z\nsupport Strut at right: hold turn x\ncase "Squeeze"\n  load Strut at right: ${load} kN left\ncheck strength() > 2`,
+      "s.fem": `fem "Strut"\nidealize main as beam\ngravity off\nsupport main at left: pinned\nsupport main at left: hold turn x\nsupport main at right: hold y, z\nsupport main at right: hold turn x\ncase "Squeeze"\n  load main at right: ${load} kN left\ncheck strength() > 2`,
     }),
     angle = await judged(strut("L 2x2x1/8", "6061-T6", 400, 30));
   // GJ / I0 for the perfect strut is 108 MPa, and it's squeezed to 96
@@ -155,7 +151,7 @@ test("Bolts that can't be put in, or tightened", async () => {
 test("Only a strength check judges a part's strength", async () => {
   const files = {
     "main.part": `part "Rod"\nmaterial "mild steel"\nb = bar([[0, 0, 0], [500, 0, 0]], rect(20, 20), up: z)`,
-    "s.fem": `fem "Rod"\nidealize Rod as beam\nsupport Rod at left: fixed\ncase "Tip"\n  load Rod at right: 2 kN down\ncheck moves() < 100 mm`,
+    "s.fem": `fem "Rod"\nidealize main as beam\nsupport main at left: fixed\ncase "Tip"\n  load main at right: 2 kN down\ncheck moves() < 100 mm`,
   };
   const r = await review(openDesign(folderOf(files)));
   assert.ok(r.unseen.includes("its strength"), r.unseen.join());
@@ -167,7 +163,7 @@ test("A tube with a hole at its very middle is still a tube", async () => {
   const at = async (hole: string) => {
     const folder = folderOf({
       "main.part": `part "Arm"\nunits in\nmaterial "A500-C"\ntube = extrude(section("HSS 2.5x1.5x1/8") on xy, 36)\n${hole}`,
-      "a.fem": `fem "Arm"\nunits in\ngravity off\nidealize Arm as beam\nsupport Arm at bottom: fixed\ncase "Twisted"\n  load Arm at top: 150 ft lb about z\ncheck strength() > 1`,
+      "a.fem": `fem "Arm"\nunits in\ngravity off\nidealize main as beam\nsupport main at bottom: fixed\ncase "Twisted"\n  load main at top: 150 ft lb about z\ncheck strength() > 1`,
     });
     return (await stress(folder)).study().verdicts()[0].worst.value;
   };
