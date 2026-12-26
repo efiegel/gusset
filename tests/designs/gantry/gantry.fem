@@ -11,8 +11,8 @@ ignore hoist "Included in the 75 lb equipment allowance at the load point"
 
 connect rail to shoes[0] at shoes[0].upper: rigid "Welded flange and web stiffeners"
 connect rail to shoes[1] at shoes[1].upper: rigid "Welded flange and web stiffeners"
-connect shoes[0] to caps[0] at shoes[0].bolt_group: pinned, bolt 1/2-13 grade 5 up 120 ksi "Four A325 bolts. Solver can assign compression directly to bolts, which represents contact only."
-connect shoes[1] to caps[1] at shoes[1].bolt_group: pinned, bolt 1/2-13 grade 5 up 120 ksi "Four A325 bolts. Solver can assign compression directly to bolts, which represents contact only."
+connect shoes[0] to caps[0] at shoes[0].bolt_group: pinned, bolt "1/2-13 grade 5" (strength: 120 ksi) along up "Four A325 bolts. Solver can assign compression directly to bolts, which represents contact only."
+connect shoes[1] to caps[1] at shoes[1].bolt_group: pinned, bolt "1/2-13 grade 5" (strength: 120 ksi) along up "Four A325 bolts. Solver can assign compression directly to bolts, which represents contact only."
 connect caps[0] to posts[0] at caps[0].bottom: rigid
 connect caps[1] to posts[1] at caps[1].bottom: rigid
 connect posts[0] to spreaders[0] at posts[0].bottom: rigid
@@ -86,6 +86,6 @@ case "Unloaded shop push"
   support wheels[3] at wheels[3].ground: rests, grips
   load posts[1] at [65 inch, 0, 42 inch]: side front
 allowance 0.8 "Elastic member screening reserve for residual stresses and fabrication. Connection strength is separate"
-check strength(rail, posts, bases) >= 2
+check strength(rail, posts, bases) > 2
 check moves(rail) < 0.30 inch
-check bolts >= 3
+check bolts() > 3

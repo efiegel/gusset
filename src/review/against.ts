@@ -1,19 +1,28 @@
 // A design beside an earlier copy of it: what grew, which limits moved, and which questions went away.
 import { measures } from "../assembly/measures.ts";
 import { build, type Built, type Design } from "../design.ts";
-import { calc, calcs } from "../hand/calc.ts";
-import { briefs, judge } from "./brief.ts";
+import { calc, calcs } from "../calc/calc.ts";
+import { briefs, judge, type Decided } from "./brief.ts";
 
 type Check = { text: string; got: string; why: string };
 /** `was` without `now` is gone, and `now` without `was` is new. */
 export type Change = { was?: Check; now?: Check };
-export type Side = { built: Built; parts: number; grams: number; /** Overall, in mm. */ across: number[]; checks: Check[]; open: string[] };
+export type Side = {
+  built: Built;
+  parts: number;
+  grams: number;
+  /** Overall, in mm. */ across: number[];
+  checks: Check[];
+  open: string[];
+  decided: Decided[];
+};
 export type Against = {
   was: Side;
   now: Side;
   checks: Change[];
   gone: string[];
   asked: string[];
+  decided: Decided[];
   sizes: { name: string; was: number; now: number; length: boolean }[];
 };
 
@@ -30,6 +39,7 @@ async function side(design: Design): Promise<Side> {
       }),
       checks: [],
       open: [],
+      decided: [],
     };
   const add = (checks: Check[], open: string[]) => {
     out.checks.push(...checks.map(({ text, got, why }) => ({ text, got, why })));
@@ -38,6 +48,7 @@ async function side(design: Design): Promise<Side> {
   for (const name of briefs(design.folder)) {
     const b = await judge(design, built, name);
     add(b.checks, b.open);
+    out.decided.push(...b.decided);
   }
   for (const name of calcs(design.folder)) {
     const s = await calc(design.folder, name, built);
@@ -68,6 +79,7 @@ export async function against(design: Design, older: Design): Promise<Against> {
     checks,
     gone: was.open.filter((q) => !now.open.includes(q)),
     asked: now.open.filter((q) => !was.open.includes(q)),
+    decided: now.decided.filter((d) => !was.decided.some((o) => o.what === d.what && o.by === d.by)),
     sizes: now.built.sizes.flatMap((s) => {
       const o = was.built.sizes.find((o) => o.name === s.name);
       return o && Math.abs(o.value - s.value) > 1e-6 ? [{ name: s.name, was: o.value, now: s.value, length: s.kind === "length" }] : [];

@@ -4,6 +4,7 @@ import type { Frame } from "../language/evaluate.ts";
 import type { Point } from "../language/shapes.ts";
 import { dot } from "../language/shapes.ts";
 import { Builder, type Tag } from "./build.ts";
+import { flatten, type Flat } from "./flat.ts";
 import { point, type Shape } from "./engine.ts";
 import type { OcctKernel } from "occt-wasm";
 
@@ -40,13 +41,33 @@ export type SolidFacts = {
   frames: Record<string, Frame[]>;
   valid: boolean;
   pieces: number;
+  /** The piece to cut, if it's bent from sheet. */ flat?: Flat;
 };
 
-export function facts(k: OcctKernel, part: Part): { facts: SolidFacts; brep?: Uint8Array } {
+type Made = { facts: SolidFacts; brep?: Uint8Array };
+export const facts = (k: OcctKernel, part: Part): Made =>
+  factsOf(
+    k,
+    () => new Builder(k, part),
+    (b) =>
+      Object.fromEntries(Object.entries(part.frames).map(([name, f]) => [name, f.flatMap((o) => (o.is === "axis" ? b.axes(o) : [o]))])),
+    part.steps.some((s) => s.do === "add" && s.solid.is === "flange"),
+  );
+/** Pieces of one weldment as a single solid, as if the welds went right through. `by` moves a piece from its own axes to the first one's. */
+export const welded = (k: OcctKernel, pieces: { part: Part; by?: number[]; called: string }[]): Made =>
+  factsOf(k, () => {
+    const all = pieces.map((p) => ({ ...p, made: new Builder(k, p.part), own: p.part.steps.find((s) => s.do === "add")!.name })),
+      [first, ...rest] = all,
+      b = first.made.move(first.by, [first.own, first.called]);
+    for (const p of rest) b.weld(p.made, p.by, [p.own, p.called]);
+    return b;
+  });
+
+function factsOf(k: OcctKernel, make: () => Builder, framed: (b: Builder) => SolidFacts["frames"] = () => ({}), bent = false): Made {
   const mark = k.checkpoint(),
-    b = new Builder(k, part);
+    b = make();
   try {
-    const frames = Object.fromEntries(Object.entries(part.frames).map(([name, f]) => [name, f.is === "axis" ? b.axes(f) : [f]]));
+    const frames = framed(b);
     if (!b.solid) return { facts: { volume: 0, center: [0, 0, 0], low: [0, 0, 0], high: [0, 0, 0], frames, valid: true, pieces: 0 } };
     const { shape, tags } = b.solid,
       box = k.getBoundingBox(shape);
@@ -62,6 +83,7 @@ export function facts(k: OcctKernel, part: Part): { facts: SolidFacts; brep?: Ui
         frames,
         valid: sealed(m, volume),
         pieces: k.subShapeCount(shape, "solid"),
+        ...(bent && { flat: flatten(k, shape) }),
       },
       brep: k.toBREPBinary(shape),
     };

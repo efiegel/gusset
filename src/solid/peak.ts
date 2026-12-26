@@ -1,4 +1,5 @@
 // Reads one round's answer: where the stress peaks, how high it could be elsewhere, and whether it's settled.
+import type { Washer } from "./loads.ts";
 import type { Found } from "./look.ts";
 import { dot } from "../language/shapes.ts";
 import type { Mesh } from "./shape.ts";
@@ -36,7 +37,7 @@ export function judge(
     before = f.rounds.at(-1),
     round = f.rounds.push(p.top),
     risks: Risk[] = [];
-  Object.assign(f, { peak: p.top, at: p.at, corner: p.corner });
+  Object.assign(f, { peak: p.top, at: p.at, corner: p.corner, clamped: p.clamped });
   // Anywhere that might be the peak gets a closer look, not just the place that is
   let might = 0,
     sum = 0,
@@ -45,7 +46,7 @@ export function judge(
   const finerAt = (n: number) => current[n] * Math.min(0.5, SMOOTH / 1.5 / (near.bend[n] || 1e-9));
   for (const n of near.skin) {
     const h = current[n];
-    if (near.sharp[n] === 1 && h > 0.7 * keep) {
+    if (near.sharp[n] === 1 && !near.under[n] && h > 0.7 * keep) {
       // Tets this big can't show the stress that's `keep` away from a sharp corner. The corner itself reads what's truly about 0.6 of
       // a tet away (measured), and stress near a square corner falls with the distance to the power of 0.45 (Williams, 1952)
       const could = (mises(a.stress, n * 6) + 0.5 * a.doubt[n]) * ((0.6 * h) / keep) ** 0.45;
@@ -109,9 +110,17 @@ const ALONG = [
 
 /**
  * The nodes on the part's skin. `far` is how far each is from a sharp inner corner or the rim of a support, where stress has no true answer. `bend` is
- * how much the surface turns there from one side of a tet to the other, in radians. If that's a lot, the mesh doesn't have the part's true shape.
+ * how much the surface turns there from one side of a tet to the other, in radians. If that's a lot, the mesh doesn't have the part's true shape. Under a washer,
+ * `far` is short too: a bolt squeezes and bears on the metal there, and that's judged by the usual rules for bolts.
  */
-export function corners(m: Mesh, held: number[], keep: number, onto: (Onto | undefined)[] = [], loaded: Set<number> = new Set()) {
+export function corners(
+  m: Mesh,
+  held: number[],
+  keep: number,
+  onto: (Onto | undefined)[] = [],
+  loaded: Set<number> = new Set(),
+  washers: Washer[] = [],
+) {
   const { xyz, skins } = m,
     count = xyz.length / 3,
     bend = new Float64Array(count),
@@ -248,16 +257,27 @@ export function corners(m: Mesh, held: number[], keep: number, onto: (Onto | und
       far[n] = Math.min(far[n], Math.hypot(r[0] - t * d[0], r[1] - t * d[1], r[2] - t * d[2]));
     }
   }
-  return { skin, far, sharp, bend };
+  const under = new Uint8Array(count);
+  for (const { at, way, r } of washers)
+    for (const n of skin) {
+      const v = P(n).map((w, k) => w - at[k]),
+        h = dot(v, way),
+        off = Math.hypot(...v.map((w, k) => w - h * way[k]));
+      if (Math.abs(h) > 2 * r || off > 2 * r) continue;
+      far[n] = Math.min(far[n], (keep * off) / r);
+      if (off < r) under[n] = 1;
+    }
+  return { skin, far, sharp, bend, under };
 }
 
 /** The most stress on the skin that's at least `keep` from a sharp corner. Between nodes, it's read exactly that far away. */
-function peak(m: Mesh, a: Answer, { skin, far, sharp }: ReturnType<typeof corners>, keep: number) {
+function peak(m: Mesh, a: Answer, { skin, far, sharp, under }: ReturnType<typeof corners>, keep: number) {
   let top = 0,
     node = skin[0],
     at = [0, 0, 0],
     most = 0,
-    corner: number[] | undefined;
+    corner: number[] | undefined,
+    clamped = 0;
   const P = (n: number) => Array.from(m.xyz.subarray(n * 3, n * 3 + 3)),
     S = (n: number) => mises(a.stress, n * 6);
   for (const n of skin) {
@@ -268,7 +288,8 @@ function peak(m: Mesh, a: Answer, { skin, far, sharp }: ReturnType<typeof corner
         node = n;
         at = P(n);
       }
-    } else if (sharp[n] === 1 && s > most) {
+    } else if (under[n]) clamped = Math.max(clamped, s);
+    else if (sharp[n] === 1 && s > most) {
       most = s;
       corner = P(n);
     }
@@ -293,5 +314,5 @@ function peak(m: Mesh, a: Answer, { skin, far, sharp }: ReturnType<typeof corner
             at = P(x).map((c, k) => c + t * (P(y)[k] - c));
           }
         }
-  return { top, node, at, corner: corner && most > top * 1.02 ? { at: corner, reads: most } : undefined };
+  return { top, node, at, corner: corner && most > top * 1.02 ? { at: corner, reads: most } : undefined, clamped };
 }

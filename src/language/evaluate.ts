@@ -1,8 +1,25 @@
 // Works out the values in a design. Faces and edges stay names: only the engine knows where they are.
-import { Fault, UNITS } from "./words.ts";
+import { drawn } from "./units.ts";
+import { Fault } from "./words.ts";
 import { like, type Tree } from "./parse.ts";
 import { SECTIONS, section } from "./sections.ts";
-import { add, cross, dot, joined, moved, polygon, rect, size, slot, stroke, times, unit, type Area, type Point } from "./shapes.ts";
+import {
+  add,
+  cross,
+  crossed,
+  dot,
+  joined,
+  moved,
+  polygon,
+  rect,
+  size,
+  slot,
+  stroke,
+  times,
+  unit,
+  type Area,
+  type Point,
+} from "./shapes.ts";
 
 /** A point with directions. Joints, holes and sketches can sit on one. */
 export type Frame = { is: "frame"; at: Point; z: Point; x: Point };
@@ -20,7 +37,9 @@ export type Solid =
   /** `from` is where its start face is, and `to` its end. Either can be the lower one. `into` counts them into a face. */
   | { is: "extrude"; sketch: Sketch; from: number; to: number; into?: boolean }
   | { is: "revolve"; sketch: Sketch; about: Point }
-  | { is: "tube"; path: Point[] | Helix; r: number; inner: number; bend: number };
+  | { is: "tube"; path: Point[] | Helix; r: number; inner: number; bend: number }
+  /** A sheet's narrow edge, turned toward a direction. `long` is measured from where the outsides would meet, and `bend` is the inside radius. */
+  | { is: "flange"; on: Face; toward: Point; long: number; bend: number; turn: number };
 export type Value =
   | number
   | string
@@ -90,9 +109,12 @@ export const out = (f: Frame, p: Point) => add(add(times(f.x, p[0]), cross(f.z, 
 /** One file's names and units. Inside, numbers are in the file's own units. What comes out is in mm. */
 export class Scope {
   names = new Map<string, Value>();
+  /** What a name's amount is, where a unit says so: a length, an angle, a mass. */ kinds = new Map<string, string>();
+  /** The same, and for a size without a unit, what it's taken as. */ likely = new Map<string, string>();
+  /** Where each was named. */ lines = new Map<string, number>();
   mm: number;
   constructor(units: string) {
-    this.mm = UNITS[units][1];
+    this.mm = drawn(units)[1];
   }
 
   value = (t: Tree): Value => {
@@ -103,7 +125,7 @@ export class Scope {
     switch (t.is) {
       case "number": {
         if (!t.unit) return t.value;
-        const [kind, k] = UNITS[t.unit];
+        const [kind, k] = drawn(t.unit, t.line);
         return (t.value * k) / (kind === "length" ? mm : 1);
       }
       case "text":
@@ -154,7 +176,51 @@ export class Scope {
       case "call":
         return this.call(t);
     }
+    return wrong("That's for a stress model or a sheet, not for a shape.");
   };
+
+  /** What an amount is, by the units in it. Bare numbers could be anything, so they aren't judged. */
+  kind(t: Tree, likely = false): string | undefined {
+    const of = (o: Tree) => this.kind(o, likely),
+      either = (a: Tree, b: Tree) => of(a) ?? of(b);
+    switch (t.is) {
+      case "number":
+        return t.unit && drawn(t.unit, t.line)[0];
+      case "name":
+        return this.kinds.get(t.value) ?? (likely ? this.likely.get(t.value) : undefined);
+      case "minus":
+        return of(t.a);
+      case "range":
+        return either(t.from, t.to);
+      case "sum": {
+        if ("+-&".includes(t.sign)) return either(t.a, t.b);
+        const [a, b] = [t.a, t.b].map(of);
+        return a && b ? (t.sign === "/" && a === b ? undefined : "product") : t.sign === "/" && b ? "product" : (a ?? b);
+      }
+      case "call": {
+        const f = t.of.is === "name" ? t.of.value : "";
+        return ["asin", "acos", "atan", "atan2"].includes(f)
+          ? "angle"
+          : ["min", "max", "abs", "round", "floor", "ceil"].includes(f) && t.given[0]
+            ? of(t.given[0])
+            : undefined;
+      }
+    }
+    return undefined;
+  }
+  /** Every amount in a call that makes a shape is a length, but for a few. */
+  fits(t: Extract<Tree, { is: "call" }>) {
+    const f = t.of.is === "name" ? t.of.value : "",
+      look = (o: Tree, what: string, want = "length") => {
+        if (o.is === "list") return o.items.forEach((i, k) => look(i, what, what === "countersink" && k ? "angle" : want));
+        const got = this.kind(o);
+        if (got && got !== "product" && got !== want)
+          throw new Fault(o.line, `${f}() takes ${say(want)} ${what ? `for its ${what}` : "here"}, and this is ${say(got)}.`);
+      };
+    const say = (k: string) => (k === "angle" ? "an angle" : `a ${k}`);
+    t.given.forEach((o) => look(o, ""));
+    for (const [k, o] of Object.entries(t.named)) look(o, k, k === "angle" ? "angle" : "length");
+  }
 
   number(t: Tree | undefined, or?: number): number {
     if (!t) return or ?? NaN;
@@ -183,7 +249,17 @@ export class Scope {
         throw new Fault(t.line, `${kindOf(a)} ${t.sign} ${kindOf(b)} doesn't mean anything.`);
       };
     if (typeof a === "number" && typeof b === "number")
-      return t.sign === "+" ? a + b : t.sign === "-" ? a - b : t.sign === "*" ? a * b : t.sign === "/" ? a / b : wrong();
+      return t.sign === "+"
+        ? a + b
+        : t.sign === "-"
+          ? a - b
+          : t.sign === "*"
+            ? a * b
+            : t.sign === "/"
+              ? a / b
+              : t.sign === "^"
+                ? a ** b
+                : wrong();
     if (is(a, "area") && is(b, "area"))
       return t.sign === "*" || t.sign === "/"
         ? wrong()
@@ -228,6 +304,7 @@ export class Scope {
       if (!plan.named.includes(k))
         wrong(`${f}() has no "${k}:".${like(k, plan.named)}${plan.named.length ? ` It has ${plan.named.join(", ")}.` : ""}`);
     if (given.length < plan.given[0] || given.length > plan.given[1]) wrong(`${f}() is written ${plan.like}`);
+    this.fits(t);
     const n = (k: string | number, or?: number) => this.number(typeof k === "number" ? given[k] : named[k], or),
       long = (k: string | number, or?: number) => n(k, or) * mm;
     const one = <K extends string>(k: number, what: string, ...kinds: K[]) => {
@@ -257,7 +334,14 @@ export class Scope {
       case "rect":
         return area(rect(long(0), long(1), center, corner()));
       case "polygon":
-        return area(polygon(this.points(given[0]), corner()));
+        const corners = this.points(given[0]),
+          bad = crossed(corners);
+        if (bad)
+          throw new Fault(
+            t.line,
+            `This outline crosses itself: the side after corner ${bad[0]} meets the one after corner ${bad[1]}. List its corners in order, all the way round.`,
+          );
+        return area(polygon(corners, corner()));
       case "slot":
         return area(slot(times(this.point(given[0]), mm), times(this.point(given[1]), mm), long("width")));
       case "stroke":
@@ -265,7 +349,7 @@ export class Scope {
       case "section": {
         const name = this.value(given[0]);
         return typeof name === "string"
-          ? area(section(name) ?? wrong(`I don't know the section "${name}".${like(name, SECTIONS)} See them with: gusset catalog section`))
+          ? area(section(name) ?? wrong(`I don't know the section "${name}".${like(name, SECTIONS)} See them with: gusset find section`))
           : wrong(`section() is written ${plan.like}`);
       }
       case "ngon": {
@@ -337,6 +421,20 @@ export class Scope {
         const on: Frame = { is: "frame", at: ends[0], z, x: cross(unit(y), z) };
         return { is: "extrude", sketch: { is: "sketch", area, on }, from: 0, to: size(add(ends[1], ends[0], -1)) };
       }
+      case "flange": {
+        const r = long("bend", 0),
+          turn = n("angle", 90);
+        if (!named.bend || !named.toward || !(r > 0)) wrong(`flange() is written ${plan.like}`);
+        if (!(turn > 0 && turn < 180)) wrong("A flange turns by more than 0 and less than 180 deg.");
+        return {
+          is: "flange",
+          on: one(0, "a sheet's narrow edge face", "face"),
+          long: long(1),
+          toward: unit(this.point(named.toward)),
+          bend: r,
+          turn,
+        };
+      }
       case "helix":
         return { is: "helix", r: long("d") / 2, pitch: long("pitch"), turns: n("turns") };
       case "axis": {
@@ -374,6 +472,7 @@ export const CALLS: Record<string, { given: [number, number]; named: string[]; l
   revolve: { given: [1, 1], named: ["about"], like: "revolve(polygon([...]) on xz, about: z)" },
   tube: { given: [1, 1], named: ["d", "wall", "bend"], like: "tube([[0, 0, 0], [0, 0, 100]], d: 20, wall: 2)" },
   bar: { given: [2, 2], named: ["up"], like: `bar([[0, 0, 0], [0, 1200, 0]], section("W8x13"), up: z)` },
+  flange: { given: [2, 2], named: ["toward", "bend", "angle"], like: "flange(plate.right, 40, toward: z, bend: 2)" },
   helix: { given: [0, 0], named: ["d", "pitch", "turns"], like: "helix(d: 14, pitch: 6, turns: 3)" },
   axis: { given: [2, 2], named: [], like: "axis(bore, block.top)" },
   edges: { given: [0, 3], named: ["near"], like: "edges(block.top, block.sides)" },

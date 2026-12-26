@@ -9,10 +9,10 @@ import { partsOf } from "../src/assembly/parts.ts";
 import { build, fromFiles, moved, openDesign, readPose } from "../src/design.ts";
 import { stock } from "../src/geometry/stock.ts";
 import { readWeldment } from "../src/language/weldment.ts";
-import { judge } from "../src/review/brief.ts";
+import { briefs, judge } from "../src/review/brief.ts";
 import { against } from "../src/review/against.ts";
 import { review } from "../src/review/review.ts";
-import { stress } from "../src/strength/stress.js";
+import { stress } from "../src/fem/stress.js";
 
 const near = (got: number, want: number, within: number, what: string) =>
   assert.ok(Math.abs(got - want) <= within, `${what}: ${got}, expected ${want}`);
@@ -155,7 +155,7 @@ close far = ball(rod.b, arm.tip)`,
 test("A bent tube as a beam: a quarter circle, by Castigliano", async () => {
   const folder = folderOf({
     "main.part": `part "Hook"\nmaterial "mild steel"\nt = tube([[0, 0, 0], [0, 0, 500], [500, 0, 500]], d: 20, wall: 2, bend: 499.9)\nframe tip = [500, 0, 500]`,
-    "hook.fem": `fem "Hook"\nidealize Hook as beam (pieces: 40)\ngravity off\nsupport Hook at [0, 0, 0]: fixed\ncase "Pull"\n  load Hook at Hook.tip: 0.5 * 60 N down, 20 N down\ncheck moves < 100 mm`,
+    "hook.fem": `fem "Hook"\nidealize Hook as beam (pieces: 40)\ngravity off\nsupport Hook at [0, 0, 0]: fixed\ncase "Pull"\n  load Hook at Hook.tip: 0.5 * 60 N down, 20 N down\ncheck moves() < 100 mm`,
   });
   const I = (Math.PI / 64) * (20 ** 4 - 16 ** 4),
     down = (Math.PI * 50 * 500 ** 3) / (4 * 200000 * I),
@@ -172,7 +172,7 @@ lug_a = extrude(rect(40, 6, center: [300, 0]) on xy(-20), 40)
 guard = tube([[0, 150, 0], [100, 150, 0]], d: 10)`,
     "tee.fem":
       `fem "Tee"\nidealize * as beam\nidealize lug_* as block\nignore guard "It carries nothing"\nconnect * to *: rigid\ngravity off
-support rail at [0, -200, 0], [0, 200, 0]: fixed\ncase "Twist"\n  load lug_a at [300, 0, 0] + [0, 0, 0]: 10 N m about [1, 0, 0]\ncheck strength >= 1`.replace(
+support rail at [0, -200, 0], [0, 200, 0]: fixed\ncase "Twist"\n  load lug_a at [300, 0, 0] + [0, 0, 0]: 10 N m about x\ncheck strength() > 1`.replace(
         " + [0, 0, 0]",
         "",
       ),
@@ -197,7 +197,9 @@ check gap(load, board) > 49 mm
 check tall() < 100 mm "Fits under the sill"
 check center()[2] within -60..-40
 check long < 500
-open "Which wall?"`,
+open "Which wall?"
+decided "It's painted" by "Sam" "The room is damp"
+decided "One post, not two" "Two hit the pipe"`,
   });
   const r = await review(openDesign(folder)),
     brief = r.sections[0].items;
@@ -209,6 +211,8 @@ open "Which wall?"`,
     .items.map((i) => i.text)
     .join("\n");
   assert.match(asks, /Which wall\?/);
+  assert.match(asks, /The designer decided: One post, not two/);
+  assert.doesNotMatch(asks, /painted/, "a person has already said so");
   assert.match(asks, /strong enough/);
   assert.match(asks, /long \(main.asm\)/, "a range with no reason");
 });
@@ -223,7 +227,7 @@ test("Beside an earlier copy: what grew, which limits moved, and which questions
         }),
       ),
     r = await against(
-      shelf(800, `check weight() < 9 kg\ncheck tall() < 20 mm\ncheck long > 700\nopen "What color?"`),
+      shelf(800, `check weight() < 9 kg\ncheck tall() < 20 mm\ncheck long > 700\nopen "What color?"\ndecided "The long wall" by "Sam"`),
       shelf(400, `check weight() < 4 kg "One hand"\ncheck deep() < 200 mm\ncheck tall() < 20 mm\nopen "Which wall?"\nopen "What color?"`),
     );
   assert.ok(Math.abs(r.now.grams / r.was.grams - 2) < 1e-9);
@@ -242,17 +246,17 @@ test("Beside an earlier copy: what grew, which limits moved, and which questions
       [undefined, "long > 700"],
     ],
   );
-  assert.deepEqual([r.gone, r.asked], [["Which wall?"], []]);
+  assert.deepEqual([r.gone, r.asked, r.decided], [["Which wall?"], [], [{ what: "The long wall", by: "Sam", why: "" }]]);
   assert.deepEqual(r.sizes, [{ name: "long", was: 400, now: 800, length: true }]);
 });
 
-test("Beside a design in inches, a bare number is never taken for mm", async () => {
+test("Beside a design in inches, a bare number is in the design's unit", async () => {
   const files = {
       "main.asm": `assembly "Slide"\nunits in\nuse bed\nuse table\njoint slide = prismatic(bed.way, table.way, -4..4, at: 0)`,
       "bed.part": `part "Bed"\nunits in\nmaterial "mild steel"\nb = extrude(rect(20, 4) on xy, -1)\nframe way = [0, 0, 0] along x`,
       "table.part": `part "Table"\nunits in\nmaterial "mild steel"\nb = extrude(rect(4, 4) on xy, 1)\nframe way = [0, 0, 0] along x`,
       "a.brief": `brief "Slides"\ncheck wide(bed) within 19..21\ncheck wide(bed) > wide(table)`,
-      "a.fem": `fem "Bed"\nidealize bed as beam\nidealize table as block\nconnect table to bed: rigid\ncase "Push"\n  support bed at [-9, 0, -0.5]: fixed\n  load table: 10 lb down\ncheck strength >= 1`,
+      "a.fem": `fem "Bed"\nidealize bed as beam\nidealize table as block\nconnect table to bed: rigid\ncase "Push"\n  support bed at [-9, 0, -0.5]: fixed\n  load table: 10 lb down\ncheck strength() > 1`,
     },
     folder = folderOf(files),
     design = openDesign(folder);
@@ -266,9 +270,11 @@ test("Beside a design in inches, a bare number is never taken for mm", async () 
       ["holds", "20 in"],
     ],
   );
-  await assert.rejects(async () => (await stress(folder)).solve(), /counts in inches, so say what \[-9, 0, -0.5\] is in/);
-  const said = folderOf({ ...files, "a.fem": files["a.fem"].replace("-0.5]:", "-0.5] in:") });
-  assert.ok((await stress(said)).solve().cases[0].parts.bed.factor > 1);
+  // In a stress model it's in the design's unit too
+  const said = folderOf({ ...files, "a.fem": files["a.fem"].replace("-0.5]:", "-0.5] in:") }),
+    [one, two] = await Promise.all([folder, said].map(async (f) => (await stress(f)).solve().cases[0].parts.bed.factor));
+  assert.ok(one > 1);
+  assert.equal(one, two);
 });
 
 test("What's easy to forget: a part in pieces, one that touches nothing, and what nobody checked", async () => {
@@ -305,4 +311,101 @@ test("The kart in the examples fits, and does what its brief asks", async () => 
     [],
   );
   assert.deepEqual([await clashes(built), await loose(built), built.problems], [[], [], []]);
+});
+
+test("Something that moves is judged in each of its poses", async () => {
+  const folder = folderOf({
+      "main.asm": `assembly "Crank arm"\nuse wall\nuse arm\njoint swing = revolute(wall.pin, arm.pin, -90..0 deg, at: -90 deg)\npose out(swing: 0 deg)`,
+      "wall.part": `part "Wall"\nmaterial "A36"\nb = extrude(rect(20, 100, center: [-10, 0]) on xy, 20)\nframe pin = [0, 0, 10] along -y`,
+      "arm.part": `part "Arm"\nmaterial "A36"\nb = bar([[0, 0, 0], [500, 0, 0]], rect(20, 20), up: z)\nframe pin = [0, 0, 0] along -y\nframe tip = [500, 0, 0]`,
+      "reach.brief": `brief "Reaches out"\ncheck distance(wall.pin, arm.tip) within 499..501\ncheck high(arm) > 5 when out "It's level then"\ncheck low(arm) > -1 when out`,
+      "arm.fem": `fem "Arm"\nidealize arm as beam\nignore wall\nsupport arm at arm.pin: fixed\ngravity off\nposes drawn, out\ncase "Hangs"\n  load arm at arm.tip: 100 N down\ncheck strength() > 2`,
+    }),
+    r = await review(openDesign(folder)),
+    by = (title: RegExp) => r.sections.find((s) => title.test(s.title))!.items.map((i) => [i.says, Number.parseFloat(i.got!)]);
+  assert.deepEqual(
+    by(/brief/).map(([says]) => says),
+    ["holds", "holds", "holds"],
+  );
+  // Hanging straight down it's only pulled: 100 N on 400 mm2. Held out level it's bent: 50 N m on 20^3 / 6 mm3
+  const [[, out]] = by(/arm\.fem$/) as [string, number][];
+  assert.ok(Math.abs(out / (250 / (50000 / (20 ** 3 / 6))) - 1) < 0.05, `${out}`);
+  assert.match(r.sections.find((s) => /arm\.fem$/.test(s.title))!.items[0].got!, /, out$/);
+  assert.doesNotMatch(
+    r.sections
+      .at(-1)!
+      .items.map((i) => i.text)
+      .join(),
+    /only as drawn/,
+  );
+});
+
+test("A pose, and a brief, reach into an assembly further in", async () => {
+  const files = {
+      "main.asm": `assembly "Mill"\nunits in\nuse cart\nuse box = block\nput box.at on [0, 0, -2]\npose up(cart.lift: 5 in)`,
+      "cart.asm": `assembly "Cart"\nunits in\nuse base = block\nuse head = block\njoint lift = prismatic(base.top, head.at, 0..5 in)`,
+      "block.part": `part "Block"\nunits in\nsize long = 4\nmaterial "A36"\nb = extrude(rect(long, 2) on xy, 1)\nframe at = [0, 0, 0]\nframe top = [0, 0, 1]`,
+      "man.part": `part "Someone"\nunits in\nstands for "Whoever leans on it"\nmass 180 lb\nb = extrude(rect(9, 9) on xy, 1)\nframe at = [0, 0, 0]`,
+    },
+    lean = { ...files, "cart.asm": `${files["cart.asm"]}\nuse man\nput man.at on base.top + [20, 0, 0]` },
+    folder = folderOf({
+      ...lean,
+      "a.brief": `brief "Goes up"\ncheck high(cart.head) within 6.9..7.1 when up\ncheck cart.base.long within 3.9..4.1\ncheck right(cart.*) < 2.1 "Not whoever leans on it"`,
+    }),
+    [{ items }] = (await review(openDesign(folder))).sections;
+  assert.deepEqual(
+    items.map((i) => i.says),
+    ["holds", "holds", "holds"],
+  );
+  const posed = (pose: string) =>
+    build(fromFiles({ ...files, "main.asm": files["main.asm"].replace("cart.lift: 5 in", pose) }), { pose: "up" });
+  await assert.rejects(posed("cart.lift: 5"), /In main\.asm, line 6: Say what cart\.lift is in/);
+  await assert.rejects(posed("cart.lifts: 5 in"), /There's no joint called lifts\. Joints: lift\./);
+});
+
+test("A part turned over goes on by the same put, left for right", async () => {
+  const at = async (mirror: string) => {
+    const { bodies } = await build(
+      fromFiles({
+        "main.asm": `assembly "Pair"\nuse post\nuse ear(mirror: ${mirror})\nput ear.foot on post.top`,
+        "post.part": `part "Post"\nmaterial "A36"\nb = extrude(rect(4, 4) on xy, 10)\nframe top = [0, 0, 10]`,
+        // Reaches to the right and to the back
+        "ear.part": `part "Ear"\nmaterial "A36"\nb = extrude(rect(20, 6, center: [10, 3]) on xy, 5)\nframe foot = [0, 0, 0]`,
+      }),
+    );
+    return moved(bodies[1].matrix, bodies[1].solid.center).map(Math.round);
+  };
+  assert.deepEqual(await at("x"), [-10, 3, 13]);
+  assert.deepEqual(await at("y"), [10, -3, 13]);
+});
+
+test("A mistake says which file and line it's in", async () => {
+  const files = { "main.part": `part "Block"\nmaterial "A36"\nb = extrude(rect(4, 2) on xy, 1)` };
+  assert.throws(() => fromFiles({ "main.part": `${files["main.part"]}\nzork` }), /In main\.part, line 4: /);
+  const folder = folderOf({ ...files, "a.brief": `brief "Fits"\n\ncheck widde() < 5`, "sums.calc": `calc "Sums"\nlet a = 3 mm + 2 N` }),
+    { sections } = await review(openDesign(folder));
+  assert.match(sections.find((s) => /brief/.test(s.title))!.items[0].got!, /^In a\.brief, line 3: /);
+  assert.match(sections.find((s) => /calc/.test(s.title))!.items[0].got!, /^In sums\.calc, line 2: /);
+});
+
+test("One assembly of a design by itself, with checks of its own", async () => {
+  const folder = folderOf({
+      "main.asm": `assembly "Mill"\nuse bed\nuse head\nput head.seat on bed.top`,
+      "head.asm": `assembly "Head"\nuse arm\nframe seat = arm.root\nput arm.root on [0, 0, 0]`,
+      "arm.part": `part "Arm"\nmaterial "A36"\nb = extrude(rect(20, 20) on xy, 300)\nframe root = [0, 0, 0]`,
+      "bed.part": `part "Bed"\nmaterial "A36"\nb = extrude(rect(200, 200) on xy, 20)\nframe top = [0, 0, 20]`,
+      "head.brief": `brief "Head"\ncheck tall() < 250`,
+      "head-low.brief": `brief "Head, low"\ncheck low() > -1`,
+      "header.brief": `brief "The whole"\ncheck tall() < 500`,
+    }),
+    head = join(folder, "head.asm");
+  assert.deepEqual([briefs(head), briefs(folder)], [["head", "head-low"], ["header"]]);
+  assert.deepEqual(
+    (await build(openDesign(head))).bodies.map((b) => b.name),
+    ["arm"],
+  );
+  assert.equal((await review(openDesign(head))).fails, 1);
+  // The whole can't pass while a part of it fails its own
+  const own = (await review(openDesign(folder))).sections.find((s) => /On its own/.test(s.title))!;
+  assert.deepEqual([own.items[0].says, own.items[0].text], ["fails", "Head"]);
 });

@@ -1,7 +1,7 @@
 // Solid parts: against answers that are known, against CalculiX, and that it owns up when it isn't sure. How the rest was checked is in validation/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, exact, fromFiles, openDesign, type Body } from "../src/design.ts";
@@ -14,8 +14,8 @@ import { MID, tidied, type Mesh } from "../src/solid/shape.ts";
 import { Growing } from "../src/solid/grow.ts";
 import { Levels, room } from "../src/solid/levels.ts";
 import { prepare } from "../src/solid/solve.ts";
-import { land } from "../src/strength/isolate.ts";
-import { readTest, runTest } from "../src/strength/bench.ts";
+import { land } from "../src/fem/handed.ts";
+import { ready, solve as judge } from "../src/fem/solid.ts";
 
 const near = (got: number, want: number, within: number, what: string) =>
   assert.ok(Math.abs(got / want - 1) <= within, `${what}: ${got}, expected ${want}`);
@@ -62,6 +62,23 @@ test("A fillet", async () => {
   assert.ok(f.settled);
 });
 
+test("Bent, twisted, and pulled past a small fillet", async () => {
+  // Peterson's 3.463 times 10 MPa is for a thin plate. Started five times as fine, this one comes to 36.7
+  for (const [what, text, F, M, want, within] of [
+    ["bent", "b = extrude(rect(20, 30) on yz, -100..100)", 0, [0, 1e5, 0], (6 * 1e5) / (20 * 30 ** 2), 0.005],
+    ["twisted", "b = extrude(circle(d: 20) on yz, -60..60)", 0, [1e5, 0, 0], (Math.sqrt(3) * 16 * 1e5) / (Math.PI * 20 ** 3), 0.02],
+    ["1 mm fillet", step(1), 4000, [0, 0, 0], 36.7, 0.03],
+  ] as [string, string, number, number[], number, number][]) {
+    const body = await made(text),
+      ends = pull(body, F).map((l, i) => ({ ...l, moment: M.map((v) => (i ? v : -v)) })),
+      {
+        found: [f],
+      } = await solve(body, ends);
+    near(f.peak, want, within, what);
+    assert.ok(f.settled, what);
+  }
+});
+
 test("A sharp corner isn't the answer, and it's named", async () => {
   const body = await made(step(0)),
     {
@@ -99,11 +116,11 @@ test("A load that acts well off its face gets a note", async () => {
     const folder = mkdtempSync(join(tmpdir(), "gusset-"));
     writeFileSync(join(folder, "main.part"), 'part "Bar"\nmaterial "mild steel"\nb = extrude(rect(200, 20) on xy, 20)');
     writeFileSync(
-      join(folder, "pull.test"),
-      `test "Pull"\ncase "Pull"\n  load b.left at ${at}: [-1, 0, 0] kN\n  load b.right: [1, 0, 0] kN\ncheck moves < 0.5 mm`,
+      join(folder, "pull.solid"),
+      `solid "Pull"\ncase "Pull"\n  load b.left at ${at}: [-1, 0, 0] kN\n  load b.right: [1, 0, 0] kN\ncheck moves() < 0.5 mm`,
     );
     const design = openDesign(folder),
-      { notes, verdicts } = await runTest(design, await build(design), "pull");
+      { notes, verdicts } = await judge(design, await build(design), "pull");
     assert.deepEqual(
       verdicts.map((v) => [v.kind, v.ok]),
       [["moves", "holds"]],
@@ -302,20 +319,57 @@ test("A stray point in a mesh is left out, and never waited on", () => {
   assert.deepEqual([t.xyz.length, t.xyz[3], Array.from(t.skins[0])], [30, 10, [0, 1, 2, 4, 5, 6]]);
 });
 
-test("A test's text", () => {
-  const t = readTest(`test "Lug"
-part lug
-support base.bottom: hold z, x
+test("A solid's text", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "gusset-")),
+    read = async (text: string) => {
+      writeFileSync(join(folder, "a.solid"), text);
+      const design = openDesign(folder);
+      return ready(design, await build(design), "a");
+    };
+  writeFileSync(
+    join(folder, "main.part"),
+    'part "Lug"\nmaterial "mild steel"\nb = extrude(rect(40, 40) on xy, 20)\nbore = hole(b.top, at: [0, 0], d: 8)',
+  );
+  const t = await read(`solid "Lug"
+support b.bottom: hold z, x
 case "Pull"
-  load bore.sides: 200 lb up, 10 N toward [1, 0, 0] "the pin"
-  load lug.top at [1, 2, 3] within 8 mm: [0, 0, -5] N, [0, 2, 0] N m
+  load bore.sides: 200 lb up, 10 N toward x "the pin"
+  load b.top at [1, 2, 20] within 8 mm: [0, 0, -5] N, [0, 2, 0] N m
 allowance 0.7 "Weld heat"
-check strength >= 2`);
-  assert.deepEqual(t.supports[0].ways, [0, 2]);
-  near(t.cases[0].loads[0].force[2], 889.64, 1e-4, "pounds");
-  assert.deepEqual([t.cases[0].loads[0].force[0], t.cases[0].loads[1].moment, t.cases[0].loads[1].within], [10, [0, 2000, 0], 8]);
-  assert.throws(() => readTest(`test "x"\nload a.top: 5 N down`), /belongs to a case/);
-  assert.throws(() => readTest(`test "x"\ncase "y"\n  lod a.top: 5 N down`), /Did you mean "load"/);
+check strength() > 2`),
+    [one, two] = t.cases[0].loads;
+  assert.deepEqual([t.held[0].ways, t.keep, t.checks[0].limit], [[2, 0], 0.7, 2]);
+  near(one.force[2], 889.64, 1e-4, "pounds");
+  assert.deepEqual([one.force[0], two.moment, two.within], [10, [0, 2000, 0], 8]);
+  await assert.rejects(read(`solid "x"\nload b.top: 5 N down`), /belongs to a case/);
+  await assert.rejects(read(`solid "x"\ncase "y"\n  lod b.top: 5 N down`), /Did you mean "load"/);
+});
+
+test("Every copy's loads, read from the stress model", async () => {
+  // Two brackets carry a bar, one far nearer the load. Both are judged as one shape
+  const folder = mkdtempSync(join(tmpdir(), "gusset-"));
+  for (const [name, text] of Object.entries({
+    "main.asm":
+      'assembly "Rail"\nuse posts = post(copies: 2)\nuse bar\nput posts.foot on row([0, 0, 0], [400, 0, 0], count: 2)\nput bar.near on posts[0].top',
+    "post.part":
+      'part "Post"\nmaterial "mild steel"\nb = extrude(rect(20, 20) on xy, 100)\nframe foot = [0, 0, 0]\nframe top = [0, 0, 100]',
+    "bar.part":
+      'part "Bar"\nmaterial "mild steel"\nb = extrude(rect(420, 20, center: [200, 0]) on xy, 20)\nframe near = [0, 0, 0]\nframe far = [400, 0, 0]\nframe hook = [300, 0, 0]',
+    "rail.fem":
+      'fem "Rail"\ngravity off\nidealize bar as beam\nidealize posts as block\nconnect bar to posts at posts.top: pinned\nsupport posts at bottom: fixed\ncase "Hung"\n  load bar at bar.hook: 1 kN down\ncheck strength() > 3',
+    "post.solid": 'solid "Post"\npart posts\nloads from rail',
+  }))
+    writeFileSync(join(folder, name), text);
+  const design = openDesign(folder),
+    t = await ready(design, await build(design), "post");
+  assert.deepEqual(
+    t.cases.map((c) => c.name),
+    ["Hung, posts[0]", "Hung, posts[1]"],
+  );
+  const down = t.cases.map((c) => c.loads.find((l) => l.from === "bar")!.force[2]);
+  near(down[0], -250, 0.02, "a quarter on the far one");
+  near(down[1], -750, 0.02, "three quarters on the near one");
+  assert.equal(t.checks[0].limit, 3, "the model's own limit");
 });
 
 test("Where a neighbor's push lands", async () => {
@@ -331,4 +385,35 @@ test("Where a neighbor's push lands", async () => {
     const { at } = reach(m, i, m.faces[i].origin);
     assert.deepEqual(pick(m, nameOf(m, i, at)), [i]);
   }
+});
+
+test("Pieces of a weldment as one solid: the same as if they were made in one", async () => {
+  const load = (at: string) => `case "Down"\n  load post.top: 200 N down\nsupport ${at}: fixed\ncheck strength() > 1`,
+    peak = async (files: Record<string, string>) => {
+      const folder = mkdtempSync(join(tmpdir(), "gusset-"));
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
+      const design = openDesign(folder),
+        built = await build(design);
+      return { r: await judge(design, built, "a"), design, built };
+    },
+    head = `units mm\nmaterial "A36"\n`,
+    ends = `post = extrude(rect(20, 20, center: [190, 0]) on xy(10), 40)\nbore = hole(right.top, at: [120, 0], d: 8)`;
+  const two = await peak({
+      "main.weld": `weldment "Bar"\n${head}right = extrude(rect(100, 20, center: [150, 0]) on xy, 10)\npost = extrude(rect(20, 20, center: [190, 0]) on xy(10), 40)\nbore = hole(right.top, at: [120, 0], d: 8)\nspare = extrude(rect(100, 20, center: [-50, 0]) on xy(-200), 10)\nleft = extrude(rect(100, 20, center: [50, 0]) on xy, 10)\nframe tip = [200, 0, 5]`,
+      "a.solid": `solid "Two"\npart right, post, left\n${load("left.left")}`,
+    }),
+    one = await peak({
+      "main.part": `part "Bar"\n${head}right = extrude(rect(200, 20, center: [100, 0]) on xy, 10)\n${ends}`,
+      "a.solid": `solid "One"\n${load("right.left")}`,
+    });
+  const [a, b] = [two, one].map(({ r }) => r.look.found[0]);
+  assert.ok(Math.abs(a.peak / b.peak - 1) < 0.05, `${a.peak} and ${b.peak} MPa`);
+  assert.ok(Math.abs(a.moves! / b.moves! - 1) < 0.01, `${a.moves} and ${b.moves} mm`);
+  assert.deepEqual(two.r.judges, ["right", "post", "left"]);
+  // What isn't welded, or doesn't touch, isn't one solid
+  writeFileSync(
+    join(two.design.folder, "b.solid"),
+    `solid "Apart"\npart left, spare\n${load("left.left")}`.replace("post.top", "spare.top"),
+  );
+  await assert.rejects(judge(two.design, two.built, "b"), /don't all touch/);
 });

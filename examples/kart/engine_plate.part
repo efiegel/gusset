@@ -6,7 +6,8 @@ size thick = 8
 plate = extrude(rect(182, 216, center: [-37, 0], corner: 10) on xy, thick)
 // why: the engine slides 20 mm to tighten the chain
 slots = cut(repeat(slot([0, -10], [0, 10], width: 9), at: [[-40, -81], [40, -81], [-40, 81], [40, 81]]) on plate.top)
-clamps = hole(plate.top, at: [[-30, -60], [-80, -60], [-30, 60], [-80, 60]], d: 9)
+// why: flat heads, as the engine stands on them
+clamps = hole(plate.top, at: [[-30, -60], [-80, -60], [-30, 60], [-80, 60]], d: 9, countersink: [17, 90])
 frame seat = [0, 0, thick]
 frame under = [0, 0, 0]
 frame clamp_a = [-55, -60, 0]

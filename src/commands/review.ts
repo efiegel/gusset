@@ -2,14 +2,23 @@
 import { writeFileSync } from "node:fs";
 import { openDesign } from "../design.ts";
 import { review, type Item } from "../review/review.ts";
+import { beside } from "./against.ts";
 import { split, weight } from "./words.ts";
 
 export default async function run(args: string[]) {
   const {
       words: [folder, out],
-    } = split(args, [], "Use: gusset review FOLDER [out.md]"),
-    design = openDesign(folder),
-    r = await review(design),
+      opt,
+    } = split(
+      args,
+      ["against"],
+      `Use: gusset review DESIGN [out.md] [--full]      the file has everything in it. --full prints that here too
+     gusset review DESIGN --against OLDER        beside an earlier copy: what grew, which limits moved, which questions went away`,
+      ["full"],
+    ),
+    design = openDesign(folder);
+  if (opt.against) return (await beside(design, openDesign(opt.against), [folder, opt.against]), 0);
+  const r = await review(design),
     real = r.built.bodies.filter((b) => b.part.about.stands === undefined);
   const word: Record<Item["says"], string> = { holds: "HOLDS ", fails: "FAILS ", unsure: "UNSURE", asks: "OPEN  " },
     line = (i: Item) => `${i.text}${i.got ? `: ${i.got}` : ""}${i.why ? ` "${i.why}"` : ""}`,
@@ -22,10 +31,34 @@ export default async function run(args: string[]) {
       `${r.fails ? `${r.fails} FAIL` : `Nothing ${r.unseen.length ? "that was checked " : ""}fails`}${r.unsure ? `, ${r.unsure} UNSURE` : ""}. ${r.unseen.length ? `NOT CHECKED: ${r.unseen.join(" and ")}. ` : ""}${r.asks ? `${plural(r.asks, "question")} still open` : "Nothing is left open"}.`,
     ];
   console.log(`${r.title}: ${head.join("\n")}`);
-  for (const s of r.sections) {
-    if (!s.items.length) continue;
-    console.log(`\n${s.title}`);
-    for (const i of s.items) console.log(`  ${word[i.says]} ${line(i)}`);
+  const all = r.sections.flatMap((s) => s.items.map((i) => ({ ...i, of: s.title }))),
+    list = (title: string, items: Item[], show = line) => {
+      if (items.length) console.log(`\n${title}\n${items.map((i) => `  ${show(i)}`).join("\n")}`);
+    };
+  if (opt.full) for (const s of r.sections) list(s.title, s.items, (i) => `${word[i.says]} ${line(i)}`);
+  else {
+    for (const s of r.sections)
+      list(
+        s.title,
+        s.items.filter((i) => i.says === "fails" || i.says === "unsure"),
+        (i) => `${word[i.says]} ${line(i)}`,
+      );
+    const held = all.filter((i) => i.says === "holds"),
+      thin = held.filter((i) => i.room !== undefined).sort((a, b) => a.room! - b.room!);
+    list(`HOLDS: ${plural(held.length, "check")}${thin.length > 5 ? ". The five nearest to their limits:" : ""}`, thin.slice(0, 5), (i) => {
+      const { of } = i as Item & { of: string };
+      return `${line(i)}   (${of.replace(/^[^:]+: /, "")})`;
+    });
+    const asks = all.filter((i) => i.says === "asks"),
+      of = (about?: Item["about"]) => asks.filter((i) => i.about === about);
+    list("FOR A PERSON", of());
+    list(
+      of("guess").length ? `GUESSES. Is each of these right?` : "",
+      of("guess"),
+      (i) => `${i.text.replace(/(\S+) guesses that (.*)\. Is that right\?/, "$2   ($1)")}${i.why ? ` "${i.why}"` : ""}`,
+    );
+    if (of("decision").length)
+      console.log(`\n${plural(of("decision").length, "decision")} made without a person, with the reasons: --full, or in the brief.`);
   }
   console.log("\nESTIMATES, not proof. It can only check what's written down.");
   if (out) {

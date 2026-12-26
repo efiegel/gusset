@@ -119,3 +119,54 @@ drain = extrude(rect(4, 4, center: [6, 0]) on xy, 0.5)`,
   assert.match(words, /^Stand: foot$/m, "the hole is a thousandth of the plate");
   assert.doesNotMatch(words, /^Stand: post$|^Top$/m);
 });
+
+test("The handbook answers about sections and bolts, which have no rows of their own", () => {
+  const ask = (word) => spawnSync(process.execPath, [cli, "find", word], { encoding: "utf8" });
+  for (const word of ["section", "bolt", "6204"]) assert.equal(ask(word).status, 0, word);
+  assert.match(ask("bolt").stdout, /1\/2-13 grade 5/);
+  assert.equal(ask("unobtainium").status, 1);
+});
+
+test("A bent sheet lies flat at the size that its bends use up, with every hole in its place", async () => {
+  const { build, openDesign } = await import("../src/design.ts"),
+    folder = mkdtempSync(join(tmpdir(), "gusset-")),
+    tray = `part "Tray"
+material "A36"
+plate = extrude(rect(100, 200) on xy, 2)
+right = flange(plate.right, 40, toward: z, bend: 2)
+left = flange(plate.left, 40, toward: z, bend: 2)
+lip = flange(right.end, 15, toward: -x, bend: 2)
+back = flange(plate.back, 30, toward: -z, bend: 3, angle: 60 deg)
+side = hole(right.right, at: [30, 25], d: 8, depth: 5)`;
+  writeFileSync(join(folder, "main.part"), tray);
+  const [{ solid }] = (await build(openDesign(folder))).bodies,
+    { flat } = solid,
+    // By hand: what each bend uses up, and how far the outsides' corner is from where it starts
+    bend = (r, deg) => ((deg * Math.PI) / 180) * (r + 1 * Math.min(1, 0.65 + 0.5 * Math.log10(r / 2))),
+    back = (r, deg) => (r + 2) * Math.tan((deg * Math.PI) / 360),
+    [short, long] = [flat.wide, flat.high].sort((a, b) => a - b),
+    near = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, `${a}, expected ${b}`);
+  near(short, 100 + 3 * bend(2, 90) + 2 * (40 - back(2, 90)) + 15 - back(2, 90));
+  near(long, 200 + bend(3, 60) + 30 - back(3, 60));
+  assert.deepEqual(flat.bends.map((b) => [Math.round(b.turn), b.r, b.up]).sort(), [
+    [60, 3, false],
+    [90, 2, true],
+    [90, 2, true],
+    [90, 2, true],
+  ]);
+  // The hole is 25 up from the underside, and the bend takes the first 4 of that
+  const [hole] = flat.edges.filter((e) => e.is === "circle"),
+    lines = flat.bends.filter((b) => Math.abs(b.from[1] - b.to[1]) < 1e-6).map((b) => Math.abs(b.from[1] - hole.center[1]));
+  near(hole.r, 4);
+  assert.ok(
+    lines.some((d) => Math.abs(d - (25 - 4 + bend(2, 90) / 2)) < 1e-3),
+    `${lines}`,
+  );
+  // Its area is the metal's volume over its thickness, give or take what the bends stretch
+  assert.ok(Math.abs(flat.area / (short * 200 + 100 * (long - 200)) - 1) < 0.01);
+  const { stdout } = spawnSync(process.execPath, [cli, "export", folder, join(folder, "t.dxf"), "--only", "Tray"], { encoding: "utf8" });
+  assert.match(stdout, /4 bend lines/);
+  const text = readFileSync(join(folder, "t.dxf"), "utf8");
+  assert.equal(text.match(/^LINE\n8\nBEND$/gm).length, 4);
+  assert.equal(text.match(/^CIRCLE$/gm).length, 1);
+});

@@ -1,20 +1,12 @@
-// Words to statements. Nothing is worked out here.
-import { Fault, words, type Word } from "./words.ts";
+// Lines to statements, for every kind of file. Which words may start a line depends on what kind it is. Nothing is worked out here.
+import { Reader, like, shown, type Tree } from "./reader.ts";
+import { Fault, type Word } from "./words.ts";
+export { like, trees, type Tree } from "./reader.ts";
 
-export type Tree = { line: number } & (
-  | { is: "number"; value: number; unit?: string }
-  | { is: "text"; value: string }
-  | { is: "name"; value: string }
-  | { is: "list"; items: Tree[] }
-  | { is: "range"; from: Tree; to: Tree }
-  | { is: "sum"; sign: string; a: Tree; b: Tree }
-  | { is: "minus"; a: Tree }
-  | { is: "call"; of: Tree; given: Tree[]; named: Record<string, Tree> }
-  | { is: "pick"; of: Tree; which: Tree }
-  | { is: "part"; of: Tree; name: string }
-  | { is: "on"; a: Tree; place: Tree }
-  | { is: "turned"; a: Tree; along?: Tree; by?: Tree }
-);
+/** How something is joined or held: a word, and what goes with it, as in slides along y, or bolt "M8 8.8" along x. */
+export type How = { line: number; word: string; value?: Tree; text?: string; along?: Tree; ways?: string[]; named?: Record<string, Tree> };
+/** One load: an amount toward or about some way, or three amounts at once. */
+export type Push = { line: number; amount: Tree; toward?: Tree; about?: Tree };
 
 export type Statement = { line: number } & (
   | { is: "size"; kind: "size" | "count"; name: string; value: Tree; within?: Tree; why: string }
@@ -26,19 +18,46 @@ export type Statement = { line: number } & (
       why: string;
       /** Nobody knows it: a range, and both ends are tried. */ guess?: boolean;
     }
-  | { is: "frame"; name: string; value: Tree }
+  | { is: "frame"; name: string; values: Tree[] }
   | { is: "make"; name: string; value: Tree }
   | { is: "about"; word: string; text: string; named: Record<string, Tree> }
   | { is: "note"; of: string; face: string; text: string }
   | { is: "use"; name: string; file: string; named: Record<string, Tree> }
-  | { is: "put"; moving: Tree; onto: Tree; facing: boolean }
+  | { is: "put"; moving: Tree; onto: Tree[]; facing: boolean }
+  | { is: "spring"; name: string; value: Tree; why: string }
   | { is: "joint"; name: string; value: Tree; closes: boolean }
   | { is: "pose"; name: string; named: Record<string, Tree> }
-  | { is: "bolt"; name: string; size: string; at: Tree; why: string }
+  | { is: "bolt"; name: string; size: string; at: Tree[]; /** Its torque. */ tight?: Tree; why: string }
+  | { is: "overlap"; a: string; b: string; why: string }
   | { is: "weld"; leg: Tree; filler: string }
   | { is: "buy"; count: Tree; what: string; why: string }
-  | { is: "check"; text: string; value: Tree; sign: "<" | ">" | "within"; limit: Tree; why: string }
+  | {
+      is: "check";
+      text: string;
+      value: Tree;
+      sign: "<" | ">" | "within" | "outside";
+      limit: Tree;
+      /** Moved to this pose. */ when?: string;
+      /** Everywhere along this joint's travel. */ through?: string;
+      /** Only from here to here. */ over?: Extract<Tree, { is: "range" }>;
+      why: string;
+    }
   | { is: "open"; what: string }
+  | { is: "decided"; what: string; by: string; why: string }
+  // In a stress model, and in a test of one solid part. `inside` is whether it's indented, under a case
+  | { is: "idealize"; group: Tree[]; as: "beam" | "plate" | "block"; named: Record<string, Tree> }
+  | { is: "ignore"; group: Tree[]; why: string }
+  | { is: "connect"; a: Tree[]; b: Tree[]; along: boolean; at?: Tree[]; how: How[]; why: string; inside: boolean }
+  | { is: "support"; group: Tree[]; at?: Tree[]; how: How[]; why: string; inside: boolean }
+  | { is: "case"; name: string; when?: string }
+  | { is: "load"; group: Tree[]; at?: Tree[]; within?: Tree; pushes: Push[]; why: string }
+  | { is: "allowance"; group?: Tree[]; fatigue: boolean; share: Tree; why: string }
+  | { is: "repeats"; cases: string[]; times: Tree }
+  | { is: "gravity" }
+  | { is: "poses"; names: string[] }
+  | { is: "tests"; group: Tree[] }
+  | { is: "loads"; from: string; only?: string }
+  | { is: "lands"; from: Tree[]; faces: Tree[]; at?: Tree; within?: Tree }
   // On a calc sheet
   | { is: "body"; name: string; why: string }
   | { is: "act"; kind: "force" | "moment"; name: string; value: Tree; at?: Tree; why: string }
@@ -54,371 +73,502 @@ export type Statement = { line: number } & (
   | { is: "example"; named: Record<string, Tree>; value: Tree; of?: string; why: string }
 );
 
+const KINDS = ["part", "weldment", "assembly", "brief", "calc", "fem", "solid", "handbook"] as const;
 export type File = {
-  kind: "part" | "assembly" | "weldment" | "brief" | "calc" | "handbook";
+  kind: (typeof KINDS)[number];
   title: string;
   units: string;
   /** Whether it says its units, or leaves them to the design that it goes with. */ says: boolean;
   /** What reports are written in: "in" also means pounds. */ show: string;
   statements: Statement[];
 };
+type Line = (r: Reader, line: number) => Statement;
+const why = (r: Reader) => r.quoted() ?? "";
 
-/** `units` is for files that count in more than lengths: see words(). */
-export function parse(text: string, units?: (text: string) => string): File {
-  const all = words(text, units),
-    lines = text.split("\n");
-  let i = 0;
-  const here = () => all[i] ?? { is: "end" as const, line: all.at(-1)?.line ?? 1 };
-  const isSign = (s: string) => {
-    const w = here();
-    return w.is === "sign" && w.value === s;
-  };
-  const isName = (s: string) => {
-    const w = here();
-    return w.is === "name" && w.value === s;
-  };
-  const take = (s: string) => (isSign(s) || isName(s) ? (i++, true) : false);
-  const show = (w: Word) => (w.is === "end" ? "the end of the line" : `"${w.value}"`);
-  const need = (s: string) => {
-    if (!take(s)) throw new Fault(here().line, `Expected "${s}" here, but found ${show(here())}.`);
-  };
-  const name = (what: string) => {
-    const w = here();
-    if (w.is !== "name") throw new Fault(w.line, `Expected ${what} here, but found ${show(w)}.`);
-    i++;
-    return w.value;
-  };
-  const quoted = () => {
-    const w = here();
-    if (w.is !== "text") return undefined;
-    i++;
-    return w.value;
-  };
-
-  const whole = (): Tree => {
-    const { line } = here(),
-      a = range();
-    return take("on") ? { line, is: "on", a, place: range() } : a;
-  };
-  const range = (): Tree => {
-    const { line } = here(),
-      from = turned();
-    if (!take("..")) return from;
-    const to = turned(),
-      bare = from.is === "minus" ? from.a : from,
-      end = to.is === "minus" ? to.a : to;
-    if (bare.is === "number" && end.is === "number") bare.unit ??= end.unit; // in 32..40 in, both are inches
-    return { line, is: "range", from, to };
-  };
-  const turned = (): Tree => {
-    const { line } = here(),
-      a = sum(),
-      along = take("along") ? product() : undefined,
-      by = take("turned") ? sum() : undefined;
-    return along || by ? { line, is: "turned", a, along, by } : a;
-  };
-  const chain = (next: () => Tree, signs: string[]) => () => {
-    let a = next();
-    for (let sign; (sign = signs.find(isSign));) {
-      const { line } = here();
-      i++;
-      a = { line, is: "sum", sign, a, b: next() };
-    }
-    return a;
-  };
-  const one = (): Tree => {
-    const w = here(),
-      { line } = w;
-    if (take("-")) return { line, is: "minus", a: units ? power() : one() };
-    let a: Tree;
-    if (take("(")) {
-      a = whole();
-      need(")");
-    } else if (take("[")) {
-      const items: Tree[] = [];
-      while (!take("]")) {
-        items.push(whole());
-        if (!isSign("]")) need(",");
+// ---------- Lines that several kinds of file have ----------
+const size: Line = (r, line) => {
+  const kind = (r.all[r.i - 1] as { value: string }).value as "size" | "count",
+    name = r.name("a name");
+  r.need("=");
+  const value = r.sum(),
+    within = r.take("within") ? r.range() : undefined;
+  return { line, is: "size", kind, name, value, within, why: why(r) };
+};
+const let_: Line = (r, line) => {
+  const name = r.name("a name");
+  r.need("=");
+  const guess = r.sums && r.take("guess"),
+    value = r.whole();
+  return { line, is: "let", name, value, as: r.unit(), why: why(r), ...(guess && { guess }) };
+};
+const open: Line = (r, line) => ({ line, is: "open", what: why(r) });
+const decided: Line = (r, line) => {
+  const what = r.quoted(),
+    by = r.take("by") ? r.quoted() : "";
+  if (!what || by === undefined)
+    throw new Fault(
+      line,
+      'Write a decision as: decided "Boards up to 6 ft" by "Sam" "The shop is 14 ft long". Leave out `by` until a person has said yes.',
+    );
+  return { line, is: "decided", what, by, why: why(r) };
+};
+const check: Line = (r, line) => {
+  const text = (r.lines[line - 1] ?? "")
+      .replace(/^\s*check\s+/, "")
+      .replace(/\s*("[^"]*"\s*)?(\/\/.*)?$/, "")
+      .replace(/\s+(?:when|through)\s.*$/, ""),
+    value = r.sum(),
+    sign = (["<", ">", "within", "outside"] as const).find(r.take);
+  if (!sign) throw new Fault(line, `Expected <, >, within or outside here, as in: check weight() < 85 kg "Two people can lift it"`);
+  r.take("="); // at a real thing's size, < and <= are the same
+  const limit = r.range(),
+    tail: { when?: string; through?: string; over?: Extract<Tree, { is: "range" }> } = {};
+  for (;;)
+    if (r.take("when")) tail.when = path(r, "a pose's name");
+    else if (r.take("through")) {
+      tail.through = path(r, "a joint's name");
+      if (r.here.is === "number" || (r.here.is === "sign" && r.here.value === "-")) {
+        const over = r.range();
+        if (over.is !== "range") throw new Fault(line, "Only part of a joint's travel is written: through swing 45..95 deg");
+        tail.over = over;
       }
-      a = { line, is: "list", items };
-    } else if (w.is === "number" || w.is === "text" || w.is === "name") {
-      i++;
-      a = { ...w };
-    } else throw new Fault(line, `Expected a value here, but found ${show(w)}.`);
-    for (;;) {
-      if (isSign("(")) a = { line, is: "call", of: a, ...inside() };
-      else if (take("[")) {
-        a = { line, is: "pick", of: a, which: sum() };
-        need("]");
-      } else if (take(".")) a = { line, is: "part", of: a, name: take("*") ? "*" : name("a name") };
-      else return a;
-    }
-  };
-  const power = (): Tree => {
-    const { line } = here(),
-      a = one();
-    return units && take("^") ? { line, is: "sum", sign: "^", a, b: power() } : a;
-  };
-  const product = chain(power, ["*", "/"]),
-    sum = chain(product, ["+", "-", "&"]);
-  /** What's in a call's brackets: values, and values with a name. */
-  const inside = () => {
-    const given: Tree[] = [],
-      named: Record<string, Tree> = {};
-    need("(");
-    while (!take(")")) {
-      const next = all[i + 1];
-      if (here().is === "name" && next?.is === "sign" && next.value === ":") {
-        const key = name("a name");
-        i++;
-        named[key] = whole();
-      } else given.push(whole());
-      if (!isSign(")")) need(",");
-    }
-    return { given, named };
-  };
-  const only = () => (isSign("(") ? inside().named : {});
+    } else break;
+  if (r.isName("at")) throw new Fault(line, "`at` says where. For a pose, write `when`, as in: check high(table) > 36 in when raised");
+  return { line, is: "check", text, value, sign, limit, ...tail, why: why(r) };
+};
+/** A name with others before it: carriage.lift, legs[0].swing or slide_* */
+function path(r: Reader, what: string): string {
+  let text = r.name(what);
+  for (;;)
+    if (r.take(".")) text += `.${r.name(what)}`;
+    else if (r.take("*")) text += "*";
+    else if (r.take("[")) {
+      const w = r.here;
+      if (w.is === "number") r.i++;
+      text += `[${w.is === "number" ? w.value : ""}]`;
+      r.need("]");
+    } else return text;
+}
 
-  /** What to write an amount in: as kN m */
-  const unit = () => {
-    if (!units || !take("as")) return undefined;
+// ---------- A part, a weldment and an assembly ----------
+const about: Line = (r, line) => {
+  const word = (r.all[r.i - 1] as { value: string }).value,
+    text = why(r);
+  return { line, is: "about", word, text, named: r.named() };
+};
+const joint: Line = (r, line) => {
+  const closes = (r.all[r.i - 1] as { value: string }).value === "close",
+    name = r.name("a name");
+  r.need("=");
+  return { line, is: "joint", name, value: r.one(), closes };
+};
+/** Places, with commas between them. */
+const listed = (r: Reader): Tree[] => {
+  const all: Tree[] = [];
+  do all.push(r.turned());
+  while (r.take(","));
+  return all;
+};
+const DESIGN: Record<string, Line> = {
+  spring: (r, line) => {
+    const name = r.name("a name");
+    r.need("=");
+    return { line, is: "spring", name, value: r.one(), why: why(r) };
+  },
+  size,
+  count: size,
+  let: let_,
+  frame: (r, line) => {
+    const name = r.name("a name");
+    r.need("=");
+    return { line, is: "frame", name, values: listed(r) };
+  },
+  material: about,
+  color: about,
+  bought: about,
+  designation: about,
+  made: (r, line) => {
+    r.need("by");
     let text = "";
-    for (let w = here(); w.is === "name" || w.is === "number" || (w.is === "sign" && w.value === "/"); w = here()) {
-      text += w.is === "name" && text && !text.endsWith("/") ? ` ${w.value}` : w.value;
-      i++;
+    for (let w = r.here; w.is !== "end"; w = r.here) {
+      text += ` ${w.value}`;
+      r.i++;
     }
-    return text;
-  };
-  /** Lines that only a calc sheet or a handbook has. */
-  const HAND: Record<string, (line: number) => Statement> = {
-    body: (line) => ({ line, is: "body", name: name("a name"), why: quoted() ?? "" }),
-    force: (line) => act(line, "force"),
-    moment: (line) => act(line, "moment"),
-    unknown: (line) => {
-      const kind = take("moment") ? "moment" : "force",
-        own = name("a name"),
-        at = take("at") ? sum() : undefined,
-        along: Tree[] = [];
-      if (!take(kind === "moment" ? "about" : "along"))
-        throw new Fault(line, "An unknown is written: unknown left at shaft.left along y, z   or: unknown moment brake about x");
-      do along.push(product());
-      while (take(","));
-      return { line, is: "unknown", kind, name: own, at, along, why: quoted() ?? "" };
-    },
-    cut: (line) => {
-      const own = name("a name");
-      need("=");
-      const of = name("a body"),
-        at = take("at") ? sum() : undefined,
-        along = take("along") ? product() : undefined;
-      if (!at || !along) throw new Fault(line, `A cut is written: cut ${own} = ${of} at shaft.gear along x`);
-      return { line, is: "cut", name: own, of, at, along };
-    },
-    rule: (line) => ({ line, is: "rule", name: name("a name"), title: quoted() ?? "" }),
-    source: (line) => ({ line, is: "source", text: quoted() ?? "" }),
-    takes: (line) => {
-      const own = name("a name");
-      need(":");
-      i--;
-      const w = all[i];
-      if (w.is === "sign") w.value = "as"; // what follows is a unit
-      const text = unit() ?? "";
-      return { line, is: "takes", name: own, unit: text, or: take("=") ? sum() : undefined, why: quoted() ?? "" };
-    },
-    gives: (line) => {
-      const next = all[i + 1],
-        own =
-          here().is === "name" &&
-          ((next.is === "sign" && next.value === "=") ||
-            next.is === "end" ||
-            next.is === "text" ||
-            (next.is === "name" && next.value === "as"));
-      const called = own ? name("a name") : undefined,
-        value = !own || take("=") ? sum() : undefined;
-      return { line, is: "gives", name: called, value, as: unit(), why: quoted() ?? "" };
-    },
-    columns: (line) => {
-      const names = [name("a name")];
-      while (take(",")) names.push(name("a name"));
-      return { line, is: "columns", names };
-    },
-    row: (line) => {
-      const a = sum(),
-        upto = take("to") ? sum() : undefined;
-      need(":");
-      const values = [sum()];
-      while (take(",")) values.push(sum());
-      return { line, is: "row", over: upto && a, upto: upto ?? a, values };
-    },
-    example: (line) => {
-      const { named } = inside(),
-        of = take(".") ? name("what it gives") : undefined;
-      need("=");
-      return { line, is: "example", named, of, value: sum(), why: quoted() ?? "" };
-    },
-  };
-  const act = (line: number, kind: "force" | "moment"): Statement => {
-    const own = name("a name");
-    need("=");
-    return { line, is: "act", kind, name: own, value: sum(), at: take("at") ? sum() : undefined, why: quoted() ?? "" };
-  };
+    return { line, is: "about", word: "made by", text: text.trim(), named: {} };
+  },
+  stands: (r, line) => {
+    r.need("for");
+    return { line, is: "about", word: "stands for", text: why(r), named: {} };
+  },
+  mass: (r, line) => ({ line, is: "about", word: "mass", text: "", named: { value: r.sum() } }),
+  note: (r, line) => {
+    const of = r.here,
+      face = /^\s*note\s+([^"]*?)\s*"/.exec(r.lines[line - 1])?.[1] ?? "";
+    if (of.is !== "name") throw new Fault(line, `A note is written: note bore.sides "H7, reamed"`);
+    r.one();
+    return { line, is: "note", of: of.value, face, text: why(r) };
+  },
+  use: (r, line) => {
+    const name = r.name("a name"),
+      file = r.take("=") ? r.name("a file's name") : name,
+      named = r.named();
+    why(r); // a reason, for whoever reads the file
+    return { line, is: "use", name, file, named };
+  },
+  put: (r, line) => {
+    const moving = r.one(),
+      facing = r.take("facing");
+    if (!facing) r.need("on");
+    const onto = [r.turned()];
+    while (r.take(",")) onto.push(r.turned());
+    return { line, is: "put", moving, onto, facing };
+  },
+  joint,
+  close: joint,
+  bolt: (r, line) => {
+    const name = r.name("a name");
+    r.need("=");
+    const size = r.quoted();
+    if (size === undefined || !r.take("at"))
+      throw new Fault(line, `A bolt is written: bolt ${name} = "M10 10.9" at hub.bolts "Why this size"`);
+    return { line, is: "bolt", name, size, at: listed(r), tight: r.take("tight") ? r.sum() : undefined, why: why(r) };
+  },
+  overlap: (r, line) => {
+    const a = path(r, "a part"),
+      b = r.take(",") ? path(r, "a part") : undefined,
+      says = why(r);
+    if (!b || !says) throw new Fault(line, 'Two parts that share room on purpose are written: overlap rods, studs "Screwed in"');
+    return { line, is: "overlap", a, b, why: says };
+  },
+  weld: (r, line) => ({ line, is: "weld", leg: r.product(), filler: why(r) }),
+  buy: (r, line) => {
+    const count = r.sum(),
+      what = r.quoted();
+    if (what === undefined) throw new Fault(line, 'Write what to buy as: buy 8 "M10 x 35 bolt, 10.9" "Axle bearings"');
+    return { line, is: "buy", count, what, why: why(r) };
+  },
+  pose: (r, line) => {
+    const name = r.name("a name"),
+      named: Record<string, Tree> = {};
+    r.need("(");
+    while (!r.take(")")) {
+      const joint = path(r, "a joint's name");
+      r.need(":");
+      named[joint] = r.whole();
+      if (!r.isSign(")")) r.need(",");
+    }
+    return { line, is: "pose", name, named };
+  },
+};
 
-  while (here().is === "end" && i < all.length) i++;
-  const kind = name(`"part", "weldment" or "assembly"`);
-  if (kind !== "part" && kind !== "assembly" && kind !== "weldment" && kind !== "brief" && kind !== "calc" && kind !== "handbook")
-    throw new Fault(here().line, `A file starts with "part", "weldment", "assembly", "brief" or "calc", and then its title in quotes.`);
-  const file: File = { kind, title: quoted() ?? "", units: "mm", says: false, show: "", statements: [] },
-    put = file.statements;
-  while (i < all.length) {
-    if (here().is === "end") {
-      i++;
+// ---------- A brief and a calc sheet ----------
+const act =
+  (kind: "force" | "moment"): Line =>
+  (r, line) => {
+    const name = r.name("a name");
+    r.need("=");
+    return { line, is: "act", kind, name, value: r.sum(), at: r.take("at") ? r.sum() : undefined, why: why(r) };
+  };
+const SHEET: Record<string, Line> = {
+  let: let_,
+  check,
+  open,
+  decided,
+  body: (r, line) => ({ line, is: "body", name: r.name("a name"), why: why(r) }),
+  force: act("force"),
+  moment: act("moment"),
+  unknown: (r, line) => {
+    const kind = r.take("moment") ? "moment" : "force",
+      name = r.name("a name"),
+      at = r.take("at") ? r.sum() : undefined,
+      along: Tree[] = [];
+    if (!r.take(kind === "moment" ? "about" : "along"))
+      throw new Fault(line, "An unknown is written: unknown left at shaft.left along y, z   or: unknown moment brake about x");
+    do along.push(r.product());
+    while (r.take(","));
+    return { line, is: "unknown", kind, name, at, along, why: why(r) };
+  },
+  cut: (r, line) => {
+    const name = r.name("a name");
+    r.need("=");
+    const of = r.name("a body"),
+      at = r.take("at") ? r.sum() : undefined,
+      along = r.take("along") ? r.product() : undefined;
+    if (!at || !along) throw new Fault(line, `A cut is written: cut ${name} = ${of} at shaft.gear along x`);
+    return { line, is: "cut", name, of, at, along };
+  },
+};
+
+// ---------- A stress model, and a test of one solid part ----------
+/** Several parts, or places: legs, *_rails except legs[2], back_rail. All that comes after "except" is left out. */
+function group(r: Reader): Tree[] {
+  const { line } = r.here,
+    list = () => {
+      const all = [r.sum()];
+      while (r.take(",")) all.push(r.sum());
+      return all;
+    },
+    a = list();
+  return r.take("except") ? [{ line, is: "except", a, b: list() }] : a;
+}
+const PLAIN = ["rigid", "pinned", "bolted", "welded", "fixed", "rests", "grips"],
+  WAYS = ["up", "down", "left", "right", "front", "back"];
+function hows(r: Reader): How[] {
+  const all: How[] = [];
+  do {
+    const { line } = r.here,
+      word = r.name("how it holds, such as rigid"),
+      way = (by: string, must = true) => {
+        if (r.take(by)) return r.product();
+        if (must) throw new Fault(line, `Say which way, as in: ${word} ${by} x`);
+      };
+    if (PLAIN.includes(word)) all.push({ line, word });
+    else if (word === "bears") all.push({ line, word, along: way("along", false) });
+    else if (word === "slides") all.push({ line, word, along: way("along") });
+    else if (word === "hinge") all.push({ line, word, along: way("about") });
+    else if (word === "turns" || word === "category") all.push({ line, word, value: r.sum() });
+    else if (word === "joint" || word === "pin")
+      all.push({ line, word, text: path(r, word === "joint" ? "the joint's name in the assembly" : "a part") });
+    else if (word === "weld") all.push({ line, word, value: r.product(), text: r.quoted() });
+    else if (word === "bolt" || word === "component") {
+      const text = r.quoted();
+      if (text === undefined)
+        throw new Fault(
+          line,
+          `Its name goes in quotes, as in: ${word === "bolt" ? 'bolt "M8 8.8" along x' : 'component "SKF 6004" along x'}`,
+        );
+      all.push({ line, word, text, named: r.named(), along: way("along", false) });
+    } else if (word === "hold") {
+      const ways: string[] = [];
+      do ways.push(`${r.take("turn") ? "turn " : ""}${r.name("x, y or z")}`);
+      while (r.isSign(",") && r.next?.is === "name" && ["x", "y", "z", "turn"].includes(r.next.value) && r.take(","));
+      all.push({ line, word, ways });
+    } else
+      throw new Fault(
+        line,
+        `I don't know "${word}" as a way to hold something.${like(word, [...PLAIN, "bears", "slides", "hinge", "turns", "joint", "pin", "weld", "bolt", "component", "hold"])}`,
+      );
+  } while (r.take(","));
+  return all;
+}
+function pushes(r: Reader): Push[] {
+  const all: Push[] = [];
+  do {
+    const { line } = r.here,
+      amount = r.sum(),
+      w = r.here;
+    if (r.take("toward")) all.push({ line, amount, toward: r.product() });
+    else if (r.take("about")) all.push({ line, amount, about: r.product() });
+    else if (w.is === "name" && WAYS.includes(w.value)) all.push({ line, amount, toward: r.one() });
+    else if (amount.is === "list") all.push({ line, amount });
+    else throw new Fault(line, "Say which way, as in: 200 lb down, 50 N toward x, 20 N m about z, or all three at once: [0, 0, -500] N");
+  } while (r.take(","));
+  return all;
+}
+const indented = (r: Reader, line: number) => /^\s/.test(r.lines[line - 1]),
+  support: Line = (r, line) => {
+    const g = group(r),
+      at = r.take("at") ? group(r) : undefined;
+    r.need(":");
+    return { line, is: "support", group: g, at, how: hows(r), why: why(r), inside: indented(r, line) };
+  },
+  case_: Line = (r, line) => {
+    const name = r.quoted();
+    if (!name) throw new Fault(line, 'A case has a name in quotes, as in: case "Two people sitting"');
+    return { line, is: "case", name, ...(r.take("when") && { when: path(r, "a pose's name") }) };
+  },
+  load: Line = (r, line) => {
+    const g = group(r);
+    let at: Tree[] | undefined, within: Tree | undefined;
+    for (;;)
+      if (r.take("at")) at = group(r);
+      else if (r.take("within")) within = r.sum();
+      else break;
+    r.need(":");
+    return { line, is: "load", group: g, at, within, pushes: pushes(r), why: why(r) };
+  },
+  allowance: Line = (r, line) => {
+    const fatigue = r.take("fatigue"),
+      of = r.take("(") ? group(r) : undefined;
+    if (of) r.need(")");
+    return { line, is: "allowance", group: of, fatigue, share: r.sum(), why: why(r) };
+  };
+const STRESS: Record<string, Line> = {
+  let: let_,
+  material: about,
+  check,
+  support,
+  case: case_,
+  load,
+  allowance,
+  use: (r, line) => ({ line, is: "use", name: "", file: r.name("a stress model"), named: {} }),
+  idealize: (r, line) => {
+    const g = group(r);
+    r.need("as");
+    const as = r.name("beam, plate or block");
+    if (as !== "beam" && as !== "plate" && as !== "block")
+      throw new Fault(line, `A part stands as a beam, a plate or a block, not as "${as}".`);
+    return { line, is: "idealize", group: g, as, named: r.named() };
+  },
+  ignore: (r, line) => ({ line, is: "ignore", group: group(r), why: why(r) }),
+  connect: (r, line) => {
+    const a = group(r),
+      b = r.take("to") ? group(r) : [], // without it, a part's own pieces
+      along = r.take("along"),
+      at = r.take("at") ? group(r) : undefined;
+    r.need(":");
+    return { line, is: "connect", a, b, along, at, how: hows(r), why: why(r), inside: indented(r, line) };
+  },
+  repeats: (r, line) => {
+    const cases: string[] = [];
+    do cases.push(r.quoted() ?? "");
+    while (r.take(","));
+    r.need(":");
+    const times = r.sum();
+    r.need("times");
+    return { line, is: "repeats", cases, times };
+  },
+  gravity: (r, line) => {
+    r.need("off");
+    return { line, is: "gravity" };
+  },
+  poses: (r, line) => {
+    const names: string[] = [];
+    do names.push(path(r, "a pose's name"));
+    while (r.take(","));
+    return { line, is: "poses", names };
+  },
+};
+const SOLID: Record<string, Line> = {
+  let: let_,
+  check,
+  support,
+  case: case_,
+  load: (r, line) => {
+    // load from stops[2] on dial.front: where a push from the model goes
+    if (!r.isName("from") || r.next?.is !== "name") return load(r, line);
+    r.i++;
+    const from = group(r);
+    r.need("on");
+    const faces = group(r),
+      at = r.take("at") ? r.sum() : undefined,
+      within = r.take("within") ? r.sum() : undefined;
+    why(r);
+    return { line, is: "lands", from, faces, at, within };
+  },
+  allowance,
+  part: (r, line) => ({ line, is: "tests", group: group(r) }),
+  loads: (r, line) => {
+    r.need("from");
+    const from = path(r, "a stress model").replace(/\.fem$/, "");
+    return { line, is: "loads", from, ...(r.take(",") && (r.need("case"), { only: r.quoted() ?? "" })) };
+  },
+};
+
+// ---------- A handbook ----------
+const HANDBOOK: Record<string, Line> = {
+  let: let_,
+  check,
+  rule: (r, line) => ({ line, is: "rule", name: r.name("a name"), title: why(r) }),
+  source: (r, line) => ({ line, is: "source", text: why(r) }),
+  takes: (r, line) => {
+    const name = r.name("a name");
+    r.need(":");
+    r.i--;
+    const w = r.all[r.i];
+    if (w.is === "sign") w.value = "as"; // what follows is a unit
+    const unit = r.unit() ?? "";
+    return { line, is: "takes", name, unit, or: r.take("=") ? r.sum() : undefined, why: why(r) };
+  },
+  gives: (r, line) => {
+    const { here, next } = r,
+      own =
+        here.is === "name" &&
+        ((next?.is === "sign" && next.value === "=") ||
+          next?.is === "end" ||
+          next?.is === "text" ||
+          (next?.is === "name" && next.value === "as")),
+      name = own ? r.name("a name") : undefined,
+      value = !own || r.take("=") ? r.sum() : undefined;
+    return { line, is: "gives", name, value, as: r.unit(), why: why(r) };
+  },
+  columns: (r, line) => {
+    const names = [r.name("a name")];
+    while (r.take(",")) names.push(r.name("a name"));
+    return { line, is: "columns", names };
+  },
+  row: (r, line) => {
+    const a = r.sum(),
+      upto = r.take("to") ? r.sum() : undefined;
+    r.need(":");
+    const values = [r.sum()];
+    while (r.take(",")) values.push(r.sum());
+    return { line, is: "row", over: upto && a, upto: upto ?? a, values };
+  },
+  example: (r, line) => {
+    const { named } = r.inside(),
+      of = r.take(".") ? r.name("what it gives") : undefined;
+    r.need("=");
+    return { line, is: "example", named, of, value: r.sum(), why: why(r) };
+  },
+};
+
+const LINES: Record<File["kind"], Record<string, Line>> = {
+  part: DESIGN,
+  weldment: DESIGN,
+  assembly: DESIGN,
+  brief: SHEET,
+  calc: SHEET,
+  fem: STRESS,
+  solid: SOLID,
+  handbook: HANDBOOK,
+};
+/** What names something straight away, as in rail = tube(...). */
+const MAKES = ["part", "weldment"];
+
+export function parse(text: string): File {
+  const r = new Reader(text);
+  while (r.here.is === "end" && !r.done) r.i++;
+  const { line } = r.here,
+    kind = r.name(`"part", "weldment" or "assembly"`) as File["kind"];
+  if (!KINDS.includes(kind)) throw new Fault(line, `A file starts with what it is, and its title in quotes: ${KINDS.join(", ")}.`);
+  const file: File = { kind, title: r.quoted() ?? "", units: "mm", says: false, show: "", statements: [] },
+    known = LINES[kind];
+  r.sums = known !== DESIGN;
+  while (!r.done) {
+    if (r.here.is === "end") {
+      r.i++;
       continue;
     }
-    const { line } = here(),
-      word = name("a word");
-    if (isSign("=")) {
-      i++;
-      put.push({ line, is: "make", name: word, value: whole() });
+    const { line } = r.here,
+      word = r.name("a word");
+    if (r.isSign("=") && MAKES.includes(kind)) {
+      r.i++;
+      file.statements.push({ line, is: "make", name: word, value: r.whole() });
+      why(r);
     } else if (word === "units") {
       const unit = () => {
-        const w = name("mm, cm or in");
+        const w = r.name("mm, cm or in");
         if (!["mm", "cm", "in", "inch"].includes(w)) throw new Fault(line, `Units are mm, cm or in, not ${w}.`);
         return w === "inch" ? "in" : w;
       };
       file.units = unit();
       file.says = true;
-      if (take("show")) file.show = unit();
-    } else if (word === "size" || word === "count") {
-      const own = name("a name");
-      need("=");
-      const value = sum(),
-        within = take("within") ? range() : undefined;
-      put.push({ line, is: "size", kind: word, name: own, value, within, why: quoted() ?? "" });
-    } else if (word === "let") {
-      const own = name("a name");
-      need("=");
-      const guess = !!units && take("guess"),
-        value = whole();
-      if (guess && value.is !== "range")
-        throw new Fault(line, `A guess is a range, and both of its ends are tried: let ${own} = guess 30..150 lb "Why"`);
-      put.push({ line, is: word, name: own, value, as: unit(), why: quoted() ?? "", ...(guess && { guess }) });
-    } else if (word === "frame") {
-      const own = name("a name");
-      need("=");
-      put.push({ line, is: word, name: own, value: whole() });
-    } else if (units && word in HAND) {
-      put.push(HAND[word](line));
-    } else if (["material", "color", "bought", "designation"].includes(word)) {
-      const text = quoted() ?? "";
-      put.push({ line, is: "about", word, text, named: only() });
-    } else if (word === "made") {
-      need("by");
-      let text = "";
-      while (here().is !== "end") {
-        const w = here();
-        if (w.is !== "end") text += ` ${w.value}`;
-        i++;
-      }
-      put.push({ line, is: "about", word: "made by", text: text.trim(), named: {} });
-    } else if (word === "stands") {
-      need("for");
-      put.push({ line, is: "about", word: "stands for", text: quoted() ?? "", named: {} });
-    } else if (word === "mass") put.push({ line, is: "about", word, text: "", named: { value: sum() } });
-    else if (word === "note") {
-      const of = here(),
-        face = /^\s*note\s+([^"]*?)\s*"/.exec(lines[line - 1])?.[1] ?? "";
-      if (of.is !== "name") throw new Fault(line, `A note is written: note bore.sides "H7, reamed"`);
-      one();
-      put.push({ line, is: "note", of: of.value, face, text: quoted() ?? "" });
-    } else if (word === "use") {
-      const own = name("a name"),
-        other = take("=") ? name("a file's name") : own;
-      put.push({ line, is: "use", name: own, file: other, named: only() });
-    } else if (word === "put") {
-      const moving = one(),
-        facing = isName("facing");
-      if (!facing) need("on");
-      else i++;
-      put.push({ line, is: "put", moving, onto: turned(), facing });
-    } else if (word === "joint" || word === "close") {
-      const own = name("a name");
-      need("=");
-      put.push({ line, is: "joint", name: own, value: one(), closes: word === "close" });
-    } else if (word === "bolt") {
-      const own = name("a name");
-      need("=");
-      const size = quoted();
-      if (size === undefined || !take("at"))
-        throw new Fault(line, `A bolt is written: bolt ${own} = "M10 10.9" at hub.bolts "Why this size"`);
-      put.push({ line, is: "bolt", name: own, size, at: turned(), why: quoted() ?? "" });
-    } else if (word === "weld") put.push({ line, is: "weld", leg: product(), filler: quoted() ?? "" });
-    else if (word === "buy") {
-      const count = sum(),
-        what = quoted();
-      if (what === undefined) throw new Fault(line, 'Write what to buy as: buy 8 "M10 x 35 bolt, 10.9" "Axle bearings"');
-      put.push({ line, is: "buy", count, what, why: quoted() ?? "" });
-    } else if (word === "open") put.push({ line, is: "open", what: quoted() ?? "" });
-    else if (word === "check") {
-      const text = (lines[line - 1] ?? "").replace(/^\s*check\s+/, "").replace(/\s*("[^"]*"\s*)?(\/\/.*)?$/, ""),
-        value = sum(),
-        sign = (["<", ">", "within"] as const).find(take);
-      if (!sign) throw new Fault(line, `Expected <, > or within here, as in: check weight() < 85 kg "Two people can lift it"`);
-      take("="); // at a real thing's size, < and <= are the same
-      put.push({ line, is: "check", text, value, sign, limit: range(), why: quoted() ?? "" });
-    } else if (word === "pose") put.push({ line, is: "pose", name: name("a name"), named: only() });
-    else
-      throw new Fault(line, `I don't know "${word}" at the start of a line.${like(word, STARTS)} To name something, write ${word} = ...`);
-    if (here().is !== "end") throw new Fault(here().line, `I didn't expect ${show(here())} here.`);
+      if (r.take("show")) file.show = unit();
+    } else if (known[word]) file.statements.push(known[word](r, line));
+    else {
+      const other = KINDS.find((k) => LINES[k][word]);
+      throw new Fault(
+        line,
+        other
+          ? `"${word}" belongs in a ${other}, and this is a ${kind}.`
+          : `I don't know "${word}" at the start of a line.${like(word, Object.keys(known))} ${MAKES.includes(kind) ? `To name something, write ${word} = ...` : `Lines here start with ${Object.keys(known).join(", ")}.`}`,
+      );
+    }
+    if (r.here.is === "text") r.i++; // a reason, for whoever reads the file
+    const left = r.here as Word;
+    if (left.is !== "end") throw new Fault(left.line, `I didn't expect ${shown(left)} here.`);
   }
   file.show ||= file.units;
   return file;
-}
-
-const STARTS = [
-  "body",
-  "force",
-  "moment",
-  "unknown",
-  "cut",
-  "part",
-  "weldment",
-  "assembly",
-  "units",
-  "size",
-  "count",
-  "let",
-  "frame",
-  "material",
-  "color",
-  "made",
-  "bought",
-  "stands",
-  "designation",
-  "mass",
-  "use",
-  "put",
-  "joint",
-  "bolt",
-  "weld",
-  "buy",
-  "check",
-  "open",
-  "close",
-  "pose",
-  "note",
-];
-
-/** " Did you mean X?", if one of the words is close. */
-export function like(word: string, known: string[]): string {
-  const far = (a: string, b: string) => {
-    let row = Array.from({ length: b.length + 1 }, (_, k) => k);
-    for (let i = 1; i <= a.length; i++)
-      row = row.reduce<number[]>(
-        (next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : i],
-        [],
-      );
-    return [...a].sort().join() === [...b].sort().join() ? Math.min(1, row[b.length]) : row[b.length]; // swapped letters are one slip
-  };
-  const best = known.map((k) => ({ k, d: far(word.toLowerCase(), k.toLowerCase()) })).sort((a, b) => a.d - b.d)[0];
-  return best && best.d <= Math.max(1, Math.floor(word.length / 3)) ? ` Did you mean "${best.k}"?` : "";
 }

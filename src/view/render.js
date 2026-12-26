@@ -1,18 +1,20 @@
 // Each part's finish comes from its material's name: wood, metal, plastic, rubber, glass, stone, fabric or plain.
 // Draws a clean picture of a design, with soft shadows and wood grain. It follows rays of light, on every core.
-// Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 16] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]
+// Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 4] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]
+import { matches } from "../language/names.ts";
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { FINISHES, finishOf } from "./finish.js";
 import { png } from "./png.js";
+import { smooth } from "./smooth.js";
 import { Done } from "../commands/done.ts";
 
 if (!isMainThread) work(workerData);
 
 export default async function run(args) {
   const words = [],
-    opt = { turn: 35, up: 18, size: "1000x800", samples: 16, light: "soft" };
+    opt = { turn: 35, up: 18, size: "1000x800", samples: 4, light: "soft" };
   for (let i = 0; i < args.length; i++) args[i].startsWith("--") ? (opt[args[i].slice(2)] = args[++i]) : words.push(args[i]);
   const [folder, out = "render.png"] = words,
     [W, H] = String(opt.size).split("x").map(Number);
@@ -31,12 +33,12 @@ export default async function run(args) {
     Object.values(chosen).some((f) => !FINISHES.includes(f))
   ) {
     console.log(
-      "Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 16] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]\n--turn goes round from the front, to the right. --up is the camera's height, in degrees.\nFinishes: " +
+      "Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 4] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]\n--turn goes round from the front, to the right. --up is the camera's height, in degrees.\nFinishes: " +
         FINISHES.join(" "),
     );
     throw new Done(1);
   }
-  const { build, matches, openDesign, readPose } = await import("../design.ts"),
+  const { build, openDesign, readPose } = await import("../design.ts"),
     design = openDesign(folder);
   const { bodies, problems } = await build(design, { pose: readPose(design, opt.pose) });
   for (const p of problems) console.log(`WARNING ${p}`);
@@ -96,16 +98,30 @@ export default async function run(args) {
     mood: opt.light,
   };
   const rows = new Int32Array(new SharedArrayBuffer(4)),
-    image = new Uint8Array(new SharedArrayBuffer(W * H * 3));
+    share = (n) => new Float32Array(new SharedArrayBuffer(W * H * n * 4)),
+    seen = { own: share(4), light: share(3), facts: share(8) };
   await Promise.all(
     Array.from(
       { length: availableParallelism() },
       () =>
         new Promise((done, fail) =>
-          new Worker(new URL(import.meta.url), { workerData: { ...scene, rows, image } }).on("message", done).on("error", fail),
+          new Worker(new URL(import.meta.url), { workerData: { ...scene, rows, seen } }).on("message", done).on("error", fail),
         ),
     ),
   );
+  // With enough samples, the plain average is better than any smoothing
+  const { own, facts } = seen,
+    box = scene.box,
+    reach = (2.5 * Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2])) / W,
+    lit = samples < 16 ? smooth(seen.light, facts, W, H, reach) : seen.light,
+    image = new Uint8Array(W * H * 3);
+  for (let i = 0; i < W * H * 3; i++) {
+    const p = Math.floor(i / 3) * 4,
+      a = i % 3,
+      e = lit[i] * Math.max(1e-3, own[p + a]) + own[p + 3] * (a === 2 ? 0.985 : 1),
+      soft = e < 0.8 ? e : 0.8 + 0.2 * (1 - Math.exp(-(e - 0.8) / 0.2));
+    image[i] = Math.round(255 * soft ** (1 / 2.2));
+  }
   writeFileSync(out, png(image, W, H));
   console.log(`Saved ${out}.`);
   return 0;
@@ -222,7 +238,7 @@ function tree(P, N, L, B) {
   };
 }
 
-function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, mood, rows, image }) {
+function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, mood, rows, seen }) {
   const clear = looks.map((k) => k.finish === "glass");
   const hit = { t: 0, tri: -1, u: 0, v: 0 },
     stack = new Uint32Array(64);
@@ -389,6 +405,9 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
     const wall = (0.28 + 0.5 * Math.max(0, d[2]) + 0.3 * Math.max(0, -d[0] * right[0] - d[1] * right[1])) * (mood === "dark" ? 0.45 : 1);
     for (let a = 0; a < 3; a++) c[a] = wall + win * 1.5 * M.tint[a];
   }
+  // What a pixel's ray met first: its own color, which way its face looks, where it is, and which part
+  const first = { own: [1, 1, 1], n: [0, 0, 0], p: [0, 0, 0], part: -2 };
+  const met = (own, n, p, part) => Object.assign(first, { own, n, p, part });
   // Follows one ray, through glass and off metal. Returns how much the backdrop shows.
   function look(o, d, deep) {
     if (trace(...o, ...d, 1e9, false)) {
@@ -414,6 +433,7 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
         return e.map((x) => x / l);
       };
       const off = (s) => q.map((a) => p[a] + n[a] * eps * s);
+      if (!deep) met(f === "glass" ? [1, 1, 1] : k.color, n, p, B[tri]);
       if (deep < 8 && (f === "metal" || f === "glass" || f === "gloss" || f === "plastic")) {
         if (f === "metal") {
           look(off(1), bounce(0.13), deep + 1);
@@ -456,13 +476,9 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
       else if (f === "stone")
         tone = 0.72 + 0.32 * noise(g[0] / 1.6, g[1] / 1.6, g[2] / 1.6) + 0.24 * noise(g[0] / 25 + k.seed, g[1] / 25, g[2] / 25);
       else if (f === "fabric") tone = 0.9 + 0.1 * Math.sin(g[0] * 3) * Math.sin(g[1] * 3 + g[2] * 3);
-      light(
-        p,
-        n,
-        k.color.map((e, a) => e * (f === "wood" ? tone ** [0.8, 1.1, 1.5][a] : tone)),
-        k,
-        d,
-      );
+      const own = k.color.map((e, a) => e * (f === "wood" ? tone ** [0.8, 1.1, 1.5][a] : tone));
+      if (!deep) first.own = own;
+      light(p, n, own, k, d);
       return 0;
     }
     if (d[2] < -1e-4) {
@@ -470,7 +486,9 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
         p = [o[0] + d[0] * t, o[1] + d[1] * t, floor];
       if (t > 0) {
         const gone = Math.hypot(p[0] - mid[0], p[1] - mid[1]) / R;
-        light(p, [0, 0, 1], [ground * 0.58, ground * 0.575, ground * 0.565], null, d);
+        const own = [ground * 0.58, ground * 0.575, ground * 0.565];
+        if (!deep) met(own, [0, 0, 1], p, -1);
+        light(p, [0, 0, 1], own, null, d);
         return Math.min(1, Math.max(0, (gone - 1.5) / 4));
       }
     }
@@ -478,6 +496,7 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
       around(d);
       return 0;
     }
+    met([1, 1, 1], [0, 0, 1], [0, 0, 0], -2);
     return 1;
   }
 
@@ -515,10 +534,12 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
 
   for (let y; (y = Atomics.add(rows, 0, 1)) < H;)
     for (let x = 0; x < W; x++) {
-      let r = 0,
-        g = 0,
-        bl = 0;
-      seed = Math.imul(y * W + x + 1, 0x9e3779b1);
+      const own = [0, 0, 0, 0],
+        color = [0, 0, 0],
+        at = y * W + x;
+      let sum = 0,
+        squares = 0;
+      seed = Math.imul(at + 1, 0x9e3779b1);
       for (let i = 0; i < 6; i++) shift[i] = rnd();
       for (let i = 0; i < samples; i++) {
         turnNo = i;
@@ -528,17 +549,24 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
         let d = [0, 1, 2].map((a) => -back[a] + right[a] * px + over[a] * py);
         const l = Math.hypot(...d);
         d = d.map((v) => v / l);
-        const paper = M.paper,
-          mix = look(eye, d, 0);
-        r += Math.min(1.5, c[0]) * (1 - mix) + paper * mix;
-        g += Math.min(1.5, c[1]) * (1 - mix) + paper * mix;
-        bl += Math.min(1.5, c[2]) * (1 - mix) + paper * 0.985 * mix;
+        const mix = look(eye, d, 0);
+        for (let a = 0; a < 3; a++) {
+          own[a] += (first.own[a] * (1 - mix)) / samples;
+          color[a] += (Math.min(1.5, c[a]) * (1 - mix)) / samples;
+        }
+        own[3] += (M.paper * mix) / samples;
+        const bright = c[1] / Math.max(0.01, first.own[1]);
+        sum += bright / samples;
+        squares += (bright * bright) / samples;
+        if (!i) seen.facts.set([...first.n, ...first.p, first.part], at * 8);
+        else if (seen.facts[at * 8 + 6] !== first.part) seen.facts[at * 8 + 6] = -2; // an edge, which its samples already blend
       }
-      [r, g, bl].forEach((v, a) => {
-        const e = v / samples,
-          soft = e < 0.8 ? e : 0.8 + 0.2 * (1 - Math.exp(-(e - 0.8) / 0.2));
-        image[(y * W + x) * 3 + a] = Math.round(255 * soft ** (1 / 2.2));
-      });
+      seen.own.set(own, at * 4);
+      seen.light.set(
+        color.map((v, a) => v / Math.max(1e-3, own[a])),
+        at * 3,
+      );
+      seen.facts[at * 8 + 7] = Math.max(0, squares - sum * sum) / samples;
     }
   parentPort.postMessage("done");
 }

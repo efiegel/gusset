@@ -15,18 +15,19 @@ frame root = [0, 0, 0]
 - **Parts, welded frames and assemblies** in one small language, with joints, linkages and assemblies inside assemblies. The guide is about two pages.
 - **Exact solids** from [OpenCascade](https://dev.opencascade.org), through [occt-wasm](https://www.npmjs.com/package/occt-wasm). STEP and STL out.
 - **Fit:** clashes and gaps between exact shapes, along a joint's whole travel, and at the ends of each size's range.
+- **One of everything:** a size, a load or an answer is written in one file, and the others read it from there. Change it, and they all follow.
 - **Hand sums:** a page of calculations with units that must agree, free bodies that must balance, and a small handbook of formulas, each with its source and a tested example.
   It works before anything is drawn, and reads the real parts once they are.
 - **Strength:** loads through the whole structure, as beams, plates and joints, solved in a few seconds by a small solver in Rust. What nobody knows is given as
   a range, and each check says whether it holds, fails, or depends on it. Bolts and welds are judged where the design puts them.
-- **Solid parts:** how high the stress peaks at a hole, a fillet or a lug, by a solver of our own. It makes its mesh finer where it matters, stops when the answer
+- **Solid parts:** how high the stress peaks at a hole, a fillet or a lug, under the loads that the whole structure puts there, by a solver of our own. It makes its mesh finer where it matters, stops when the answer
   holds still, and says so when it doesn't. Most parts take a few seconds, and it gives the same numbers as CalculiX on the same mesh.
   [How it works, and how it was checked](validation/README.md).
 - **Layouts and reviews:** a brief says what the design has to do. One command then checks everything, and lists what fails and what a person still has to answer.
 - **Ready for a shop:** engineering drawings, with cut lengths, bends and copes for tubes, and a list of what to buy and cut.
 - **Something to look at:** pictures, and a page to review a design on.
 
-| `gusset render` | `gusset test --picture` |
+| `gusset render` | `gusset solid --picture` |
 |---|---|
 | ![A landing leg, rendered](docs/lander-leg.png) | ![Stress in one of its lugs: the whole part, and a close-up of the peak with its mesh](docs/lug.png) |
 
@@ -52,12 +53,18 @@ You need Node 22.18 or later.
     gusset new bracket
     gusset build bracket
     gusset fem bracket
-    gusset test bracket
+    gusset solid bracket
     gusset help
 
-`examples/` has a bench in wood, a fold-down wall bench in wood and steel that hangs from a skeleton, a landing leg whose linkage folds, with a solid test of one of its lugs, the kart, the crane and the reducer.
+`examples/` has a bench in wood, a fold-down wall bench in wood and steel that hangs from a skeleton, a landing leg whose linkage folds, with one of its lugs solved as a solid, the kart, the crane and the reducer.
 
-To have an agent use it, open a session here, or in any folder once it's linked, and say: *run `gusset guide`, then design me a ...*
+To have an agent use it, open a session here, or in any folder once it's linked, and say: *run `gusset guide`, then design me a ...* How well agents do with it, and how to try one: [bench/](bench/README.md).
+
+## What does what
+
+gusset reads the text, works out sizes and places, and runs the checks. [OpenCascade](https://dev.opencascade.org) makes each exact solid from that: cuts, holes, fillets, volume, and whether two
+parts overlap. It also turns them into triangles, from which gusset draws its pictures, pages and sheets. [Gmsh](https://gmsh.info) makes the first mesh for a solid part, straight from OpenCascade's shape (its own small CAD engine has no Booleans, so gusset doesn't use it), and gusset's own solvers, in Rust, do the
+stress. A part is built once and kept, until its text changes.
 
 ## Not for safety-critical use
 
@@ -73,4 +80,4 @@ MIT, for the code here. Two parts of it are packages of their own, which `npm in
 
 - OpenCascade, in `occt-wasm`, under the LGPL 2.1 with an exception.
 - [Gmsh](https://gmsh.info), in `@loumalouomega/gmsh-wasm`, under the GPL. It makes the meshes for solid parts, and runs as a program of its own. It's optional:
-  `npm install --omit=optional` leaves it out, and everything but `gusset test` still works.
+  `npm install --omit=optional` leaves it out, and everything but `gusset solid` still works.

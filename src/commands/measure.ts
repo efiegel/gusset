@@ -1,6 +1,10 @@
 // The gap between two parts, or one part's faces and frames.
+import { matches } from "../language/names.ts";
 import { near } from "../assembly/clash.ts";
-import { build, matches, moved, openDesign, readPose } from "../design.ts";
+import { facing } from "../geometry/engine.ts";
+import type { Mesh } from "../geometry/solid.ts";
+import { add, dot } from "../language/shapes.ts";
+import { build, moved, openDesign, readPose } from "../design.ts";
 import { quit } from "./done.ts";
 import { long, split, spot, weight } from "./words.ts";
 
@@ -31,6 +35,19 @@ export default async function run(args: string[]) {
     if (gaps.length > 12) console.log(`and ${gaps.length - 12} more pairs, all farther apart`);
     return 0;
   }
+  /** How far a flat face reaches in its own x and y, which is what a hole's places are in. */
+  const across = (m: Mesh, f: Mesh["faces"][number]) => {
+    if (!f.normal) return "";
+    const b = facing(f.origin, f.normal),
+      P = Array.from(m.indices.subarray(f.first * 3, (f.first + f.count) * 3), (i) =>
+        add(Array.from(m.positions.subarray(i * 3, i * 3 + 3)), b.at, -1),
+      ),
+      own = (d: number[]) => {
+        const all = P.map((p) => dot(p, d));
+        return [Math.min(...all), Math.max(...all)].map((v) => long(design, v).replace(/ (in|mm)$/, "")).join(" to ");
+      };
+    return `, x ${own(b.x)} and y ${own(b.y)}`;
+  };
   for (const b of find(one).slice(0, 1)) {
     console.log(
       `${b.name} (${b.file}): ${weight(design, b.grams)}, ${b.material ?? "no material"}, center of mass ${spot(design, moved(b.matrix, b.solid.center))}`,
@@ -45,7 +62,7 @@ export default async function run(args: string[]) {
             f.origin.map((v, k) => v + way[k]),
           ).map((v, k) => +(v - o[k]).toFixed(3));
       console.log(
-        `  ${[...new Set(f.from.map((t) => `${t.of}.${t.side !== undefined ? `side(${t.side})` : t.name}`))].join(" + ") || "?"}: ${f.kind}${f.radius ? `, ${long(design, f.radius * 2)} across at ${spot(design, o)}` : ""}${turned ? `, ${f.normal ? "faces" : "along"} [${turned.join(", ")}]` : ""}, ${+(design.inches ? f.area / 645.16 : f.area).toFixed(2)} ${design.inches ? "sq in" : "sq mm"}`,
+        `  ${[...new Set(f.from.map((t) => `${t.of}.${t.side !== undefined ? `side(${t.side})` : t.name}`))].join(" + ") || "?"}: ${f.kind}${f.radius ? `, ${long(design, f.radius * 2)} across at ${spot(design, o)}` : ""}${turned ? `, ${f.normal ? "faces" : "along"} [${turned.join(", ")}]` : ""}, ${+(design.inches ? f.area / 645.16 : f.area).toFixed(2)} ${design.inches ? "sq in" : "sq mm"}${across(b.mesh!, f)}`,
       );
     }
     for (const [n, all] of Object.entries(b.frames))

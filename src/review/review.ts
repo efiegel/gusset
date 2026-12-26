@@ -1,15 +1,27 @@
 // Everything that's known about a design, worked out afresh and gathered for a review: does it do what it has to, and what's still open?
-import { boltsOf, troubles } from "../assembly/bolts.ts";
+import { matches } from "../language/names.ts";
+import { boltsOf, empties, troubles } from "../assembly/bolts.ts";
 import { clashes, loose, near } from "../assembly/clash.ts";
-import { build, sizes, type Built, type Design } from "../design.ts";
-import { calc, calcs } from "../hand/calc.ts";
-import { motion, studies } from "../motion/study.js";
-import { runTest, tests } from "../strength/bench.ts";
-import { models, stress } from "../strength/stress.js";
+import { faultIn } from "../language/words.ts";
+import { build, openDesign, sizes, type Built, type Design } from "../design.ts";
+import { inner } from "../files.ts";
+import { calc, calcs } from "../calc/calc.ts";
+import { solids, solve } from "../fem/solid.ts";
+import { aside } from "../fem/aside.js";
+import { everywhere } from "../fem/answers.ts";
+import { grouped, measured, merged } from "../fem/report.ts";
+import { models } from "../fem/stress.js";
 import { briefs, judge } from "./brief.ts";
 
 /** `asks` is for a person: nothing here can answer it. */
-export type Item = { says: "holds" | "fails" | "unsure" | "asks"; text: string; got?: string; why?: string };
+export type Item = {
+  says: "holds" | "fails" | "unsure" | "asks";
+  text: string;
+  got?: string;
+  why?: string;
+  /** How many times over a limit holds: 1 is right at it. */ room?: number;
+  /** What kind of thing a person is asked. */ about?: "decision" | "guess";
+};
 export type Section = { title: string; items: Item[] };
 export type Review = {
   title: string;
@@ -19,6 +31,7 @@ export type Review = {
   unsure: number;
   asks: number;
   /** What nothing here looked at. */ unseen: string[];
+  /** The shapes whose strength something judged. */ judged: Set<string>;
 };
 
 const STEPS = 8; // places along each joint's travel
@@ -28,29 +41,30 @@ export async function review(design: Design): Promise<Review> {
     { folder } = design,
     sections: Section[] = [],
     asks: Item[] = [],
-    ask = (text: string, why?: string) => asks.push({ says: "asks", text, ...(why && { why }) });
+    ask = (text: string, why?: string, about?: Item["about"]) =>
+      asks.push({ says: "asks", text, ...(why && { why }), ...(about && { about }) });
   const length = (v: number) => (design.inches ? `${+(v / 25.4).toPrecision(3)} in` : `${+v.toPrecision(3)} mm`);
   /** A file with a mistake in it is a finding too, and mustn't hide the rest. */
-  const tried = async (title: string, work: () => Promise<Item[]>) => {
+  const tried = async (title: string, file: string, work: () => Promise<Item[]>) => {
     let items: Item[];
     try {
       items = await work();
     } catch (e) {
-      const { line, message } = e as Error & { line?: number };
-      items = [{ says: "fails", text: `It can't be run${line ? `, line ${line}` : ""}`, got: message }];
+      items = [{ says: "fails", text: "It can't be run", got: faultIn(file, e).message }];
     }
     sections.push({ title, items });
   };
 
   for (const name of briefs(folder))
-    await tried(`The brief: ${name}.brief`, async () => {
+    await tried(`The brief: ${name}.brief`, `${name}.brief`, async () => {
       const b = await judge(design, built, name);
       b.open.forEach((q) => ask(q));
-      return b.checks.map((c) => ({ says: c.ok ? "holds" : "fails", text: c.text, got: c.got, why: c.why }));
+      for (const d of b.decided) if (!d.by) ask(`The designer decided: ${d.what}. Is that right?`, d.why, "decision");
+      return b.checks.map((c) => ({ says: c.ok ? "holds" : "fails", text: c.text, got: c.got, why: c.why, room: c.room }));
     });
   if (!sections.length) ask("What does it have to do? There's no .brief file, so nothing here was checked against that.");
 
-  await tried("Fit", async () => {
+  await tried("Fit", design.entry, async () => {
     const items: Item[] = built.problems.map((p) => ({ says: "fails", text: p })),
       now = new Set<string>();
     for (const c of await clashes(built)) {
@@ -61,6 +75,10 @@ export async function review(design: Design): Promise<Review> {
     const bolts = boltsOf(built),
       amiss = troubles(built, length);
     for (const { text, count } of amiss) items.push({ says: "fails", text: `Bolt ${text}${count > 1 ? `, on ${count} of them` : ""}` });
+    for (const e of empties(built))
+      ask(
+        `${e.empty} of the ${e.of} ${e.hole} in ${e.part} ${e.empty > 1 ? "have" : "has"} no bolt. Is one missing, or is the part turned the wrong way?`,
+      );
     if (bolts.length && !amiss.length)
       items.push({ says: "holds", text: `${bolts.length} bolts fit their holes, and are far enough from every edge` });
     if (!items.some((i) => i.says === "fails")) items.push({ says: "holds", text: `${built.bodies.length} parts fit together, as drawn` });
@@ -94,10 +112,10 @@ export async function review(design: Design): Promise<Review> {
   });
 
   for (const name of calcs(folder))
-    await tried(`By hand: ${name}.calc`, async () => {
+    await tried(`By hand: ${name}.calc`, `${name}.calc`, async () => {
       const s = await calc(folder, name, built);
       s.open.forEach((q) => ask(q));
-      for (const g of s.guesses) ask(`${name}.calc guesses that ${g.name} is ${g.text}. Is that right?`, g.why);
+      for (const g of s.guesses) ask(`${name}.calc guesses that ${g.name} is ${g.text}. Is that right?`, g.why, "guess");
       return [
         ...s.rows.flatMap((r): Item[] =>
           r.is === "check"
@@ -107,6 +125,7 @@ export async function review(design: Design): Promise<Review> {
                   text: r.text,
                   got: `${r.got}${r.on ? `. It depends on ${r.on.join(" and ")}` : ""}`,
                   why: r.why,
+                  room: r.room,
                 },
               ]
             : [],
@@ -116,72 +135,129 @@ export async function review(design: Design): Promise<Review> {
     });
 
   /** Parts that some model or test judged. */
-  const judged = new Set<string>();
+  const judged = new Set<string>(),
+    /** And their shapes: one of a pair, or of several copies, speaks for the rest. An assembly inside this one brings its own. */ shapes =
+      new Set<string>();
+  const verdict = (c: Record<string, any>): Item => {
+    const { where } = c.worst;
+    const more = !["moves", "weight", "hold"].includes(c.kind);
+    return {
+      room: c.from !== undefined || !Number.isFinite(c.worst.value) ? undefined : more ? c.worst.value / c.limit : c.limit / c.worst.value,
+      says: c.verdict === "holds" ? "holds" : c.verdict === "fails" ? "fails" : "unsure",
+      text: c.text,
+      got: `${measured(c, c.worst.value, design.inches)}${where?.part ? `, in ${where.part}, ${where.case}` : ""}${c.verdict === "depends" ? `. It depends on ${c.on.join(" and ") || "the guesses together"}` : ""}`,
+    };
+  };
+  // Every pose but the first, and every solid, runs beside the rest of this
+  const beside = new Map(solids(folder).map((solid) => [solid, aside({ folder, solid })]));
+  const moving = built.joints.filter((j) => j.limit && !j.free).map((j) => j.name);
   for (const name of models(folder))
-    await tried(`Strength: ${name}.fem`, async () => {
-      const m = await stress(folder, name),
-        s = m.study();
-      for (const [n, p] of m.ready.parts) if (p.kind !== "block") judged.add(n);
-      for (const p of m.params.values())
-        if (p.guess && !p.inline) ask(`${name}.fem guesses that ${p.name} is ${p.text}. Is that right?`, p.note);
-      if (!m.ready.spec.checks.length) ask(`${name}.fem has no checks, so it judges nothing. What should hold?`);
-      return s.verdicts().map((c: Record<string, any>): Item => {
-        const show = (v: number) =>
-            c.kind === "moves"
-              ? length(v)
-              : c.kind === "weight"
-                ? design.inches
-                  ? `${(v / 4.4482216).toFixed(1)} lb`
-                  : `${(v / 9.80665).toFixed(1)} kg`
-                : v.toFixed(2),
-          { where } = c.worst;
+    await tried(`Strength: ${name}.fem`, `${name}.fem`, async () => {
+      const all = (await everywhere(folder, name)).map((k) => k.digest),
+        [{ model, pose: first, parts }] = all,
+        pieces = Object.entries(model.kinds).filter(([, kind]) => kind !== "block");
+      const poses = all.filter((d) => !d.only).map((d) => d.pose);
+      if (moving.length && all.length < 2)
+        ask(
+          `${name}.fem is solved only ${first === "drawn" ? "as drawn" : first}, but ${moving.slice(0, 3).join(", ")} can move. Is that where it's loaded worst? It can be judged in more, as in: poses drawn, raised`,
+        );
+      const strong = model.checks.filter((c) => ["strength", "breaking"].includes(c.kind));
+      for (const [n] of pieces) if (strong.some((c) => matches(c.part ?? "*", n))) judged.add(n);
+      for (const p of model.guesses) if (!p.file) ask(`${name}.fem guesses that ${p.name} is ${p.text}. Is that right?`, p.note, "guess");
+      const items = merged(all).map(({ v, says, on, pose, several }): Item => {
+        const one = verdict({ ...v, on, verdict: says.toLowerCase() });
         return {
-          says: c.verdict === "holds" ? "holds" : c.verdict === "fails" ? "fails" : "unsure",
-          text: c.text.replace(/^check /, ""),
-          got: `${show(c.worst.value)}${where?.part ? `, in ${where.part}, ${where.case}` : ""}${c.verdict === "depends" ? `. It depends on ${c.on.join(" and ") || "the guesses together"}` : ""}`,
+          ...one,
+          text: `${one.text}${v.through ? ` through ${v.through}` : ""}${v.when ? ` when ${v.when}` : ""}`,
+          got: `${one.got}${several && poses.length + (v.through ? 1 : 0) > 1 ? `, ${pose === "drawn" ? "as drawn" : pose}` : ""}`,
+        };
+      });
+      for (const d of all) for (const t of d.tips) items.push({ says: "fails", text: `"${t.case}" stands`, got: t.why });
+      // The worst case of each reason, or of none
+      for (const list of Map.groupBy(
+        all.flatMap((d) => d.rubs),
+        (r) => r.why,
+      ).values()) {
+        const { need, case: c, why } = list.reduce((a, b) => (b.need > a.need ? b : a)),
+          who = grouped([...new Set(list.map((r) => r.who))]),
+          got = `it needs friction of ${need.toFixed(2)}, more than any floor has, in "${c}"`;
+        if (why) ask(`${name}.fem says why ${who} won't slide: ${got}. Is that so?`, why);
+        else items.push({ says: "unsure", text: `${who} stays put on the floor`, got });
+      }
+      const least = [...parts].sort((a, b) => a.factor - b.factor)[0];
+      if (!strong.length && least)
+        items.push({
+          says: "unsure",
+          text: `${name}.fem has no check on strength`,
+          got: `${least.factor.toFixed(2)} is the lowest factor, in ${least.name}, ${least.case}. Is that enough?`,
+        });
+      return items;
+    });
+  for (const name of solids(folder))
+    await tried(`Solid: ${name}.solid`, `${name}.solid`, async () => {
+      await beside.get(name);
+      const r = await solve(design, built, name);
+      r.judges.forEach((n) => judged.add(n));
+      // Each check by its hardest case
+      return [...new Set(r.verdicts.map((v) => v.line))].map((line): Item => {
+        const mine = r.verdicts.filter((v) => v.line === line),
+          v = mine.reduce((a, b) => (b.factor < a.factor ? b : a));
+        return {
+          says: (["fails", "unsure", "holds"] as const).find((k) => mine.some((o) => o.ok === k))!,
+          room: v.kind === "moves" ? v.factor : v.factor / v.limit,
+          text: `${v.kind}() ${v.kind === "moves" ? `< ${length(v.limit)}` : `> ${v.limit}`}`,
+          got: `${v.kind === "moves" ? length(v.limit / v.factor) : v.factor.toPrecision(3)}${mine.length > 1 ? `, in "${v.case}"` : ""}`,
         };
       });
     });
-  for (const name of tests(folder))
-    await tried(`Solid test: ${name}.test`, async () => {
-      const r = await runTest(design, built, name);
-      judged.add(r.body.name);
-      return r.verdicts.map((v) => ({
-        says: v.ok,
-        text: `${v.kind} ${v.kind === "moves" ? `< ${length(v.limit)}` : `>= ${v.limit}`}, "${v.case}"`,
-        got: v.kind === "moves" ? length(v.limit / v.factor) : v.factor.toPrecision(3),
-      }));
-    });
-  for (const name of studies(folder))
-    await tried(`Motion: ${name}.motion`, async () => {
-      const m = await motion(folder, name);
-      return m.checks().map((c: { ok: boolean; text: string; unit: string; seen: number[] }) => ({
-        says: c.ok ? "holds" : "fails",
-        text: c.text.replace(/^check /, ""),
-        got: c.seen.map((v) => (c.unit === "deg" ? `${v.toFixed(1)} deg` : length(v))).join(" to "),
-      }));
+  // An assembly with checks of its own is a design by itself, and has to pass its own review
+  for (const part of inner(folder))
+    await tried(`On its own: ${part}`, part, async () => {
+      const r = await review(openDesign(part)),
+        failing = (r.judged.forEach((k) => shapes.add(k)), r.sections).flatMap((s) =>
+          s.items.filter((i) => i.says === "fails" || i.says === "unsure").map((i) => i.text),
+        );
+      return [
+        {
+          says: r.fails ? "fails" : r.unsure ? "unsure" : "holds",
+          text: r.title,
+          got: `${r.fails} fail, ${r.unsure} unsure, ${r.asks} open${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`,
+        },
+      ];
     });
 
   // What nothing above has looked at
+  for (const b of built.bodies) if (judged.has(b.name)) shapes.add(b.key);
   const about = (b: Built["bodies"][0]) => b.part.about,
     made = built.bodies.filter((b) => about(b).bought === undefined && about(b).stands === undefined),
-    plain = (list: { name: string }[]) => [...new Set(list.map((b) => b.name.replace(/\[\d+\]$/, "")))].join(", "),
-    // one of a pair, or of several copies, speaks for the rest
-    shapes = new Set(built.bodies.filter((b) => judged.has(b.name)).map((b) => b.key)),
+    plain = (list: { name: string }[]) => grouped(list.map((b) => b.name)),
     unjudged = made.filter((b) => !shapes.has(b.key));
-  if (judged.size && unjudged.length) ask(`No strength model or test judges these: ${plain(unjudged)}. Do any of them matter?`);
-  const unseen = [...(briefs(folder).length ? [] : ["what it has to do"]), ...(judged.size || !made.length ? [] : ["its strength"])];
-  if (!judged.size && made.length) ask("Nothing here says whether it's strong enough. Does it need to be?");
+  if (shapes.size && unjudged.length) ask(`No strength model or test judges these: ${plain(unjudged)}. Do any of them matter?`);
+  const unseen = [
+    ...(briefs(folder).length ? [] : ["what it has to do"]),
+    ...(shapes.size && unjudged.length ? [`the strength of ${unjudged.length} part${unjudged.length > 1 ? "s" : ""}`] : []),
+    ...(shapes.size || !made.length ? [] : ["its strength"]),
+  ];
+  if (!shapes.size && made.length) ask("Nothing here says whether it's strong enough. Does it need to be?");
   // Something that's near nothing is often a part that somebody forgot to hold up, or to connect
   const met = new Set((await near(built, 1.5, true)).flatMap((n) => n.pair)),
     alone = built.bodies.filter((b) => !met.has(b.name) && about(b).stands === undefined);
   if (alone.length && built.bodies.length > 1) ask(`These touch nothing: ${plain(alone)}. What holds them, or what are they joined to?`);
   const bare = sizes(design).filter((s) => s.within && !s.why);
   if (bare.length) ask(`These sizes have a range and no reason: ${bare.map((s) => `${s.name} (${s.file})`).join(", ")}.`);
-  const light = built.bodies.filter((b) => about(b).bought !== undefined && about(b).mass === undefined);
+  const light = built.bodies.filter((b) => about(b).bought !== undefined && !b.grams);
   if (light.length) ask(`These are bought, and have no weight given: ${plain(light)}.`);
   sections.push({ title: "For a person to answer", items: asks });
 
   const count = (k: Item["says"]) => sections.reduce((s, t) => s + t.items.filter((i) => i.says === k).length, 0);
-  return { title: design.title, built, sections, fails: count("fails"), unsure: count("unsure"), asks: count("asks"), unseen };
+  return {
+    title: design.title,
+    built,
+    sections,
+    fails: count("fails"),
+    unsure: count("unsure"),
+    asks: count("asks"),
+    unseen,
+    judged: shapes,
+  };
 }

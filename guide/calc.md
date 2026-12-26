@@ -4,9 +4,9 @@ A calc sheet is the page of sums an engineer does before drawing anything, and t
 size a shaft in ten lines, see that the idea doesn't close, and change it, before there's anything to throw away. Once there is a design, the sheet reads the real
 parts, so it can't go stale.
 
-    gusset calc FOLDER              work out every sheet
-    gusset handbook                 formulas and tables to use in one
-    gusset handbook bearing         one of them in full: what it needs, where it holds, where it comes from
+    gusset calc DESIGN              work out every sheet
+    gusset find formula             formulas and tables to use in one
+    gusset find bearing life        one of them in full: what it needs, where it holds, where it comes from
 
 **Do the cheapest sum that could change your mind, and stop once the answer is clear.** Three lines may be plenty. A sheet is a tool, not a deliverable, unless someone asks for one.
 
@@ -44,12 +44,16 @@ check bearing_life(load: size(left), rating: 14 kN, speed: 300 rpm) > 10000 h
 
 ## From the real parts
 
-`shaft.gear` is a part's named point, and `shaft.d` one of its sizes. `weight(gear)` is a force and `mass(gear)` isn't. `distance`, `gap`, `center`, `wide` and the rest are as in a brief.
-`section(shaft, at: shaft.gear, along: x)` cuts the part there, keyway and all, and gives `area`, `I`, `Z`, `J` and `deep`. So does `section("W8x18")` for a standard one. The catalog answers to
-`material(shaft).yield`, `component("SKF 6204").dynamic` and `bolt("M10 10.9").tight`.
+`shaft.gear` is a part's named point, and `shaft.d` one of its sizes. `weight(gear)` is a force and `mass(gear)` isn't. `distance`, `gap`, `center`, `wide` and the rest are as in a brief. A point is in the design's axes.
+`section(shaft, at: shaft.gear, along: x)` cuts the part there, keyway and all, and gives `area`, `I`, `Z`, `J` and `deep`. So does `section("W8x18")` for a standard one. The handbook answers to
+`material(shaft).yield`, `component("SKF 6204").dynamic`, `bolt("M10 10.9").tight` and `screw("lag 1/4 inch in Douglas fir").pull`.
 
-**Next to a stress model:** `solved(shaft).stress`, `.factor` and `.moves` are what the `.fem` found, so that one line holds the two against each other: `check solved(arm).moves / hand.moves within 0.9..1.1`. The
-other way round, a `.fem` can take its loads from here: in `sizing.calc`, `mesh.along` is `sizing.mesh.along` there.
+**Next to a stress model:** `solved(shaft).stress`, `.factor` and `.moves`, and `.pull`, `.shear`, `.bend` and `.twist` inside a beam, are the most that the `.fem` found in any case or pose. `solved(arm, lug).force` and `.moment` are the most that pass between two parts (of two groups, the hardest pair), so that a pin's or a glued joint's sum needs no typed load, and `solved(foot).support` the most that
+the ground gives it. One line holds the two against each other: `check solved(arm).moves / hand.moves within 0.9..1.1`. The
+other way round, a `.fem`, a `.solid` or another sheet takes its loads from here: in `sizing.calc`, `mesh.along` is `sizing.mesh.along` there. **Don't type one file's answer into another.**
+
+**Springs:** with one in the assembly, `rest(mass: 60 kg, on: tire.contact, through: travel)` is where it settles, and `landing(mass: 60 kg, from: 150 mm, on: tire.contact, through: travel)` drops it. `strut.push` and `strut.long` are what a spring does in the pose at hand. The first two give `.force`, `.travel` and `.at`, which is the
+pose to solve it in. They leave out friction, the parts' own weight, a tire's give, and what the stop does.
 
 ## Where formulas come from
 
@@ -60,7 +64,7 @@ Look something up when the brief names a standard, when two ways disagree and yo
 is no matter with a factor of 4, and matters a lot with 1.1.
 
 The handbook holds what nearly every machine or frame needs and is easy to half remember: each with its source, where it holds, and an example that the tests run. It isn't meant to have everything.
-A formula that you'll use once goes straight in the sheet. One that you'll use again goes in `NAME.handbook` beside the design, and `gusset handbook FOLDER` tries its example:
+A formula that you'll use once goes straight in the sheet. One that you'll use again goes in `NAME.handbook` beside the design, and `gusset find DESIGN` tries its example:
 
 ```
 handbook "Our shop"
@@ -76,6 +80,9 @@ rule bend_radius "The tightest bend that our brake makes without a crack"
 
 A table has `columns wide, high` and then rows: `row 22 mm to 30 mm: 8 mm, 7 mm` holds all the way between, and `row 20: 0.322` is a point, with straight lines from one to the next.
 Several answers each get a name: `gives press = ...`, and then `fit.press`.
+
+A material or a bought part goes there too, with its figures from the maker's own sheet: `material "ash" (density: 670 kg/m3, modulus: 12 GPa, yield: 50 MPa) "source"`, or
+`component "UC205" (type: ball bearing, bore: 25 mm, radial: 7.9 kN, basis: static rating) "source"`. `gusset find component` shows more.
 
 ## Bolted joints
 

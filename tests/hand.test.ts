@@ -3,14 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { build, openDesign } from "../src/design.ts";
-import { runTest } from "../src/strength/bench.ts";
+import { solve } from "../src/fem/solid.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { calc, proven, type Sheet } from "../src/hand/calc.ts";
-import { handbook } from "../src/hand/rules.ts";
+import { calc, proven, type Sheet } from "../src/calc/calc.ts";
+import { handbook } from "../src/calc/rules.ts";
 import { SECTIONS, section } from "../src/language/sections.ts";
 import { edgesOf } from "../src/language/shapes.ts";
-import { figures, filled } from "../src/strength/measure.js";
+import { figures, filled } from "../src/fem/measure.js";
 
 const sheet = (text: string, more: Record<string, string> = {}): Promise<Sheet> => {
   const folder = mkdtempSync(join(tmpdir(), "gusset-"));
@@ -141,9 +141,9 @@ test("A shoulder in the handbook, next to the solid solver", async () => {
     load = (way: string) => `  load body.left: 50 N m about [${way.replace("1", "-1")}]\n  load body.right: 50 N m about [${way}]\n`,
     folder = mkdtempSync(join(tmpdir(), "gusset-"));
   writeFileSync(join(folder, "main.part"), part);
-  writeFileSync(join(folder, "a.test"), `test "T"\ncase "Bend"\n${load("0, 1, 0")}case "Twist"\n${load("1, 0, 0")}`);
+  writeFileSync(join(folder, "a.solid"), `solid "T"\ncase "Bend"\n${load("0, 1, 0")}case "Twist"\n${load("1, 0, 0")}`);
   const design = openDesign(folder),
-    { look } = await runTest(design, await build(design), "a");
+    { look } = await solve(design, await build(design), "a");
   const v = await got(`let bend = 32 * 50 N m / (pi * (20 mm)^3) * shoulder_bend(step: 1.5, r: 2 mm, d: 20 mm)
 let twist = sqrt(3) * 16 * 50 N m / (pi * (20 mm)^3) * shoulder_twist(step: 1.5, r: 2 mm, d: 20 mm)`);
   for (const [k, name] of ["bend", "twist"].entries()) {
@@ -170,8 +170,50 @@ let thick = known / 4 as in`);
     s.guesses.map((g) => g.name),
     ["load"],
   );
-  assert.throws(() => s.result("bend"), /hangs on a guess/);
-  assert.equal(s.result("known"), "50.8 mm");
+  assert.equal((s.values.get("bend") as any).is, "range");
+  assert.ok(Math.abs((s.values.get("known") as any).n - 0.0508) < 1e-9);
   await fails("let a = guess 3 lb", /A guess is a range/);
   await fails("let a = 3..5 lb", /Is a a guess\?/);
+});
+
+test("A square inch is a square inch, however it's written", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "gusset-"));
+  writeFileSync(
+    join(folder, "a.calc"),
+    `calc "Areas"\nlet a = 0.9 in^2 as in2\nlet b = 0.9 in2 as in2\nlet c = (0.9 in)^2 as in2\nlet p = 100 lb/in^2 as psi`,
+  );
+  const { rows } = await calc(folder, "a");
+  assert.deepEqual(
+    rows.map((r) => "got" in r && r.got),
+    ["0.9 in2", "0.9 in2", "0.81 in2", "100 psi"],
+  );
+});
+
+test("What passes between two parts, from the stress model, and a part's own material", async () => {
+  const v = await got(`let f = solved(arm, post).force\nlet y = material(arm).yield`, {
+    "main.asm": `assembly "T"\npose up(swing: 5 deg)\nuse post "It stands first"\nuse arm\njoint swing = revolute(post.pin, arm.root, -10..10 deg, at: 0 deg)`,
+    "post.part": `part "Post"\nmaterial "mild steel"\nb = extrude(rect(20, 20, center: [-10, 0]) on xy, -20..10)\nframe pin = [0, 0, 0] along -y`,
+    "arm.part": `part "Arm"\nmaterial "special" (density: 7850 kg/m3, modulus: 200 GPa, yield: 777 MPa)\nbar = extrude(rect(10, 20) on yz, 400)\nframe root = [0, 0, 0] along -y\nframe tip = [400, 0, 0]`,
+    "a.fem": `fem "T"\nidealize arm as beam\nidealize post as block\ngravity off\nsupport post at bottom: fixed\nconnect arm to post at arm.root: rigid\ncase "Push"\n  load arm at arm.tip: 100 N down`,
+  });
+  assert.deepEqual([v.f, v.y], ["100 N", "777 MPa"]);
+});
+
+test("An angle's figures are about its legs, as the tables have them, and 0 is nothing in any unit", async () => {
+  // AISC, L2x2x3/16: I = 0.271 in4, S = 0.188 in3
+  const v = await got(
+    `let a = section("L 2x2x3/16")\nlet I = a.I as in4\nlet Z = a.Z as in3\nlet m = max(0, 5 N m) / 2 m\nlet none = max(0, -5 N m) / 2 m as N\nlet up = atan2(3 mm, 4 mm)`,
+  );
+  assert.ok(Math.abs(parseFloat(`${v.I}`) / 0.271 - 1) < 0.01 && Math.abs(parseFloat(`${v.Z}`) / 0.188 - 1) < 0.015, `${v.I}, ${v.Z}`);
+  assert.deepEqual([v.m, v.none, v.up], ["2.5 N", "0 N", "36.87 deg"]);
+});
+
+test("The moment that passes between two parts is about the middle of where they join", async () => {
+  const v = await got(`let j = solved(arm, post)\nlet f = j.force\nlet m = j.moment`, {
+    "main.asm": `assembly "T"\nuse post\nuse arm\nput arm.root on [0, 0, 0]`,
+    "post.part": `part "Post"\nmaterial "mild steel"\nb = extrude(rect(20, 20, center: [-10, 0]) on xy, -10..10)`,
+    "arm.part": `part "Arm"\nmaterial "mild steel"\nbar = extrude(rect(10, 20) on yz, 400)\nframe root = [0, 0, 0]\nframe tip = [400, 0, 0]`,
+    "a.fem": `fem "T"\nidealize arm as beam\nidealize post as block\ngravity off\nsupport post at bottom: fixed\nconnect arm to post at arm.root: rigid\ncase "Push"\n  load arm at arm.tip: 100 N down`,
+  });
+  assert.deepEqual([v.f, v.m], ["100 N", "40 N m"]);
 });

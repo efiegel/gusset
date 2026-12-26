@@ -1,48 +1,59 @@
-// Solves a design's stress model, and answers questions about it. A thin layer over strength/stress.js.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { models, MORE, stress } from "../strength/stress.js";
-import { amount, openDesign, readPose } from "../design.ts";
-import { valueOf } from "../strength/read.js";
-import { readTest, tests } from "../strength/bench.ts";
+// Solves a design's stress model, and answers questions about it. A thin layer over fem/stress.js.
+import { existsSync, writeFileSync } from "node:fs";
+import { models, MORE, scenes, stress } from "../fem/stress.js";
+import { faultIn } from "../language/words.ts";
+import { about, solids } from "../fem/solid.ts";
+import { holding } from "../fem/loads.js";
+import { everywhere, solved } from "../fem/answers.ts";
+import { digest, measured, report } from "../fem/report.ts";
+import { amount, build, openDesign } from "../design.ts";
+import { matches } from "../language/names.ts";
 import { Done, quit } from "./done.ts";
 
 export default async function run(args) {
-  const USE = `NAME is the stress model NAME.fem in FOLDER. It can be left out if there's only one.
+  const USE = `MODEL is NAME.fem in DESIGN. It can be left out if there's only one.
 
-  gusset fem FOLDER [NAME]             solve every case, at both ends of every guess, and judge the checks
-  gusset look FOLDER [NAME]            before solving: what stands for what, and where every joint, load and support landed
-  gusset ask FOLDER [NAME] PART        everything that acts on one part, adding up to zero
-  gusset vary FOLDER [NAME] [GUESS]    which guess matters. GUESS=3,10,30 tries those values
-  gusset need FOLDER [NAME] [GUESS]    how far must the guesses go, together, before each check holds?
-  gusset vary|need FOLDER SIZE         the same for the design's own sizes, as in wall or strut.wall=2..6, in its units. Changes no files
-  gusset isolate FOLDER [NAME] PART    write PART.test, a solid test with every push on it from here. Again, after a change: brings its loads up to date
-  gusset against FOLDER OLDER          each part's strength beside an earlier copy's, after what else changed
-
-  --set NAME=VALUE    use this value for a guess or a size (as often as you like)
-  --case WORDS        only the cases with these words in their names
-  --pose JOINT=10     with a mechanism in another position, in degrees or mm
-  --picture out.png [--show bending|strength], --deck out.bdf (Nastran), --json out.json
+  gusset fem DESIGN [MODEL]            solve every case, at both ends of every guess, and judge the checks
+     --look                            before solving: what stands for what, and where every joint, load and support landed
+     --on PART                         everything that acts on one part, adding up to zero
+     --on "frame, legs"                a table of these parts, each where it's worst. "*" for all of them
+     --on "plate to post"              what passes between them: each bolt, weld or place, in its worst case
+     --case WORDS                      only the cases with these words in their names, in full. --full shows them all
+     --set NAME=VALUE                  with this value for a guess or a size (as often as you like)
+     --pose raised, or JOINT=10        with a mechanism somewhere else, in degrees or in the design's units
+     --picture out.png [--show bending|strength], --deck out.bdf (Nastran), --json out.json
+  gusset need DESIGN [MODEL]           which guess matters most to each check
+  gusset need DESIGN [MODEL] NAME      how good that guess, or how big that size, must be before each check holds. NAME=2..6 tries another range, and
+                                       NAME=2,3,4 tries just those. Several names move together. Changes no files
 See gusset guide stress.`;
-  const word = args.shift(), // the verb, which gusset gives: solve, look, ask, vary, need, against or isolate
-    words = [],
+  let word = args.shift(); // what gusset gives: solve, need or against
+  const words = [],
     opt = {},
     set = {};
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    if (a === "--full" || a === "--look") {
+      opt[a.slice(2)] = "yes";
+      continue;
+    }
     if (!a.startsWith("--")) {
       words.push(a);
       continue;
     }
     const k = a.slice(2),
       v = args[++i];
-    if (!["set", "pose", "case", "json", "picture", "show", "deck"].includes(k) || v === undefined)
+    if (!["set", "pose", "case", "json", "picture", "show", "deck", "on"].includes(k) || v === undefined)
       quit(`I don't know ${a}${v === undefined ? " without a value" : ""}.\n\n${USE}`);
     if (k === "set") {
       const e = v.indexOf("=");
       if (e < 1) quit("Write --set NAME=VALUE.");
       set[v.slice(0, e)] = v.slice(e + 1);
     } else opt[k] = v;
+  }
+  if (opt.look) word = "look";
+  if (opt.on) {
+    word = "ask";
+    words.push(opt.on);
   }
   const folder = words.shift();
   if (!folder) quit(USE);
@@ -52,11 +63,12 @@ See gusset guide stress.`;
   const given = words[0]?.replace(/\.fem$/, ""),
     chosen = found.includes(given) ? (words.shift(), [given]) : found;
   if (word === "solve" && words.length) quit(`There's no ${words[0]}.fem in ${folder}. It has: ${found.join(", ")}.`);
+  if (word === "need" && !words.some((w) => !w.includes("=") || w.includes(".."))) word = "vary";
   if (chosen.length > 1 && (word !== "solve" || Object.keys(opt).length)) quit(`Name one stress model: ${chosen.join(", ")}.`);
 
   /** The model with everything from --set, whether it's a param of the model or a size of the design. */
-  async function chosenModel(f, n) {
-    const m = await stress(f, n, { pose: readPose(openDesign(f), opt.pose) }),
+  async function chosenModel(f, n, pose = opt.pose, only = undefined) {
+    const m = await stress(f, n, { pose, only }),
       sizes = Object.fromEntries(Object.entries(set).filter(([k]) => !m.params.has(k) && m.size(k))),
       rest = Object.fromEntries(Object.entries(set).filter(([k]) => !(k in sizes)));
     return (Object.keys(sizes).length ? await m.resize(sizes) : m).with(rest);
@@ -67,6 +79,7 @@ See gusset guide stress.`;
     const inch = model.inch,
       r = (v, n) => +v.toPrecision(n);
     return {
+      inch,
       len: (v) => (!Number.isFinite(v) ? "tips over" : Math.abs(v) < 1e-3 ? "0" : inch ? `${r(v / 25.4, 3)} in` : `${r(v, 3)} mm`),
       force: (v) => (inch ? `${Math.round(v / 4.4482216).toLocaleString("en-US")} lb` : `${Math.round(v).toLocaleString("en-US")} N`),
       weigh: (v) => (inch ? `${r(v / 4.4482216, 3)} lb` : `${r(v / 9.80665, 3)} kg`),
@@ -93,13 +106,9 @@ See gusset guide stress.`;
         : `${a} to ${b}`;
   };
   const value = (u, c) =>
-    c.kind in MORE
-      ? c.where?.tips
-        ? "tips over"
-        : `factor ${c.value.toFixed(2)}`
-      : c.kind === "weight"
-        ? u.weigh(c.value)
-        : u.len(c.value);
+    c.kind in MORE && c.where?.tips
+      ? "tips over"
+      : `${c.kind in MORE && !c.scale ? "factor " : ""}${measured(c, c.value, u.inch)}${c.kind === "frequency" ? `, ${Math.round(c.value * 60)} rpm` : ""}`;
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const line = (f) => JSON.stringify(f).replace(/,"/g, ', "').replace(/":/g, '": ');
   /** "front_post_0" to "front_post_3" become front_post_0..3. */
@@ -145,7 +154,7 @@ See gusset guide stress.`;
     for (const p of model.params.values())
       if (p.varies || p.guess || model.values[p.name] !== undefined)
         console.log(
-          `${p.guess ? "GUESS" : "PARAM"} ${p.inline ? "" : `${p.name} = `}${model.values[p.name] !== undefined ? `${valueOf(p, model.values[p.name])}, set for this run` : p.text}${p.guess && !p.varies ? ". Give it a range, as in 3..30, to learn whether it matters" : ""}${p.note ? ` "${p.note}"` : ""}`,
+          `${p.guess ? "GUESS" : "VALUE"} ${p.name} = ${model.values[p.name] !== undefined ? `${model.say(p.name, model.values[p.name])}, set for this run` : p.text}${p.file ? ` (${p.file})` : ""}${p.guess && !p.varies ? ". Give it a range, as in 3..30, to learn whether it matters" : ""}${p.note ? ` "${p.note}"` : ""}`,
         );
     const ends = ["low", "high"].map((e) => model.with(Object.fromEntries(model.open.map((n) => [n, e]))).ready.spec.lets),
       short = (t) => t.replace(/[\d.]+/, (n) => String(+Number(n).toPrecision(4)));
@@ -159,7 +168,7 @@ See gusset guide stress.`;
     for (const w of m.notes) console.log(`NOTE ${w}`);
     if (!m.spec.params.length)
       console.log(
-        "NOTE Nothing here is marked as a guess. Loads that you judged, and joints that nobody measured, are guesses: give each a range, as in: param stop = guess 300..900 lb",
+        "NOTE Nothing here is marked as a guess. Loads that you judged, and joints that nobody measured, are guesses: give each a range, as in: let stop = guess 300..900 lb",
       );
     for (const c of m.spec.allowance.list)
       console.log(
@@ -233,6 +242,27 @@ See gusset guide stress.`;
     if (left.length) console.log(`  NOT COVERED: ${left.join(", ")}. This only judges beams and welds, not plates, blocks or bolts.`);
   }
 
+  /** Prints each check, and says whether any of them doesn't hold. */
+  function checked(verdicts, many, u) {
+    let bad = false;
+    for (const c of verdicts) {
+      if (c.verdict !== "holds") bad = true;
+      const where = (g) =>
+        g.where?.part && !g.where.tips
+          ? `, in ${[g.where.part, { buckling: "which bows out", rolling: "which rolls over" }[g.where.why], g.where.case].filter(Boolean).join(", ")}`
+          : "";
+      if (c.verdict === "depends")
+        console.log(
+          `CHECK ${c.text}: DEPENDS on ${c.on.join(" and ") || "the guesses together"}. It holds at best (${value(u, c.best)} with ${c.best.label}), and fails at worst (${value(u, c.worst)} with ${c.worst.label}). See: gusset need`,
+        );
+      else
+        console.log(
+          `CHECK ${c.text}: ${c.verdict === "holds" ? "HOLDS" : "FAILS"}${many ? " whatever the guesses" : ""} (${many && value(u, c.best) !== value(u, c.worst) ? `${value(u, c.worst)} at worst, ${value(u, c.best)} at best` : value(u, c.worst)}${where(c.worst)})`,
+        );
+    }
+    return bad;
+  }
+
   async function solve(model) {
     const u = units(model),
       study = model.study(),
@@ -253,7 +283,11 @@ See gusset guide stress.`;
       console.log(`\nCASE ${c.name}`);
       if (fell.length)
         console.log(
-          `  FAILS${fell.length < every.length ? ` for ${fell.map((r) => r.label).join("; ")}` : ""}: it tips over or comes apart. ${fell[0].tips}. Under this load it needs holding down, or a wider stance, more weight or less push.`,
+          `  FAILS${fell.length < every.length ? ` for ${fell.map((r) => r.label).join("; ")}` : ""}: ${
+            fell[0].skids
+              ? `it slides or turns on the floor, which may not be tipping. ${fell[0].tips}. Two feet that grip stop it from turning: give another one rests, grips.`
+              : `it tips over or comes apart. ${fell[0].tips}. Under this load it needs holding down, or a wider stance, more weight or less push.`
+          }`,
         );
       if (!all.length) return;
       for (const r of all)
@@ -346,6 +380,10 @@ See gusset guide stress.`;
           row: list.sort((a, b) => Math.max(...b.map((j) => j.bend)) - Math.max(...a.map((j) => j.bend)))[0],
         }))
         .sort((a, b) => Math.max(...b.row.map((j) => j.bend)) - Math.max(...a.row.map((j) => j.bend)));
+      if (all[0].swings)
+        console.log(
+          `  SWINGS by itself at ${all[0].swings.map((s) => `${+s.hz.toPrecision(3)} Hz (most in ${s.part})`).join(", ")}${of(all[0])}`,
+        );
       console.log("  JOINTS, most bent first:");
       const live = rows.filter(({ row }) => row.some((j) => j.bend > 50 || j.twist > 50 || Math.hypot(...j.F) > 2));
       if (live.length < rows.length) rows.splice(0, rows.length, ...live);
@@ -395,35 +433,19 @@ See gusset guide stress.`;
     if (m0.spec.repeats.length) lasting(study, u, many);
     console.log("");
     // A check can't speak for a part that has no figure.
-    const tested = tests(folder).map((t) => readTest(readFileSync(join(folder, `${t}.test`), "utf8")).part),
+    const tested = solids(folder).flatMap((t) => about(folder, t)),
       blocks = [...m0.parts.values()].filter((p) => p.kind === "block" && !tested.includes(p.name)).map((p) => p.name);
     if (blocks.length && m0.spec.checks.some((c) => c.kind in MORE))
       console.log(
-        `NOT JUDGED: ${blocks.join(", ")}. A block has no stress here. Test one as a solid: gusset isolate ${folder} ${blocks[0]}`,
+        `NOT JUDGED: ${blocks.join(", ")}. A block has no stress here. For the ones that matter, a .solid file: gusset guide solid`,
       );
-    let bad = broken;
-    const v = study.verdicts();
-    for (const c of v) {
-      if (c.verdict !== "holds") bad = true;
-      const where = (g) =>
-        g.where?.part && !g.where.tips
-          ? `, in ${[g.where.part, { buckling: "which bows out", rolling: "which rolls over" }[g.where.why], g.where.case].filter(Boolean).join(", ")}`
-          : "";
-      if (c.verdict === "depends")
-        console.log(
-          `CHECK ${c.text}: DEPENDS on ${c.on.join(" and ") || "the guesses together"}. It holds at best (${value(u, c.best)} with ${c.best.label}), and fails at worst (${value(u, c.worst)} with ${c.worst.label}). Run vary to see which guess matters, and need to see how good it must be.`,
-        );
-      else
-        console.log(
-          `CHECK ${c.text}: ${c.verdict === "holds" ? "HOLDS" : "FAILS"}${many ? " whatever the guesses" : ""} (${many && value(u, c.best) !== value(u, c.worst) ? `${value(u, c.worst)} at worst, ${value(u, c.best)} at best` : value(u, c.worst)}${where(c.worst)})`,
-        );
-    }
-    if (!v.some((c) => c.kind === "strength")) {
+    const bad = checked(study.verdicts(), many, u) || broken;
+    if (!study.verdicts().some((c) => c.kind === "strength")) {
       const f = study.runs.map((r) => r.result.factor()).sort((a, b) => a.factor - b.factor)[0];
       console.log(`Lowest factor: ${f.factor.toFixed(2)}, in ${f.part}, ${f.case}. Add a line such as "check strength >= 2" to judge it.`);
     }
     console.log(
-      `ESTIMATE: it leaves out the joints' own strength (${m0.joints.some((j) => j.joint.weld) ? "glue, tenons, screws, the metal beside a weld" : "glue, welds, tenons, screws"}), sharp corners and splitting. A part's own shape is judged by gusset test.`,
+      `ESTIMATE: it leaves out the joints' own strength (${m0.joints.some((j) => j.joint.weld) ? "glue, tenons, screws, the metal beside a weld" : "glue, welds, tenons, screws"}), sharp corners and splitting. A part's own shape is judged by gusset solid.`,
     );
     await save(model, study, m0, u);
     return bad ? 2 : 0;
@@ -477,14 +499,14 @@ See gusset guide stress.`;
     }
     if (opt.deck)
       for (const r of good) {
-        const { deck } = await import("../strength/deck.js"),
+        const { deck } = await import("../fem/deck.js"),
           file = opt.deck.replace(/(\.\w+)?$/, `-${clean(r.case)}${r.label ? `-${clean(r.label)}` : ""}$1`);
         writeFileSync(file, deck(r.m, r));
         console.log(`Saved ${file}, a Nastran deck in N, mm and MPa.`);
       }
     if (opt.picture) {
       // The worst run of each case, since that's the one to worry about.
-      const { picture } = await import("../strength/picture.js"),
+      const { picture } = await import("../fem/picture.js"),
         show = opt.show ?? "bending",
         worst = new Map();
       for (const r of good) {
@@ -522,15 +544,34 @@ See gusset guide stress.`;
       if (!rows.has(q)) rows.set(q, { l, note, list: [] });
       rows.get(q).list.push(j);
     }
-    for (const [q, { l, note, list }] of rows) {
+    // Copies on one line that are joined alike take one line here, with the one that's farthest off
+    const sets = new Map();
+    for (const [q, row] of rows) {
+      const k = opt.full ? q : `${row.l} ${q.replace(/\[\d+\]/g, "")} ${row.list.length > 1}`;
+      sets.set(k, [...(sets.get(k) ?? []), { q, ...row }]);
+    }
+    const worst = ({ list }) =>
+      Math.max(...list.flatMap((j) => [0, 1].map((e) => Math.hypot(...m.nodes[j.ends[e]].map((v, d) => v - j.at[d])))));
+    for (const own of sets.values()) {
+      const { q, l, note, list } = own.reduce((a, b) => (worst(b) > worst(a) + 0.5 ? b : a));
       const off = (e) => Math.max(...list.map((j) => Math.hypot(...m.nodes[j.ends[e]].map((v, d) => v - j.at[d]))));
       console.log(
-        `  line ${l}: ${q}${list.length > 1 ? ` at ${list.length} points, ${u.at(list[0].at)} to ${u.at(list.at(-1).at)}` : ` at ${u.at(list[0].at)}`}, ${u.len(off(0))} and ${u.len(off(1))} away${note ? ` "${note}"` : ""}`,
+        `  line ${l}: ${q}${list.length > 1 ? ` at ${list.length} points, ${u.at(list[0].at)} to ${u.at(list.at(-1).at)}` : ` at ${u.at(list[0].at)}`}, ${u.len(off(0))} and ${u.len(off(1))} away${note ? ` "${note}"` : ""}${own.length > 1 ? `, and ${own.length - 1} more pair${own.length > 2 ? "s" : ""} like it, no farther` : ""}`,
       );
     }
     const joined = new Set(m.joints.flatMap((j) => [j.joint.a.name, j.joint.b.name])),
       alone = [...m.parts.keys()].filter((n) => !joined.has(n));
     if (alone.length && m.parts.size > 1) console.log(`  Joined to nothing: ${alone.join(", ")}`);
+    const held = (c, k) => [
+        ...m.grounds
+          .filter((g) => holding(g.on, k))
+          .map(
+            (g) =>
+              `  held: ${g.part} at ${u.at(g.at)}, ${u.len(Math.hypot(...m.nodes[g.ends[0]].map((v, d) => v - g.at[d])))} from its middle line${g.oneway ? ", can lift" : ""}`,
+          ),
+        ...c.touched.map((t) => `  held: ${t.part} at ${u.at(m.nodes[t.node])}, on its middle line`),
+      ],
+      first = held(m.cases[0], 0);
     m.cases.forEach((c, k) => {
       console.log(`\nCASE ${c.name}`);
       const sum = c.loads.filter((l) => !l[2]).reduce((s, [, f]) => s.map((v, d) => v + f[d]), [0, 0, 0]),
@@ -538,11 +579,9 @@ See gusset guide stress.`;
       console.log(
         `  Applied in all: [${sum.map((v) => u.num(v, "force")).join(", ")}] ${model.inch ? "lb" : "N"} right, back, up. Own weight ${u.force(Math.hypot(...own))}.`,
       );
-      for (const g of m.grounds.filter((g) => g.on === -1 || g.on === k))
-        console.log(
-          `  held: ${g.part} at ${u.at(g.at)}, ${u.len(Math.hypot(...m.nodes[g.ends[0]].map((v, d) => v - g.at[d])))} from its middle line${g.oneway ? ", can lift" : ""}`,
-        );
-      for (const t of c.touched) console.log(`  held: ${t.part} at ${u.at(m.nodes[t.node])}, on its middle line`);
+      const holds = held(c, k);
+      if (k && holds.join() === first.join()) console.log("  held as in the first case");
+      else holds.forEach((l) => console.log(l));
     });
     const far = m.landed.filter((l) => l.away > 0.5);
     if (far.length) {
@@ -554,10 +593,94 @@ See gusset guide stress.`;
   }
 
   // ---------- ask ----------
+  /** Everything about some parts, or about what passes between two, each at its worst over every case and pose. */
+  async function tables(n) {
+    const all = opt.pose ? [await solved(folder, n, { pose: opt.pose })] : (await everywhere(folder, n)).filter((k) => !k.digest.only),
+      u = units(all[0].digest.model),
+      [a, b] = opt.on.split(/\s+to\s+/),
+      names = Object.keys(all[0].digest.model.kinds),
+      some = (p) => {
+        const list = names.filter((n) => matches(p, n));
+        if (!list.length) throw Error(`There's no part called ${p}. Parts: ${names.join(", ")}.`);
+        return list;
+      },
+      posed = (d) => (all.length > 1 ? (d.pose === "drawn" ? ", as drawn" : `, ${d.pose}`) : ""),
+      print = (rows) => {
+        const wide = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));
+        for (const r of rows) console.log(`  ${r.map((v, i) => (i === r.length - 1 ? v : v.padEnd(wide[i]))).join("  ")}`);
+      };
+    if (b === undefined) {
+      const worst = new Map();
+      for (const { digest: d } of all)
+        for (const p of d.parts) if (!(worst.get(p.name)?.factor <= p.factor)) worst.set(p.name, { ...p, d });
+      const rows = some(a)
+        .flatMap((n) => worst.get(n) ?? [])
+        .sort((p, q) => p.factor - q.factor);
+      console.log(
+        `${opt.on === "*" ? "Every part" : opt.on}, where it's worst, against yielding. A rigid block has no stress here, so it's left out.`,
+      );
+      print([
+        ["part", "factor", "stress", "how", "case"],
+        ...rows.map((p) => [
+          p.name,
+          p.factor < 100 ? p.factor.toFixed(2) : "over 100",
+          u.press(p.stress),
+          p.why || "yields",
+          `${p.case}${posed(p.d)}${p.label ? ` (${p.label})` : ""}`,
+        ]),
+      ]);
+      return 0;
+    }
+    const [A, B] = [some(a), some(b)],
+      places = new Map();
+    for (const { digest: d, handing } of all)
+      for (const c of handing.cases)
+        for (const n of A) {
+          const seen = new Map(); // in one pose, a place keeps its number
+          for (const t of c.touches[n]) {
+            if (!B.includes(t.from)) continue;
+            const i = seen.get(t.from) ?? 0;
+            seen.set(t.from, i + 1);
+            const along = t.way ? Math.abs(t.F.reduce((s, v, k) => s + v * t.way[k], 0)) : undefined,
+              hard = Math.hypot(...t.F),
+              across = along === undefined ? hard : Math.sqrt(Math.max(0, hard ** 2 - along ** 2)),
+              key = `${n} to ${t.from} ${t.at.map((v) => Math.round(v)).join()} ${d.pose}`,
+              was = places.get(key),
+              row = {
+                n,
+                t,
+                along,
+                across,
+                turn: Math.hypot(...t.M),
+                use: t.holds?.factor ?? 1e9 / (hard + 1e-9),
+                where: `${c.case}${posed(d)}${c.label ? ` (${c.label})` : ""}`,
+              };
+            if (!was || row.use < was.use) places.set(key, row);
+          }
+        }
+    if (!places.size) throw Error(`Nothing passes between ${a} and ${b} in this model.`);
+    console.log(`What passes from ${b} to ${a}, at each place, in the case that's hardest on it.`);
+    const pins = [...places.values()].some((r) => r.along !== undefined);
+    print([
+      ["place", ...(pins ? ["across", "pulled"] : ["force"]), "moment", "factor", "case"],
+      ...[...places.values()]
+        .sort((p, q) => p.use - q.use)
+        .map((r) => [
+          `${r.n}, ${r.t.from} at ${u.at(r.t.at)}`,
+          u.force(r.across),
+          ...(pins
+            ? [r.along === undefined ? "" : `${u.force(r.along)}${r.along > 1 && !(r.t.holds?.along > 1e-6) ? " pushed" : ""}`]
+            : []),
+          r.turn > 1 ? u.turn(r.turn) : "0",
+          r.t.holds ? `${r.t.holds.factor.toFixed(2)} ${r.t.holds.text}` : "",
+          r.where,
+        ]),
+    ]);
+    return 0;
+  }
   async function ask(model) {
     const u = units(model),
       part = words[0];
-    if (!part) throw Error(`Name a part, as in: ask FOLDER ${[...model.ready.parts.keys()][0]}`);
     const study = model.study(),
       many = study.runs.length > 1,
       unit = model.inch ? ["lb", "ft lb"] : ["N", "N m"],
@@ -573,6 +696,21 @@ See gusset guide stress.`;
         console.log(
           `\n${part} in "${c.name}"${many ? ` (${r.label})` : ""}: ${p.factor === Infinity ? "a rigid block" : `factor ${p.factor.toFixed(2)}`}, moves ${u.len(p.moves)}${p.inside ? `. Inside it: bend ${u.turn(p.inside.bend)}, shear ${u.force(p.inside.shear)}, ${p.inside.pull >= 0 ? "pulled" : "pushed"} ${u.force(Math.abs(p.inside.pull))}, twist ${u.turn(p.inside.twist)}` : ""}`,
         );
+        const { peak } = r.result.cases[k].parts[part] ?? {};
+        if (peak) {
+          const { made } = peak,
+            of =
+              made &&
+              ["pull", "bending", "warping", "twist", "shear"]
+                .filter((n) => Math.abs(made[n]) > 0.02 * peak.stress)
+                .map(
+                  (n) =>
+                    `${n === "pull" && made.pull < 0 ? "squeeze" : n} ${u.press(Math.abs(made[n]))}${n === "warping" ? ", as its flanges bend when it twists" : ""}`,
+                );
+          console.log(
+            `  stressed most at ${u.at(peak.at)}: ${u.press(peak.stress)}${of?.length ? `, from ${of.join(", ")}` : ""}${made?.times && made.twist + made.shear > 0.1 * peak.stress ? `. This wood is ${made.times.toFixed(0)} times weaker in shear, so twist and shear count that much more here` : ""}`,
+          );
+        }
         console.log(`  ${"what acts on it".padEnd(26)} force ${unit[0]}: right, back, up    moment ${unit[1]} about its center`);
         for (const f of p.forces)
           console.log(
@@ -648,8 +786,11 @@ See gusset guide stress.`;
       }
       return 0;
     }
-    if (!model.open.length)
-      throw Error("There's nothing to vary. Give a param a range, as in: param post_joint = guess turns 3..30 kN m/rad");
+    if (!list.length && model.open.length === 1) {
+      words.push(model.open[0]); // with one guess, there's nothing to choose between
+      return need(model);
+    }
+    if (!model.open.length) throw Error("There's nothing to vary. Give a value a range, as in: let give = guess 3..30 kN m/rad");
     const names = list.length ? list.map((w) => w.name) : model.open;
     for (const n of names) if (!model.open.includes(n)) throw Error(`${n} isn't an open range. Ranges: ${model.open.join(", ")}.`);
     const r = model.vary(names),
@@ -692,7 +833,7 @@ See gusset guide stress.`;
     const u = units(model),
       list = words.map(asked),
       names = list.length ? list.map((w) => w.name) : model.open;
-    if (!names.length) throw Error("Name a param or a size, as in: need FOLDER strut_wall=2..6, or give a param a range.");
+    if (!names.length) throw Error("Name a value or a size, as in: gusset need DESIGN strut_wall=2..6, or give a value a range.");
     const sizes = names.filter((n) => !model.params.has(n)),
       rest = sizes.length ? [] : model.open.filter((n) => !names.includes(n)),
       ranges = Object.fromEntries(
@@ -731,7 +872,7 @@ See gusset guide stress.`;
   async function against(model) {
     const u = units(model),
       other = words[0];
-    if (!other || !existsSync(other)) throw Error("Name the older folder, as in: against designs/gear designs/gear-rough");
+    if (!other || !existsSync(other)) throw Error("Name the older folder, as in: gusset review gear --against gear-rough");
     const old = await stress(other, models(other).includes(chosen[0]) ? chosen[0] : undefined),
       worst = (m) => {
         const out = new Map();
@@ -766,43 +907,41 @@ See gusset guide stress.`;
     return 0;
   }
 
-  // ---------- isolate ----------
-  async function isolate(model) {
-    const part = words[0];
-    if (!part) quit(`Name a part: ${[...model.ready.parts.keys()].join(", ")}.`);
-    // The part's own test may have been given a better name
-    const own = readdirSync(folder).find(
-        (f) =>
-          f.endsWith(".test") &&
-          readFileSync(join(folder, f), "utf8")
-            .split("\n")
-            .some((l) => l.trim() === `part ${part}`),
-      ),
-      name = own?.slice(0, -5) ?? part.replace(/\W+/g, "_").replace(/_$/, ""),
-      file = join(folder, `${name}.test`),
-      was = existsSync(file) ? readFileSync(file, "utf8") : undefined,
-      got = model.study().isolate(part, was);
-    writeFileSync(file, got.text);
-    console.log(
-      was
-        ? `Brought the loads in ${name}.test up to date. Everything else in it is as you left it.`
-        : `Wrote ${name}.test: every push on ${part}, in each case, on the face where it lands. Read it once, then: gusset test ${folder} ${name}`,
-    );
-    for (const g of got.guessed)
-      console.log(`  WARNING I found no hole or face that ${g} touches, so its push is on the nearest spot. Put it where it really goes.`);
-    for (const m of got.missing)
-      console.log(`  WARNING "${m}" is only in one of the two, so it wasn't changed. Delete the file to have it written again.`);
-    return got.missing.length ? 2 : 0;
-  }
+  const names = async (f) => (await build(openDesign(f))).bodies.map((b) => b.name);
 
   // ---------- Do it ----------
   let code = 0;
   for (const n of chosen) {
     try {
-      code = Math.max(code, await { solve, look, ask, vary, need, against, isolate }[word](await chosenModel(folder, n)));
+      // One part gets all that acts on it. Several, or two with "to" between them, get a table
+      if (word === "ask" && (/\sto\s/.test(opt.on) || !(await names(folder)).includes(opt.on))) {
+        code = await tables(n);
+        continue;
+      }
+      if (word !== "solve" || opt.full || opt.case) {
+        code = Math.max(code, await { solve, look, ask, vary, need, against }[word](await chosenModel(folder, n)));
+        continue;
+      }
+      const at = opt.pose ? [{ pose: opt.pose }] : await scenes(folder, n),
+        files = ["json", "deck", "picture"].some((k) => opt[k]), // these need more than what's kept
+        all = [];
+      let model, study;
+      if (!files && !Object.keys(set).length)
+        all.push(...(opt.pose ? [await solved(folder, n, at[0])] : await everywhere(folder, n)).map((k) => k.digest));
+      else
+        for (const s of at) {
+          const m = await chosenModel(folder, n, s.pose, s.only),
+            one = m.study();
+          model ??= m;
+          study ??= one;
+          all.push(digest(one, s.at ?? s.pose, s.only));
+        }
+      if (n !== chosen[0]) console.log("");
+      if (report(n, all, units(all[0].model), value)) code = 2;
+      if (files) await save(model, study, model.with(study.runs[0].values).ready, units(model));
     } catch (e) {
       if (e instanceof Done) throw e;
-      console.log(`ERROR ${n}.fem${e.line ? `:${e.line}` : ""} ${e.message}`);
+      console.log(`ERROR ${faultIn(`${n}.fem`, e).message}`);
       if (process.env.FEM_TRACE) console.log(e.stack);
       code = 2;
     }

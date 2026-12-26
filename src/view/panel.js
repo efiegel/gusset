@@ -188,12 +188,15 @@ function showDesign(box) {
   const real = bodies.filter((b) => b.stands === undefined),
     grams = real.reduce((s, b) => s + (b.grams ?? 0), 0);
   if (grams) add(box, "p", `${weight(grams)}, ${real.length} part${real.length === 1 ? "" : "s"}`);
-  for (const { title, checks, open } of DESIGN.briefs) {
+  for (const { title, checks, open, decided } of DESIGN.briefs) {
     add(box, "h2", title);
     for (const c of checks)
       add(box, "p", `${c.text}: ${c.ok ? "holds" : "FAILS"}, ${c.got}`, { className: c.ok ? "" : "bad", title: c.why });
     if (open.length) add(box, "h2", "Still open");
     for (const o of open) add(box, "p", o, { className: "warn" });
+    if (decided.length) add(box, "h2", "Decided");
+    for (const d of decided)
+      add(box, "p", `${d.what}${d.by ? `, by ${d.by}` : " (the designer alone)"}`, { className: d.by ? "" : "warn", title: d.why });
   }
   if (fem?.checks.length) {
     add(box, "h2", "Checks, on the stress estimate");

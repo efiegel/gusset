@@ -23,20 +23,22 @@ export type Found = {
     at: number[];
     reads: number;
   };
+  /** The most under a bolt's washer, which isn't counted. */ clamped: number;
   /** How far the loads move, mm, along the way that they push: against the supports, or against each other. */ moves: number;
   /** The share of its loads that didn't balance, if nothing holds it. */ adrift: number;
 };
 export type Limits = {
-  /** seconds */ time?: number;
+  /** About how many seconds, on an ordinary machine that does nothing else. */ time?: number;
   tets?: number;
   rounds?: number;
   /** For checking: starts from a mesh with tets this many times as large. */ start?: number;
-  /** For checking: sees each round's mesh and answers. */ watch?: (mesh: Mesh, answers: Answer[], seconds: number) => void;
+  /** For checking: sees each round's mesh and answers. */ watch?: (mesh: Mesh, answers: (Answer | undefined)[], seconds: number) => void;
 };
-/** The part's surface, to draw: points, triangles in fours (one at each corner, and the middle), and the stress at each point for each case. */
-export type Skin = { points: Float32Array; triangles: Uint32Array; stress: Float32Array[] };
+/** The part's surface, to draw: points, triangles in fours (one at each corner, and the middle), and the stress at each point for each case that was followed to the end. */
+export type Skin = { points: Float32Array; triangles: Uint32Array; stress: (Float32Array | undefined)[] };
 export type Look = { found: Found[]; tets: number; seconds: number; /** Why it stopped, if it wasn't done. */ why?: string; skin: Skin };
 
+const BRISK = 250000; // tets gone through in a second, on an ordinary machine
 const AGAIN = 5; // the most times that it starts over on a fresh mesh
 
 /**
@@ -52,6 +54,8 @@ export async function look(
 ): Promise<Look> {
   const began = performance.now(),
     spent = () => (performance.now() - began) / 1000,
+    /** Its time goes by the work that's done, and not by the clock, so that a busy machine gives the same answer. */
+    used = () => (before + levels.work) / BRISK,
     { faces, volume } = part,
     area = faces.reduce((s, f) => s + f.area, 0),
     long = Math.hypot(...part.high.map((v, k) => v - part.low[k]));
@@ -60,7 +64,12 @@ export async function look(
     /** Tets that show a part's bending fairly well. It starts from larger ones. */
     usual = Math.max(1.25 * Math.cbrt(volume / 700), 0.8 * Math.sqrt(area / 1200)),
     ways = new Map(held.map((h) => [h.face, h.ways])),
-    loaded = new Set(cases.flatMap((c) => c.loads.flatMap((l) => l.faces)));
+    loaded = new Set(cases.flatMap((c) => c.loads.flatMap((l) => l.faces))),
+    washers = [
+      ...new Map(
+        cases.flatMap((c) => c.loads.flatMap(({ washer: w }) => (w ? [[w.at.map((v) => v.toFixed(1)).join(), w] as const] : []))),
+      ).values(),
+    ];
   const found: Found[] = cases.map((c) => ({
       name: c.name,
       peak: 0,
@@ -70,6 +79,7 @@ export async function look(
       upTo: 0,
       moves: 0,
       adrift: 0,
+      clamped: 0,
     })),
     fine: number[][] = cases.map(() => []); // the mesh's size around each peak, round by round
   const make = await mesher(part);
@@ -77,11 +87,12 @@ export async function look(
     q: Room,
     g: Growing,
     levels: Levels,
+    before = 0,
     goals: Goals,
     why: string | undefined,
     again = 0;
   let moves: (Float64Array | undefined)[] = [],
-    answers: Answer[] = [];
+    answers: (Answer | undefined)[] = [];
 
   /** Cuts whatever is larger than its goal. Says whether anything was. */
   const grow = async () => {
@@ -114,6 +125,7 @@ export async function look(
     q.held.fill(0);
     for (const h of held) for (const n of m.skins[h.face]) for (const w of h.ways) q.held[n * 3 + w] = 1;
     if (!held.length) pins(m, q.held);
+    before += levels?.work ?? 0;
     levels = new Levels(q, g, material.E, material.nu);
     if (levels.loose >= 0)
       throw Error("Nothing stops this part from moving. Hold it in more ways, or leave out every support and let its loads balance.");
@@ -156,11 +168,18 @@ export async function look(
           keep,
           g!.onto,
           loaded,
+          washers,
         ),
         risks: Risk[] = [],
         slack: Risk[] = [];
       let lost = false;
+      const best = Math.max(...found.map((f) => f.peak));
       answers = cases.map((c, i) => {
+        // One that can't come near the hardest has no more to say
+        if (round > 1 && found[i].upTo < (round > 2 ? 0.85 : 0.7) * best) {
+          found[i].settled = true;
+          return undefined;
+        }
         const forces = new Float64Array(m.xyz.length);
         for (const l of c.loads) push(m, faces, l, forces);
         if (!held.length) found[i].adrift = balance(m, forces);
@@ -193,8 +212,8 @@ export async function look(
         why = `the stress at [${endless.at.map((v) => +v.toFixed(1)).join(", ")}] grows without end as the mesh gets finer, as it does where two surfaces only just touch`;
         break;
       }
-      if (spent() > time) {
-        why = `out of time at ${Math.round(spent())} s`;
+      if (used() > time || spent() > 5 * time) {
+        why = `out of time, after ${Math.round(spent())} s`;
         break;
       }
       // Dents where the stress matters: only a fresh mesh can follow the surface better
@@ -207,7 +226,7 @@ export async function look(
             at: Array.from(m.xyz.subarray(node * 3, node * 3 + 3)),
             size: current[node] * Math.max(0.15, Math.min(0.6, 0.35 / (near.bend[node] || 1e-9))),
           }));
-        const next = await make.mesh(first, 0, fresh(m, current, spots), Math.max(20, time - spent())).catch(() => undefined);
+        const next = await make.mesh(first, 0, fresh(m, current, spots), Math.max(60, time)).catch(() => undefined);
         if (next) {
           m = next;
           await begin();
@@ -253,7 +272,7 @@ function closed({ xyz, skins }: Mesh, face: number): boolean {
 }
 
 /** Just the surface, with each curved triangle as four flat ones. */
-export function skinOf({ xyz, skins }: Mesh, answers: Answer[]): Skin {
+export function skinOf({ xyz, skins }: Mesh, answers: (Answer | undefined)[]): Skin {
   const name = new Map<number, number>(),
     triangles: number[] = [];
   const to = (n: number) => {
@@ -266,6 +285,6 @@ export function skinOf({ xyz, skins }: Mesh, answers: Answer[]): Skin {
   return {
     points: Float32Array.from(nodes.flatMap((n) => [xyz[n * 3], xyz[n * 3 + 1], xyz[n * 3 + 2]])),
     triangles: Uint32Array.from(triangles),
-    stress: answers.map((a) => Float32Array.from(nodes, (n) => mises(a.stress, n * 6))),
+    stress: answers.map((a) => a && Float32Array.from(nodes, (n) => mises(a.stress, n * 6))),
   };
 }

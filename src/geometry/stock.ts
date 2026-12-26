@@ -1,7 +1,7 @@
 // What a part is cut from: a length of tube, with its bends and how its ends are coped, or a bar, a plate or a block.
 import type { Part } from "../language/part.ts";
 import type { Solid } from "../language/evaluate.ts";
-import { add, cross, dot, edgesOf, runs, size, times, unit, type Area, type Point } from "../language/shapes.ts";
+import { add, cross, dot, edgesOf, runs, size, unit, type Area, type Point } from "../language/shapes.ts";
 import type { SolidFacts } from "./solid.ts";
 
 /** `at` is where the bend starts, along the tube from its first end. `spin` is how far to roll the tube since the bend before. */
@@ -13,7 +13,8 @@ export type Stock =
   /** Square or rectangular tube. */
   | { form: "box"; high: number; wide: number; wall: number; long: number }
   | { form: "section"; name: string; long: number }
-  | { form: "plate" | "block"; thick: number; long: number; wide: number };
+  /** `bends` is how many a sheet has: then these are the sizes of the flat piece. */
+  | { form: "plate" | "block"; thick: number; long: number; wide: number; bends?: number };
 type Tube = Extract<Solid, { is: "tube" }> & { path: Point[] };
 
 /** The part's only tube, if that's all that it's made of. Cuts don't matter. */
@@ -60,21 +61,32 @@ export function spotAt(points: Point[], at: number[], t: number): Point {
 }
 /** The nearest place on a line of points: how far off, and how far along. */
 export function closest(points: Point[], at: number[], p: Point): { d: number; t: number } {
-  let best = { d: Infinity, t: 0 };
+  // Asked hundreds of thousands of times in a stress run, so it makes no arrays
+  let near = Infinity,
+    t = 0;
   for (let i = 1; i < points.length; i++) {
-    const e = add(points[i], points[i - 1], -1),
-      f = Math.max(0, Math.min(1, dot(add(p, points[i - 1], -1), e) / dot(e, e))),
-      d = size(add(p, add(points[i - 1], e, f), -1));
-    if (d < best.d) best = { d, t: at[i - 1] + f * (at[i] - at[i - 1]) };
+    const [a, b] = [points[i - 1], points[i]],
+      ex = b[0] - a[0],
+      ey = b[1] - a[1],
+      ez = b[2] - a[2],
+      px = p[0] - a[0],
+      py = p[1] - a[1],
+      pz = p[2] - a[2],
+      f = Math.max(0, Math.min(1, (px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez))),
+      d = (px - ex * f) ** 2 + (py - ey * f) ** 2 + (pz - ez * f) ** 2;
+    if (d < near) {
+      near = d;
+      t = at[i - 1] + f * (at[i] - at[i - 1]);
+    }
   }
-  return best;
+  return { d: Math.sqrt(near), t };
 }
 
 const deg = (a: number) => (a * 180) / Math.PI,
   between = (u: Point, v: Point) => deg(Math.acos(Math.max(-1, Math.min(1, dot(u, v)))));
 
 /** The outside of a rectangular tube and its wall, if that's what an outline is: one rectangle less another, the same all round. */
-function boxed(area: Area): { high: number; wide: number; wall: number } | undefined {
+export function boxed(area: Area): { high: number; wide: number; wall: number } | undefined {
   if (area.is !== "cut" || area.a.is !== "loop" || area.b.is !== "loop") return undefined;
   const [out, inner] = [area.a, area.b].map(({ pieces }) =>
       [0, 1].map((k) => [Math.min(...pieces.map((p) => p.to[k])), Math.max(...pieces.map((p) => p.to[k]))]),
@@ -91,6 +103,11 @@ function boxed(area: Area): { high: number; wide: number; wall: number } | undef
     ? { high: Math.max(high, wide), wide: Math.min(high, wide), wall: walls[0] }
     : undefined;
 }
+/** A circle with a smaller one taken from its middle. */
+const ringed = (a: Area): { r: number; inner: number } | undefined =>
+  a.is === "cut" && a.a.is === "circle" && a.b.is === "circle" && size(add(a.a.center, a.b.center, -1)) < 1e-6
+    ? { r: a.a.r, inner: a.b.r }
+    : undefined;
 /** Whether a part is only its stock, sawn off square: its size says it all, and it needs no drawing. */
 export function sawn(part: Part, solid: SolidFacts): boolean {
   // However small, a hole or a boss needs a drawing. Fitting against a tube's rounded corner takes a sliver, and the weld fills it.
@@ -99,6 +116,7 @@ export function sawn(part: Part, solid: SolidFacts): boolean {
     first = part.steps.find((o) => o.do === "add"),
     area = first?.do === "add" && first.solid.is === "extrude" ? first.solid.sketch.area : undefined;
   let full: number;
+  if (solid.flat) return false;
   if ("d" in s) {
     if (s.bends.length || s.ends.some((e) => e)) return false;
     full = (Math.PI / 4) * (s.d ** 2 - (s.wall ? s.d - 2 * s.wall : 0) ** 2) * s.long;
@@ -116,6 +134,11 @@ function worked(part: Part, solid: SolidFacts): Stock {
   const spots: Point[] = [],
     p = solid.mesh!.positions;
   for (let i = 0; i < p.length; i += 3) spots.push([p[i], p[i + 1], p[i + 2]]);
+  const { flat } = solid;
+  if (flat) {
+    const [wide, long] = [flat.wide, flat.high].sort((a, b) => a - b);
+    return { form: "plate", thick: flat.thick, wide, long, bends: flat.bends.length };
+  }
   const tube = tubeOf(part);
   if (tube) {
     const { points } = middle(part)!,
@@ -164,7 +187,7 @@ function worked(part: Part, solid: SolidFacts): Stock {
   }
   // Anything else is measured square to what it was first drawn on
   const first = part.steps.find((s) => s.do === "add"),
-    sketch = first?.do === "add" && first.solid.is !== "tube" ? first.solid.sketch : undefined,
+    sketch = first?.do === "add" && (first.solid.is === "extrude" || first.solid.is === "revolve") ? first.solid.sketch : undefined,
     on = sketch?.on,
     axes =
       on?.is === "frame"
@@ -184,6 +207,9 @@ function worked(part: Part, solid: SolidFacts): Stock {
     return { form: "section", name: sketch!.area.name, long: spans[along] };
   const hollow = first?.do === "add" && first.solid.is === "extrude" && boxed(sketch!.area);
   if (hollow) return { form: "box", ...hollow, long: spans[along] };
+  const ring = first?.do === "add" && first.solid.is === "extrude" && ringed(sketch!.area);
+  if (ring && spans[along] > ring.r && part.steps.filter((s) => s.do === "add").length === 1)
+    return { form: "tube", d: ring.r * 2, wall: ring.r - ring.inner, long: spans[along], bends: [], ends: [undefined, undefined] };
   if (
     first?.do === "add" &&
     first.solid.is === "extrude" &&

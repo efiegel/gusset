@@ -1,52 +1,42 @@
 // Text to words. A line ends a statement, unless a bracket is still open.
 
+import { phrase } from "./units.ts";
+
 /** A mistake in a design, with the line it's on. */
 export class Fault extends Error {
   line: number;
-  constructor(line: number, message: string) {
-    super(message);
+  file?: string;
+  constructor(line: number, message: string, file?: string) {
+    super(file ? `In ${file}${line ? `, line ${line}` : ""}: ${message}` : message);
     this.line = line;
+    this.file = file;
   }
 }
+/** Does some work on a file. A mistake found on the way says which file it's in. */
+export function within<T>(file: string, work: () => T): T {
+  try {
+    const done = work();
+    return done instanceof Promise ? (done.catch((e) => Promise.reject(faultIn(file, e))) as T) : done;
+  } catch (e) {
+    throw faultIn(file, e);
+  }
+}
+/** A mistake that knows its file. The first file named is the one it's in. */
+export const faultIn = (file: string, e: unknown) => (e instanceof Fault && !e.file ? new Fault(e.line, e.message, file) : (e as Error));
 
 export type Word = { line: number } & (
   | { is: "number"; value: number; unit?: string }
   | { is: "text"; value: string }
   | { is: "name"; value: string }
-  | { is: "sign"; value: string }
+  | { is: "sign"; value: string; /** It follows what's before it with no space. */ tight?: boolean }
+  | { is: "unit"; value: string }
   | { is: "end" }
 );
 
-export type Kind = "length" | "angle" | "mass" | "density" | "stress";
-/** Every unit, and how many of ours it is: mm, degrees, g, g/mm3 and MPa. */
-export const UNITS: Record<string, [Kind, number]> = {
-  mm: ["length", 1],
-  cm: ["length", 10],
-  m: ["length", 1000],
-  in: ["length", 25.4],
-  inch: ["length", 25.4],
-  ft: ["length", 304.8],
-  deg: ["angle", 1],
-  rad: ["angle", 180 / Math.PI],
-  g: ["mass", 1],
-  kg: ["mass", 1000],
-  lb: ["mass", 453.59237],
-  oz: ["mass", 28.349523],
-  "g/mm3": ["density", 1],
-  "g/cm3": ["density", 1e-3],
-  "kg/m3": ["density", 1e-6],
-  "lb/in3": ["density", 453.59237 / 25.4 ** 3],
-  MPa: ["stress", 1],
-  GPa: ["stress", 1000],
-  psi: ["stress", 0.00689475729],
-  ksi: ["stress", 6.89475729],
-};
-
 const WORD =
-  /\s*(?:\/\/.*|"([^"]*)"|(?:(\d+)\s+)?(\d+)\/(\d+)\s*(in|inch|ft)\b|(\d+(?:\.\d+)?(?:e-?\d+)?|\.\d+)|((?:g|kg|lb)\/(?:mm3|cm3|m3|in3)\b|[A-Za-z_]\w*)|(\.\.|.))/y;
+  /\s*(?:\/\/.*|"([^"]*)"|(?:(\d+)(?:\s+|-))?(\d+)\/(\d+)(?:\s*(in|inch|ft)\b|(?<=\d(?:\s+|-)\d+\/\d+)(?![\d^]|\.\d))|(\d+(?:\.\d+)?(?:e-?\d+)?|\.\d+)|([A-Za-z_]\w*(?:\*(?=\.[A-Za-z_*]))?)|(\.\.|.))/y;
 
-/** `units` finds the unit that a text starts with, for files whose units aren't only lengths, such as "N m" or "kg/m3". */
-export function words(text: string, units?: (text: string) => string): Word[] {
+export function words(text: string): Word[] {
   const found: Word[] = [];
   let open = 0;
   text.split("\n").forEach((source, i) => {
@@ -58,17 +48,21 @@ export function words(text: string, units?: (text: string) => string): Word[] {
       if (quoted !== undefined) found.push({ line, is: "text", value: quoted });
       else if (top) found.push({ line, is: "number", value: Number(whole ?? 0) + Number(top) / Number(bottom), unit });
       else if (number) {
-        const unit = units?.(source.slice(WORD.lastIndex));
-        WORD.lastIndex += unit?.length ?? 0;
+        const unit = phrase(source.slice(WORD.lastIndex));
+        WORD.lastIndex += unit.length;
         found.push({ line, is: "number", value: Number(number), ...(unit && { unit: unit.trim() }) });
       } else if (name) {
-        const last = found.at(-1);
-        if (!units && name in UNITS && last?.is === "number" && last.line === line && !last.unit) last.unit = name;
-        else found.push({ line, is: "name", value: name });
+        found.push({ line, is: "name", value: name });
       } else if (sign) {
         if ("([".includes(sign)) open++;
         if (")]".includes(sign)) open--;
-        found.push({ line, is: "sign", value: sign });
+        found.push({ line, is: "sign", value: sign, ...(sign === "*" && /\S/.test(source[WORD.lastIndex - 2] ?? " ") && { tight: true }) });
+        // One unit for a whole list: [60, 0, 0] mm
+        const unit = sign === "]" && phrase(source.slice(WORD.lastIndex));
+        if (unit) {
+          WORD.lastIndex += unit.length;
+          found.push({ line, is: "unit", value: unit.trim() });
+        }
       }
     }
     if (open <= 0 && found.length > before) found.push({ line, is: "end" });

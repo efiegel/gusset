@@ -1,5 +1,6 @@
 // A part's recipe to a real solid. Every face remembers which line of the file made it, through every cut that follows.
 import type { OcctKernel } from "occt-wasm";
+import { drawn } from "../language/units.ts";
 import { Fault } from "../language/words.ts";
 import type { Part, Step } from "../language/part.ts";
 import type { Axis, Edges, Face, Frame, Place, Sketch, Solid } from "../language/evaluate.ts";
@@ -35,9 +36,11 @@ export class Builder {
   /** Added since the solid was last needed. Joining many at once is much quicker than one by one. */
   private waiting: Tagged[] = [];
   made = new Map<string, Made>();
+  private units = "mm";
 
   constructor(k: OcctKernel, part: Part) {
     this.k = k;
+    this.units = part.units;
     for (const step of part.steps)
       try {
         this.step(step);
@@ -45,6 +48,35 @@ export class Builder {
         throw e instanceof Fault ? e : new Fault(step.line, `The engine couldn't make ${step.name}. ${hint(step)}`);
       }
     void this.solid;
+  }
+
+  /** Welds another part's solid to this one, `by` a matrix of three rows, under the name that it goes by here. */
+  weld(other: Builder, by: number[] | undefined, called: [from: string, to: string]) {
+    this.waiting.push(other.placed(by, called));
+  }
+  /** This solid somewhere else, or turned over. */
+  private placed(by: number[] | undefined, [from, to]: [string, string]): Tagged {
+    const { k } = this,
+      { shape, tags } = this.solid!,
+      named = tags.map((l) => l.map((t) => (t.of === from ? { ...t, of: to } : t)));
+    if (!by) return { shape, tags: named };
+    const moved = k.transform(shape, by),
+      spots = k.getSubShapes(shape, "face").map((f, i) => {
+        const p = point(k.getSurfaceCenterOfMass(f));
+        return { tags: named[i], at: [0, 4, 8].map((r) => dot(by.slice(r, r + 3), p) + by[r + 3]) };
+      });
+    return {
+      shape: moved,
+      tags: k.getSubShapes(moved, "face").map((f) => {
+        const at = point(k.getSurfaceCenterOfMass(f));
+        return spots.reduce((a, b) => (size(add(b.at, at, -1)) < size(add(a.at, at, -1)) ? b : a)).tags;
+      }),
+    };
+  }
+  /** The same solid under another name, and moved. */
+  move(by: number[] | undefined, called: [from: string, to: string]) {
+    this.solid = this.placed(by, called);
+    return this;
   }
 
   get solid(): Tagged | undefined {
@@ -128,6 +160,20 @@ export class Builder {
       .find((f) => f);
     if (!face) throw new Fault(line, `${on.of} has no flat ${on.name === "side" ? `side(${on.side})` : on.name}.`);
     return facing(face.at, face.n);
+  }
+
+  /** How far a face reaches in its own x and y, for a message. */
+  private spans(on: Place, b: Base): string {
+    if (on.is !== "face") return "";
+    const { k } = this,
+      P = this.faces(on).flatMap((f) => k.getSubShapes(f, "vertex").map((v) => point(k.vertexPosition(v)))),
+      unit = drawn(this.units)[1],
+      [x, y] = [b.x, b.y].map((d) => {
+        const all = P.map((p) => dot(add(p, b.at, -1), d) / unit);
+        return `${+Math.min(...all).toPrecision(4) + 0} to ${+Math.max(...all).toPrecision(4) + 0}`;
+      });
+    const way = (d: Point) => ["x", "y", "z"].flatMap((n, i) => (Math.abs(d[i]) > 0.999 ? [`${d[i] < 0 ? "-" : ""}${n}`] : []))[0];
+    return `On ${on.of}.${on.name === "side" ? `side(${on.side})` : on.name}, x is ${x}${way(b.x) ? ` (the part's ${way(b.x)})` : ""} and y is ${y}${way(b.y) ? ` (its ${way(b.y)})` : ""}.`;
   }
 
   /** A hole's axis, where it meets a face: one, or all that a line made. */
@@ -242,6 +288,56 @@ export class Builder {
     });
   }
 
+  /** A bend at a sheet's edge, and the flat beyond it. */
+  private flange(name: string, s: Extract<Solid, { is: "flange" }>, line: number): { tools: Tagged[]; axes: Made["axes"] } {
+    // The edge as it was made, less what's been cut off since: next to another flange, the two ends are flush, and look like one face
+    const { k } = this,
+      made = this.made.get(s.on.of)?.tools.flatMap((t) => {
+        const all = k.getSubShapes(t.shape, "face");
+        return this.pick(t, s.on).map((i) => all[i]);
+      }),
+      left = (made ?? []).flatMap((f) => k.getSubShapes(k.common(f, this.solid!.shape), "face"));
+    if (!left.some((f) => this.flat(f))) throw new Fault(line, `${s.on.of} has no flat ${s.on.name} to turn up.`);
+    return { tools: left.flatMap((f) => (this.flat(f) ? this.turned(name, s, f, line) : [])), axes: [] };
+  }
+  private turned(name: string, s: Extract<Solid, { is: "flange" }>, face: Shape, line: number): Tagged[] {
+    const { k } = this,
+      flat = this.flat(face)!;
+    const { n } = flat,
+      up = unit(add(s.toward, n, -dot(s.toward, n))),
+      hs = k.getSubShapes(face, "vertex").map((v) => dot(point(k.vertexPosition(v)), up)),
+      [low, high] = [Math.min(...hs), Math.max(...hs)],
+      thick = high - low,
+      turn = (s.turn * Math.PI) / 180,
+      beyond = s.long - (s.bend + thick) * Math.tan(turn / 2);
+    if (size(cross(s.toward, n)) < 1e-6)
+      throw new Fault(line, "It has to turn away from the way that this face looks: toward the sheet's own thickness.");
+    if (Math.abs(k.getSurfaceArea(face) / thick) < 2 * thick)
+      throw new Fault(
+        line,
+        `That face is ${+thick.toFixed(1)} mm thick that way, so it isn't a sheet's narrow edge. Turn it the other way, or pick another face.`,
+      );
+    if (beyond < 0.01)
+      throw new Fault(
+        line,
+        `This flange is all bend. With a ${+s.bend.toFixed(2)} mm bend in ${+thick.toFixed(2)} mm sheet, it has to be longer than ${+(s.long - beyond).toFixed(2)} mm.`,
+      );
+    const about = add(flat.at, up, high + s.bend - dot(flat.at, up)),
+      axis = { point: vec(about), direction: vec(cross(n, up)) },
+      bent = k.revolve(face, axis, turn),
+      out = add(times(n, Math.cos(turn)), up, Math.sin(turn)),
+      wall = k.extrude(k.rotate(face, axis, turn), ...(times(out, beyond) as [number, number, number])),
+      tip = (f: Shape) => {
+        const p = this.flat(f);
+        return !!p && dot(p.n, out) > 0.99999;
+      },
+      tagged = (shape: Shape, ends: boolean): Tagged => ({
+        shape,
+        tags: k.getSubShapes(shape, "face").map((f) => [{ of: name, name: ends && tip(f) ? "end" : "side" }]),
+      });
+    return [tagged(bent, false), tagged(wall, true)];
+  }
+
   private tube(name: string, s: Extract<Solid, { is: "tube" }>): { tools: Tagged[]; axes: Made["axes"] } {
     const { k } = this,
       { path } = s;
@@ -273,6 +369,7 @@ export class Builder {
   private solidOf(name: string, s: Solid, line: number): { tools: Tagged[]; axes: Made["axes"] } {
     const { k } = this;
     if (s.is === "tube") return this.tube(name, s);
+    if (s.is === "flange") return this.flange(name, s, line);
     const b = this.where(s.sketch.on, line);
     if (s.is === "extrude") {
       const { area } = s.sketch;
@@ -338,7 +435,13 @@ export class Builder {
     if (made.do === "keep")
       this.solid = this.join(2, solid, made.tools.length > 1 ? [this.join(0, made.tools[0], made.tools.slice(1))] : made.tools);
     else this.solid = this.join(1, solid, made.tools);
-    if (!this.k.subShapeCount(this.solid!.shape, "face")) throw new Fault(line, `Nothing is left after ${name}.`);
+    if (!this.k.subShapeCount(this.solid!.shape, "face"))
+      throw new Fault(
+        line,
+        name.endsWith("_fit")
+          ? `Nothing is left of ${name.slice(0, -4)}: the pieces above it fill all of its room, and a tube counts as solid there. Put it above them, and they're cut to fit it instead.`
+          : `Nothing is left after ${name}.`,
+      );
   }
   /** The middles of the faces that a step has just left on the solid. */
   private left(name: string): Point[] {
@@ -454,18 +557,25 @@ export class Builder {
       if (lost >= 0)
         throw new Fault(
           line,
-          `${spots.length > 1 ? `${name}[${lost}]` : name} misses the part, at [${spots[lost].map((v) => +v.toFixed(1)).join(", ")}] mm. On a face, x runs right and y runs up as you look at it from outside.`,
+          `${spots.length > 1 ? `${name}[${lost}]` : name} misses the part, at [${spots[lost].map((v) => +(v / drawn(this.units)[1]).toPrecision(4)).join(", ")}] ${this.units}. ${this.spans(s.on, b)}`,
         );
       return;
     }
-    if (s.do === "fit") {
-      const tools = s.to.flatMap((t) => {
+    if (s.do === "fit" || s.do === "clear") {
+      const tools = (s.do === "fit" ? s.to : [s]).flatMap((t) => {
         const { tools } = this.solidOf(name, t.solid, line);
-        return t.across ? tools.map((x) => ({ ...x, shape: k.mirror(x.shape, vec([0, 0, 0]), vec(t.across!)) })) : tools;
+        if (t.across) return tools.map((x) => ({ ...x, shape: k.mirror(x.shape, vec([0, 0, 0]), vec(t.across!)) }));
+        const [x, y, z] = t.by ?? [];
+        return t.by ? tools.map((o) => ({ ...o, shape: k.transform(o.shape, [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z]) })) : tools;
       });
       this.apply(name, { do: "cut", tools, axes: [] }, line);
-      return this.stub(name, s, line);
+      return s.do === "fit" ? this.stub(name, s, line) : undefined;
     }
+    if (s.do === "repeat")
+      throw new Fault(
+        line,
+        "In a part, repeat() is for a flat shape: repeat(circle(d: 5), at: ...). A whole piece is repeated in a weldment.",
+      );
     if (s.do === "copy") {
       const from = this.made.get(s.of);
       if (!from) throw new Fault(line, `Only something solid or a cut can be copied, and ${s.of} is neither.`);

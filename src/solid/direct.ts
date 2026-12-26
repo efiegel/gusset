@@ -65,12 +65,25 @@ type Kernel = {
 export const kernel = () => new WebAssembly.Instance(code, { env: { sqrt: Math.sqrt } }).exports as unknown as Kernel;
 /** One piece: its nodes, then those that later pieces share with it, and its finished columns. */
 type Piece = { own: number; nodes: Int32Array; /** where they begin */ columns: number };
-export type Direct = { /** A node that nothing holds, or -1. */ loose: number; solve(force: Float64Array): Float64Array };
+export type Direct = {
+  /** A node that nothing holds, or -1. */ loose: number;
+  /** The least that's left of any movement's own stiffness once its neighbors have given way. Next to nothing means that it's free. */ firm: number;
+  cut: ReturnType<typeof order>;
+  solve(force: Float64Array): Float64Array;
+};
 
 /** Factors the whole. `tets` has W nodes for each, and `matrix` gives the stiffness of the one that starts at t, by rows. */
-export function direct(xyz: Float64Array, tets: Uint32Array, W: number, matrix: (t: number) => Float64Array, held: Uint8Array): Direct {
+/** `cut` is the order that one with the same nodes and tets was cut in, if there was one. */
+export function direct(
+  xyz: Float64Array,
+  tets: Uint32Array,
+  W: number,
+  matrix: (t: number) => Float64Array,
+  held: Uint8Array,
+  cut = order(xyz, tets, W),
+): Direct {
   const count = xyz.length / 3,
-    { groups, parents } = order(xyz, tets, W),
+    { groups, parents } = cut,
     home = new Int32Array(count).fill(-1),
     place = new Int32Array(count);
   let c = 0;
@@ -127,7 +140,9 @@ export function direct(xyz: Float64Array, tets: Uint32Array, W: number, matrix: 
   const at = new Int32Array(count).fill(-1),
     left: { at: number; nodes: Int32Array }[] = [],
     pieces: Piece[] = [];
+  const stiff = new Float64Array(count * 3); // each movement's own stiffness
   let loose = -1,
+    firm = 1,
     filled = start,
     top = passed;
   /** Makes sure that the memory reaches this far. */
@@ -149,7 +164,11 @@ export function direct(xyz: Float64Array, tets: Uint32Array, W: number, matrix: 
       K = new Float64Array(B, one, N * N);
     for (const t of by[g]) {
       K.set(matrix(t));
-      for (let p = 0, i = 0; p < W; p++) for (let n = tets[t + p], k = 0; k < 3; k++) to[i++] = held[n * 3 + k] ? -1 : at[n] + k;
+      for (let p = 0, i = 0; p < W; p++)
+        for (let n = tets[t + p], k = 0; k < 3; k++, i++) {
+          to[i] = held[n * 3 + k] ? -1 : at[n] + k;
+          stiff[n * 3 + k] += K[i * N + i];
+        }
       w.place(base, m, room, N, one);
     }
     // Those that pass on to this one are always the last that did
@@ -163,6 +182,10 @@ export function direct(xyz: Float64Array, tets: Uint32Array, W: number, matrix: 
     for (let i = 0; i < own; i++) if (held[list[(i / 3) | 0] * 3 + (i % 3)]) a[i * m + i] = 1;
     const bad = w.factor(base, m, own);
     if (bad && loose < 0) loose = list[((bad - 1) / 3) | 0];
+    for (let i = 0; i < own; i++) {
+      const k = list[(i / 3) | 0] * 3 + (i % 3);
+      if (!held[k]) firm = Math.min(firm, a[i * m + i] ** 2 / stiff[k]);
+    }
     w.pack(base, m, 0, own, filled);
     w.pack(base, m, own, m, top);
     left.push({ at: top, nodes: list.subarray(own / 3) });
@@ -174,6 +197,8 @@ export function direct(xyz: Float64Array, tets: Uint32Array, W: number, matrix: 
 
   return {
     loose,
+    firm: loose < 0 ? firm : 0,
+    cut,
     solve(force: Float64Array): Float64Array {
       const b = Float64Array.from(force, (v, i) => (held[i] ? 0 : v)),
         v = new Float64Array(w.memory.buffer, room, widest);

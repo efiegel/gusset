@@ -74,7 +74,7 @@ use front_wheels = front_wheel(copies: 2)
 joint steer = revolute(skeleton.column, column.foot, -35..35 deg, at: 0 deg)
 put steering_wheel.back on column.hub
 joint king_l = revolute(skeleton.king_l, spindle.king, at: 0 deg, free: true)
-joint king_r = revolute(skeleton.king_r turned 180 deg, spindle_r.king, at: 0 deg, free: true)
+joint king_r = revolute(skeleton.king_r, spindle_r.king, at: 0 deg, free: true)
 use bushes = bush(copies: 4)
 put bushes[0].middle on spindle.king + [0, 0, 16.5]
 put bushes[1].middle on spindle.king + [0, 0, -16.5]
@@ -108,7 +108,7 @@ bolt rods_inner = "M8 10.9" at column.eye_bolts "Steering: never a lower grade"
 bolt rod_outer_l = "M8 10.9" at spindle.eye_bolt
 bolt rod_outer_r = "M8 10.9" at spindle_r.eye_bolt
 bolt engine_bolts = "M8 8.8" at engine.holes
-bolt clamp_bolts = "M8 8.8" at clamps.holes
+bolt clamp_bolts = "M8 8.8" at clamps.holes "Flat heads, under the engine"
 bolt caliper_bolts = "M8 10.9" at caliper.holes
 bolt wheel_bolts = "M6 8.8" at steering_wheel.holes
 

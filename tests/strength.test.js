@@ -1,12 +1,16 @@
 // From whole designs to forces, stresses and lives, against hand sums and published tests.
+import { matches } from "../src/language/names.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fromFiles, matches } from "../src/design.ts";
-import { Motion } from "../src/motion/study.js";
-import { survey } from "../src/strength/model.js";
-import { Model, stress } from "../src/strength/stress.js";
-import { readTest } from "../src/strength/bench.ts";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fromFiles } from "../src/design.ts";
+import { Motion } from "../src/calc/ride.ts";
+import { survey } from "../src/fem/model.js";
+import { modelOf, stress } from "../src/fem/stress.js";
+import { nameOf, reach } from "../src/geometry/pick.ts";
+import { handed, handing } from "../src/fem/handed.ts";
 
 /** Near enough, as a share of the answer. */
 const say = (name, got, want, within = 0.001) => {
@@ -38,7 +42,7 @@ frame at = [0, 0, 0]
 `,
   });
   const found = await survey(design);
-  const m = new Model(
+  const m = modelOf(
       found,
       `fem "Arm"
 let push = 2 * 500 N
@@ -49,8 +53,7 @@ connect tube to block at [0, 0, 0]: rigid
 support block at [-20, 20, 50], [-20, 20, -50], [-20, -20, 50], [-20, -20, -50]: pinned
 case "Pushed down"
   load tube at [500, 0, 0]: push down
-check strength >= 2`,
-      {},
+check strength() > 2`,
     ),
     r = m.solve(),
     top = r.part("block").forces.find((f) => f.from === "a support"),
@@ -98,7 +101,7 @@ frame under = [0, 0, 0]
 `,
   });
   const found = await survey(design);
-  const text = new Model(
+  const study = modelOf(
       found,
       `fem "Foot"
 gravity off
@@ -108,17 +111,21 @@ connect tube to plate at plate.under: rigid
 support tube at bottom: fixed
 case "Push"
   load plate at [90, 0, 20]: 1000 N down
-check strength >= 2.5`,
-      {},
-    )
-      .study()
-      .isolate("plate").text,
-    { part, checks, cases } = readTest(text),
-    loads = cases[0].loads,
-    tube = loads.find((l) => l.note === "from tube"),
-    at = (l) => JSON.parse(l.at),
-    about = (l) => l.moment[1] + at(l)[2] * l.force[0] - at(l)[0] * l.force[2];
-  assert.deepEqual([part, checks[0].limit, loads.length, tube.faces], ["plate", 2.5, 2, ["b.bottom"]], text);
+check strength() > 2.5`,
+    ).study(),
+    {
+      parts,
+      cases: [r],
+    } = handing(study),
+    bodies = [...found.bodies.values()],
+    body = found.bodies.get("plate"),
+    [{ loads }] = handed(["plate"], body, [{ r, name: "Push" }], parts, bodies, body.matrix),
+    tube = loads.find((l) => l.from === "tube"),
+    about = (l) => l.moment[1] + l.at[2] * l.force[0] - l.at[0] * l.force[2];
+  assert.deepEqual(
+    [loads.length, tube.faces.map((f) => nameOf(body.mesh, f, reach(body.mesh, f, tube.at).at).replace(/\.near.*/, ""))],
+    [2, ["b.bottom"]],
+  );
   for (const k of [0, 1, 2]) say(`Pushes along ${"xyz"[k]} cancel`, loads[0].force[k] + loads[1].force[k], 0, 0.5);
   say("So do the turns", about(loads[0]) + about(loads[1]), 0, 200);
 });
@@ -147,13 +154,13 @@ frame at = [0, 0, 0]
   });
   const found = await survey(design),
     model = (repeats) =>
-      new Model(
+      modelOf(
         found,
         `fem "Post"
 gravity off
 idealize tube as beam
 idealize block as block
-connect tube to block at [0, 0, 0]: rigid, weld 3 mm E70
+connect tube to block at [0, 0, 0]: rigid, weld 3 mm "E70"
 support block at [-20, 0, 0]: fixed
 case "Up"
   load tube at [500, 0, 0]: 500 N up
@@ -161,7 +168,6 @@ case "Down"
   load tube at [500, 0, 0]: 500 N down
 allowance fatigue 0.4 "for this test"
 repeats ${repeats}: 200000 times`,
-        {},
       ).solve(),
     r = model(`"Up", "Down"`);
   const M = 500 * 500,
@@ -184,9 +190,12 @@ repeats ${repeats}: 200000 times`,
 
 test("A spring under a wheel, and a drop", async () => {
   // A straight, undamped spring under a wheel: how far it sinks, and what a drop does, have exact answers.
-  const rows = Array.from({ length: 41 }, (_, i) => ({ at: i, ground: i * 5, coil: 300 - i * 2.5 })), // the spring moves half as far
-    springs = [{ name: "coil", rate: 40, free: 300, damper: 0 }],
-    m = new Motion({ springs, load: { place: "wheel" }, checks: [], watches: [] }, { name: "travel" }, rows, false),
+  const rows = Array.from({ length: 41 }, (_, i) => ({
+      at: i,
+      ground: i * 5,
+      springs: [{ name: "coil", long: 300 - i * 2.5, rate: 40, free: 300, damper: 0, push: 0 }], // it moves half as far
+    })),
+    m = new Motion("wheel.contact", { name: "travel" }, rows),
     k = 40 * 0.5 ** 2,
     W = 60 * 9.80665,
     h = 80;
@@ -232,13 +241,13 @@ joint b = revolute(near.b, far.a, 0..90 deg, at: 0 deg)
 gravity off
 idealize near, far as beam
 connect near to far at ${where}: ${how}
-support near at [0, 0, 0]: hinge [0, 0, 1]
+support near at [0, 0, 0]: hinge about z
 support far at [2000, 0, 0]: hold y, z
 case "Squeezed"
-  load far at [2000, 0, 0]: 5 kN toward [-1, 0, 0]
-check strength >= 2
-check breaking >= 1.5`,
-    m = (...a) => new Model(found, text(...a), {}),
+  load far at [2000, 0, 0]: 5 kN toward -x
+check strength() > 2
+check breaking() > 1.5`,
+    m = (...a) => modelOf(found, text(...a), {}),
     euler = (Math.PI ** 2 * 200000 * ((30 * 20 ** 3) / 12)) / 2000 ** 2,
     // a real strut starts a little crooked: curve b of EN 1993-1-1
     curve = (load, yields) => {
@@ -254,7 +263,7 @@ check breaking >= 1.5`,
   say("  breaking counts it too", breaking.value > strength.value && breaking.value < euler / 5000 ? 1 : 0, 1);
   let told = "";
   try {
-    m("hinge [0, 0, 1]").solve().checks();
+    m("hinge about z").solve().checks();
   } catch (e) {
     told = e.message;
   }
@@ -280,20 +289,19 @@ t = extrude(circle(d: 127) - circle(d: 127 - 2 * ${wall}) on yz, 1900)
       }),
       found = await survey(design);
     const [name] = [...found.bodies.keys()];
-    const r = new Model(
+    const r = modelOf(
       found,
       `fem "Tube"
 gravity off
 idealize ${name} as beam (pieces: 24)
-support ${name} at [0, 0, 0]: hinge [0, 1, 0]
+support ${name} at [0, 0, 0]: hinge about y
 support ${name} at [1900, 0, 0]: hold y, z
 case "Squeezed"
-  load ${name} at [1900, 0, 0]: 100 kN toward [-1, 0, 0]
-  load ${name} at [1900, 0, 0]: ${off * 100} N m about [0, 1, 0]
-  load ${name} at [0, 0, 0]: ${off * 100} N m about [0, -1, 0]
+  load ${name} at [1900, 0, 0]: 100 kN toward -x
+  load ${name} at [1900, 0, 0]: ${off * 100} N m about y
+  load ${name} at [0, 0, 0]: ${off * 100} N m about -y
   load ${name} at [950, 0, 0]: ${sideways || 1e-9} kN down
-check strength >= 1`,
-      {},
+check strength() > 1`,
     ).solve();
     return { kN: r.factor(name).factor * 100, bow: r.cases[0].bows.factor * 100 };
   };
@@ -351,7 +359,7 @@ frame tip = [long, 0, 0]
           "bar.part": bar,
         }),
         found = await survey(design);
-      return new Model(
+      return modelOf(
         found,
         `fem "Arm"
 gravity off
@@ -360,8 +368,7 @@ support arm.bar at arm.skeleton.root: fixed
 ${lines}
 case "Tip"
   load arm.bar at arm.skeleton.tip: 100 N down
-check strength >= 1`,
-        {},
+check strength() > 1`,
       )
         .solve()
         .factor().factor;
@@ -373,10 +380,36 @@ check strength >= 1`,
   say("  and for one material", await at(500, 'allowance("Test steel") 0.8 "Rough bar"'), plain(500) * 0.8, 0.01);
 });
 
-test("The landing leg's solid test is up to date with its stress model", async () => {
-  const folder = new URL("../examples/lander-leg/", import.meta.url).pathname,
-    file = readFileSync(`${folder}truss_lugs_0.test`, "utf8"),
-    study = (await stress(folder)).study();
-  assert.equal(study.isolate("truss.lugs[0]").text, file);
-  assert.equal(study.isolate("truss.lugs[0]", file).text, file, "bringing it up to date changes nothing");
+test("How a bar swings by itself, against the textbook", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "gusset-")),
+    put = (name, text) => writeFileSync(join(folder, name), text);
+  put("main.asm", `assembly "Mast"\nuse bar\nuse lump\nput bar.root on [0, 0, 0]\nput lump.at on bar.tip`);
+  put(
+    "bar.part",
+    `part "Bar"\nmaterial "mild steel"\nb = bar([[0, 0, 0], [1000, 0, 0]], rect(20, 40), up: z)\nframe root = [0, 0, 0]\nframe tip = [1000, 0, 0]`,
+  );
+  put("lump.part", `part "Lump"\nmaterial "mild steel"\nmass 5 kg\nb = extrude(rect(20, 40) on yz, 0.5)\nframe at = [0, 0, 0]`);
+  const lowest = async (text) => {
+      put(
+        "a.fem",
+        `fem "Bar"\nidealize bar as beam (pieces: 30)\n${text}\ngravity off\ncase "x"\n  load bar: 10 N down\ncheck frequency() > 1 Hz`,
+      );
+      const { cases } = (await stress(folder)).solve();
+      return cases[0].swings.map((s) => s.hz);
+    },
+    near = (got, want, by) => assert.ok(Math.abs(got / want - 1) < by, `${got} Hz, expected ${want}`),
+    E = 200e9,
+    line = 7850 * 0.02 * 0.04, // kg for each m
+    [weak, strong] = [(0.04 * 0.02 ** 3) / 12, (0.02 * 0.04 ** 3) / 12],
+    hz = (k, I) => (k * Math.sqrt((E * I) / line)) / (2 * Math.PI);
+  const held = await lowest("ignore lump\nsupport bar at bar.root: fixed");
+  // Its first two ways about each side: 1.875 and 4.694, squared
+  near(held[0], hz(3.516, weak), 0.005);
+  near(held[1], hz(3.516, strong), 0.005);
+  near(held[2], hz(22.034, weak), 0.01);
+  const rested = await lowest("ignore lump\nsupport bar at bar.root: hold x, y, z, turn x\nsupport bar at bar.tip: hold y, z");
+  near(rested[0], hz(Math.PI ** 2, weak), 0.005);
+  // A weight on the tip, with 33/140 of the bar's own: Rayleigh's sum
+  const tipped = await lowest("idealize lump as block\nconnect bar to lump: rigid\nsupport bar at bar.root: fixed");
+  near(tipped[0], Math.sqrt((3 * E * weak) / (5 + (33 / 140) * line)) / (2 * Math.PI), 0.01);
 });

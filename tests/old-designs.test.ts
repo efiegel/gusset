@@ -3,13 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { build, openDesign, type Built } from "../src/design.ts";
+import { build, openDesign, travel, type Built } from "../src/design.ts";
 import { clashes } from "../src/assembly/clash.ts";
 import { engine } from "../src/geometry/engine.ts";
 import { Builder } from "../src/geometry/build.ts";
 import { readPart } from "../src/language/part.ts";
-import { motion } from "../src/motion/study.js";
-import { stress } from "../src/strength/stress.js";
+import { measures } from "../src/assembly/measures.ts";
+import { stress } from "../src/fem/stress.js";
 
 const here = new URL(".", import.meta.url),
   text = (f: string) => readFileSync(new URL(f, here), "utf8"),
@@ -79,9 +79,25 @@ for (const [name, want] of Object.entries<any>(strength))
   });
 for (const [name, want] of Object.entries<any>(moves))
   test(`${name}: its linkage moves as it did`, async () => {
-    const m: any = await motion(folder(name), undefined, { steps: want.length - 1 });
-    want.forEach((row: any, i: number) => {
-      for (const [k, v] of Object.entries<any>(row))
-        assert.ok(Math.abs(m.rows[i][k] - v) < 0.05, `${k} at step ${i}: ${m.rows[i][k]}, and it was ${v}`);
-    });
+    // What was watched then: a place's height, x, or how its face leans
+    const watched: Record<string, [string, (at: number[], way: number[]) => number]> = {
+        bump: ["upright.low", (p) => p[2]],
+        camber: ["upright.face", (_, z) => (-Math.asin(z[2]) * 180) / Math.PI],
+        track: ["tire.contact", (p) => p[0]],
+        foot_out: ["piston.ball", (p) => p[0]],
+        foot_up: ["piston.ball", (p) => p[2]],
+      },
+      design = openDesign(folder(name)),
+      steps = await travel(design, name === "lander-leg" ? "swing" : "travel", {}, want.length - 1);
+    for (const [i, row] of want.entries()) {
+      const on = await measures(await build(design, { pose: steps[i].value }));
+      for (const [k, v] of Object.entries<any>(row)) {
+        if (!watched[k]) continue;
+        const [place, of] = watched[k],
+          [part, frame] = [place.slice(0, place.lastIndexOf(".")), place.slice(place.lastIndexOf(".") + 1)],
+          body = on.body(part)!,
+          got = of(on.spot(body, frame, 0), on.way(body, frame, 0));
+        assert.ok(Math.abs(got - v) < 0.05, `${k} at step ${i}: ${got}, and it was ${v}`);
+      }
+    }
   });

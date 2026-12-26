@@ -1,0 +1,5 @@
+brief "However it stands"
+units in
+check weight() < 250 lb
+check max(wide(TABLE), deep(TABLE)) within 35.9..37 in
+check min(wide(TABLE), deep(TABLE)) within 23.9..25 in

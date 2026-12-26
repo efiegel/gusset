@@ -1,0 +1,4 @@
+solid "Kart frame: hanger"
+part frame.hanger_r
+loads from kart
+check strength() > 1.5

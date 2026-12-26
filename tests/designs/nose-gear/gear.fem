@@ -1,8 +1,8 @@
 fem "Nose landing gear, limit loads"
 // ---------- Loads, from the airplane down ----------
-param main_station = guess 57..59 inch "Main wheels aft of the firewall. Not found, so estimated"
-param cg_height = guess 40..50 inch "Center of gravity above the ground. Estimated"
-param landing_factor = guess 2..4.4 "2 is the rule's least. About 3 to 4.4 for this little travel at 9 ft/s, by hand"
+let main_station = guess 57..59 inch "Main wheels aft of the firewall. Not found, so estimated"
+let cg_height = guess 40..50 inch "Center of gravity above the ground. Estimated"
+let landing_factor = guess 2..4.4 "2 is the rule's least. About 3 to 4.4 for this little travel at 9 ft/s, by hand"
 let wheelbase = 66 inch
 let static = 3100 lb * (main_station - 40.9 inch) / wheelbase "On the nose wheel, at full weight and the forward limit"
 let rule = 2.25 * static "14 CFR 23.499: up"
@@ -21,19 +21,19 @@ idealize crown, lower_fitting, lower_cap, upper_fitting as block
 ignore wheel, tire, spacers, end_caps, gland, head, collar "They pass the load on, and the joints below stand for them"
 
 connect axle to legs: rigid "Clamped by the axle's nut"
-connect legs to crown at legs.bolts: pinned, bolt 3/8-24 AN [1, 0, 0]
+connect legs to crown at legs.bolts: pinned, bolt "3/8-24 AN" along x
 connect piston to crown at piston.crown_mid: rigid "Pressed in and cross-bolted"
-connect piston to barrel at piston.low_bearing, piston.high_bearing: pinned, slides strut "Two bronze bearings, round and close-fitting"
-connect piston to barrel at piston.head: pinned, slides [1, 0, 0], slides back "Oil and air carry the push along the strut"
-connect lower_link to crown at crown.link_pin: hinge [1, 0, 0]
-connect upper_link to barrel at barrel.link_pin: hinge [1, 0, 0]
-connect lower_link to upper_link at lower_link.knee: hinge [1, 0, 0]
+connect piston to barrel at piston.low_bearing, piston.high_bearing: pinned, slides along strut "Two bronze bearings, round and close-fitting"
+connect piston to barrel at piston.head: pinned, slides along x, slides along back "Oil and air carry the push along the strut"
+connect lower_link to crown at crown.link_pin: hinge about x
+connect upper_link to barrel at barrel.link_pin: hinge about x
+connect lower_link to upper_link at lower_link.knee: hinge about x
 
-connect barrel to upper_fitting at barrel.high_mount: pinned, bolt 0.5 inch AN [1, 0, 0] "The lug has play between its ears, so it can lean a little either way, but not spin"
-connect barrel to lower_fitting at barrel.low_mount: pinned, slides strut, slides back "Sideways"
-connect barrel to lower_fitting at barrel.low_mount: bears front "The sleeve pushes it forward"
-connect barrel to lower_cap at barrel.low_mount: bears back "and the cap pushes it back"
-connect lower_cap to lower_fitting at lower_fitting.cap_bolts: pinned, bolt 5/16-24 AN back
+connect barrel to upper_fitting at barrel.high_mount: pinned, bolt "0.5 inch AN" along x "The lug has play between its ears, so it can lean a little either way, but not spin"
+connect barrel to lower_fitting at barrel.low_mount: pinned, slides along strut, slides along back "Sideways"
+connect barrel to lower_fitting at barrel.low_mount: bears along front "The sleeve pushes it forward"
+connect barrel to lower_cap at barrel.low_mount: bears along back "and the cap pushes it back"
+connect lower_cap to lower_fitting at lower_fitting.cap_bolts: pinned, bolt "5/16-24 AN" along back
 support upper_fitting at upper_fitting.wall_bolts: pinned "Bolted to the firewall"
 support lower_fitting at lower_fitting.wall_bolts: pinned "Bolted to the firewall"
 allowance 0.9 "Welded lugs, tube tolerances"
@@ -50,10 +50,10 @@ case "Side, at the ground"
 case "Hard landing on three wheels"
   load axle at axle.middle within 1.5 inch: landing up "Through the wheel bearings"
   load axle at axle.middle within 1.5 inch: spin_up back "Through the wheel bearings"
-check strength(barrel) >= 1.5
-check strength(piston) >= 1.5
-check strength(axle) >= 1.5
-check strength(legs) >= 1.5
-check strength(lower_link, upper_link) >= 1.5
-check bolts >= 1.5
+check strength(barrel) > 1.5
+check strength(piston) > 1.5
+check strength(axle) > 1.5
+check strength(legs) > 1.5
+check strength(lower_link, upper_link) > 1.5
+check bolts() > 1.5
 check weight(barrel, piston, crown, legs, axle, lower_link, upper_link) < 20 lb "Only the parts that are sized here"

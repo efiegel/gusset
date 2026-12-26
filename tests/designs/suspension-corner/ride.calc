@@ -1,0 +1,6 @@
+calc "Front corner on its spring"
+// Negative travel lifts the wheel
+let share = 130 lb "Its share of the car with a driver"
+let sits = rest(mass: share, on: tire.contact, through: travel)
+let lands = landing(mass: share, from: 6 in, on: tire.contact, through: travel)
+check slope(upright.face) within -0.1..3 deg through travel "Camber: the top leans in, and hardly ever out"

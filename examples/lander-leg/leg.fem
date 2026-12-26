@@ -1,51 +1,40 @@
 fem "Lander main leg"
 // Loads are what the ground does to the foot at the worst moments of 351 landings, from `node landings.mjs`
 gravity off
-idealize cylinder, piston, left, right, truss.root, truss.tip, truss.arm_*, truss.cross_*, truss.stub_*, upper, lower as beam
+idealize cylinder, piston, left, right, truss, upper, lower as beam
 idealize cross, pad, truss.lugs as block
 ignore body, cartridge "The craft holds the pivots. The honeycomb passes the main strut's push: see the crush joint"
 
-connect truss.arm_* to truss.root: rigid
-connect truss.arm_* to truss.tip: rigid
-connect truss.cross_* to truss.root: rigid
-connect truss.cross_* to truss.tip: rigid
-connect truss.stub_* to truss.tip: rigid "Pressed in and welded"
-connect truss.lugs[0] to truss.tip at truss.lugs[0].weld: rigid
-connect truss.lugs[1] to truss.tip at truss.lugs[1].weld: rigid
-connect truss.lugs[2] to truss.tip at truss.lugs[2].weld: rigid
-connect truss.lugs[3] to truss.tip at truss.lugs[3].weld: rigid
-connect left to truss.stub_l at truss.tip.eye_left: pinned
-connect right to truss.stub_r at truss.tip.eye_right: pinned
-connect left to cylinder at cylinder.knee_left: pinned, bolt 25 mm grade 8 [0, 1, 0]
-connect right to cylinder at cylinder.knee_right: pinned, bolt 25 mm grade 8 [0, 1, 0]
+connect truss: rigid "Joined all round. 7075 welds badly, so a real one would be bonded, or a weldable alloy"
+connect left to truss.stub_l at truss.eye_left: pinned
+connect right to truss.stub_r at truss.eye_right: pinned
+connect left to cylinder at cylinder.knee_left: pinned, bolt "25 mm grade 8" along y
+connect right to cylinder at cylinder.knee_right: pinned, bolt "25 mm grade 8" along y
 // The piston: two guides that only push sideways, and the honeycomb that holds it along the strut
-connect cylinder to cross at cylinder.top: hinge [0.8256, 0, 0.5642] "The cross's other pin"
+connect cylinder to cross at cylinder.top: hinge about [0.8256, 0, 0.5642] "The cross's other pin"
 connect piston to cylinder at piston.head_mid: pinned "Held along the strut by the honeycomb"
-connect piston to cylinder at cylinder.gland_mid: pinned, slides [0.5642, 0, -0.8256] "Lower guide"
+connect piston to cylinder at cylinder.gland_mid: pinned, slides along [0.5642, 0, -0.8256] "Lower guide"
 connect pad to piston at piston.ball: rigid "The ball: the load goes in at its center, so it carries no moment"
-connect upper[0] to lower[0] at upper[0].far: rigid, bolt M16 10.9 [0, 1, 0] "Past center: squeezing holds it on its stop, and pulling draws it straight"
-connect upper[1] to lower[1] at upper[1].far: rigid, bolt M16 10.9 [0, 1, 0] "Past center: squeezing holds it on its stop, and pulling draws it straight"
-connect lower[0] to truss.lugs[0] at truss.lugs[0].pin: turns 0.001 kN m/rad "Two lugs hold each link. One of them sets where it sits along the pin"
-connect lower[0] to truss.lugs[1] at truss.lugs[1].pin: turns 0.001 kN m/rad, slides [0, 1, 0]
-connect lower[1] to truss.lugs[2] at truss.lugs[2].pin: turns 0.001 kN m/rad, slides [0, 1, 0]
-connect lower[1] to truss.lugs[3] at truss.lugs[3].pin: turns 0.001 kN m/rad
+connect upper to lower at upper.far: rigid, bolt "M16 10.9" along y "Past center: squeezing holds it on its stop, and pulling draws it straight"
+connect lower[0] to truss.lugs[0] at truss.pins[0]: turns 0.001 kN m/rad "Two lugs hold each link. One of them sets where it sits along the pin"
+connect lower[0] to truss.lugs[1] at truss.pins[1]: turns 0.001 kN m/rad, slides along y
+connect lower[1] to truss.lugs[2] at truss.pins[2]: turns 0.001 kN m/rad, slides along y
+connect lower[1] to truss.lugs[3] at truss.pins[3]: turns 0.001 kN m/rad
 
-support cross at cross.body: hinge [0, 1, 0]
-support truss.root at truss.arm_l.start: pinned
-support truss.root at truss.arm_r.start: pinned
-support upper[0] at upper[0].end: pinned
-support upper[1] at upper[1].end: pinned
+support cross at cross.body: hinge about y
+support truss.root at truss.arm_starts: pinned
+support upper at upper.end: pinned
 
 case "First touch"
-  load pad at piston.ball: 15.0 kN toward [-1, 0, 0] "3.05 m/s straight down on a slope"
+  load pad at piston.ball: 15.0 kN toward -x "3.05 m/s straight down on a slope"
   load pad at piston.ball: 38.2 kN up "With the jolt before the honeycomb starts to give"
 case "Drags inward"
-  load pad at piston.ball: 24.8 kN toward [-1, 0, 0] "Foot caught, while the craft slides down the slope"
+  load pad at piston.ball: 24.8 kN toward -x "Foot caught, while the craft slides down the slope"
   load pad at piston.ball: 19.5 kN up "The same moment"
 case "Pulls outward"
-  load pad at piston.ball: 11.6 kN toward [1, 0, 0] "Foot caught as the craft rocks back"
+  load pad at piston.ball: 11.6 kN toward x "Foot caught as the craft rocks back"
 case "Sideways"
-  load pad at piston.ball: 9.2 kN toward [0, 1, 0] "Landing with the slope across two legs"
-check strength >= 1.35
-check breaking >= 1.5 "On ultimate, for fittings"
-check bolts >= 1.5
+  load pad at piston.ball: 9.2 kN toward y "Landing with the slope across two legs"
+check strength() > 1.35
+check breaking() > 1.5 "On ultimate, for fittings"
+check bolts() > 1.5

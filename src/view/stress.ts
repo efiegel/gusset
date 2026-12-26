@@ -49,7 +49,7 @@ export function picture({ skin, found }: Look, which: number, label: (v: number)
     rgb = new Float32Array(W * H * 3),
     depth = new Float32Array(W * H),
     { points: p, triangles: t } = skin,
-    stress = skin.stress[which],
+    stress = skin.stress[which]!,
     { at: peak, peak: top } = found[which],
     P = (i: number): Point => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
   for (let i = 0; i < rgb.length; i++) rgb[i] = PAPER[i % 3];

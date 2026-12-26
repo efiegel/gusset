@@ -1,11 +1,13 @@
 // Where every part of a design sits. Linkages that close on themselves are worked out by nudging their free joints.
 import { cross, dot, add, size, times, type Point } from "../language/shapes.ts";
 import { parse, type File } from "../language/parse.ts";
-import { Fault, UNITS } from "../language/words.ts";
-import { readAssembly, type BoltAt, type Buy, type Link } from "../language/assembly.ts";
+import { only } from "../language/names.ts";
+import { drawn } from "../language/units.ts";
+import { Fault, within } from "../language/words.ts";
+import { readAssembly, type BoltAt, type Buy, type Link, type Overlap, type Ref, type Spring } from "../language/assembly.ts";
 import { readPart, type Part, type Size } from "../language/part.ts";
 import { readWeldment } from "../language/weldment.ts";
-import { out, type Axis, type Frame } from "../language/evaluate.ts";
+import { out, type Frame } from "../language/evaluate.ts";
 
 /** Where a design starts. */
 export const ENTRIES = ["main.asm", "main.part", "main.weld"];
@@ -17,10 +19,22 @@ export type Placed = {
   part: Part;
   at: Frame;
   /** Turned over across this direction, before it's placed. */ mirror?: Point;
+  /** Its name in the weldment that it's a piece of, and how far a repeated one was moved there. */ piece?: { name: string; by?: Point };
 };
 export type Joint = { name: string; does: "turns" | "slides"; at: number; limit?: [number, number]; free: boolean };
-/** Finds the frame of a hole's axis on a face, which only the engine can. */
-export type FindAxis = (part: Part, axis: Axis) => Frame;
+/** Where a joint is, in the pose that's asked for, and the way that it turns about or slides along. `driven` if something has to move it: the rest follow. */
+export type Pivot = {
+  name: string;
+  does: "turns" | "slides" | "any";
+  frame: Frame;
+  driven: boolean;
+  /** The part that it moves. */ moves: string;
+};
+/** Every place of one of a part's frames. Only the engine can find a hole's axis on a face. */
+export type Find = (part: Part, frame: string) => Frame[];
+/** A spring between two places, each on a part. */
+export type Sprung = Spring & { name: string; a: End; b: End; why: string; line: number };
+export type End = { part: string; at: Frame };
 
 const START: Frame = { is: "frame", at: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0] },
   rad = Math.PI / 180;
@@ -54,35 +68,41 @@ function spun(turn: Point): Frame {
 }
 const FACING: Frame = { is: "frame", at: [0, 0, 0], z: [0, 0, -1], x: [1, 0, 0] };
 
+/** One place of a part. `top` is the thing in this assembly that it's in. */
+type Spot = { top: string; part: string; f: Frame };
+const wrong = (line: number, message: string): never => {
+  throw new Fault(line, message);
+};
 /** A size set by the file above takes that file's reason. */
 const because = <T extends { sizes: Size[] }>(a: T, whys: Record<string, string>): T => {
   for (const s of a.sizes) s.why = whys[s.name] || s.why;
   return a;
 };
 
-type Built = { parts: Placed[]; joints: Joint[]; frames: Map<string, Frame>; buys: Buy[]; bolts: BoltAt[] };
+const empty = (): Built => ({ parts: [], joints: [], pivots: [], frames: new Map(), buys: [], bolts: [], springs: [], overlaps: [] });
+type Built = {
+  parts: Placed[];
+  joints: Joint[];
+  pivots: Pivot[];
+  frames: Map<string, Frame[]>;
+  buys: Buy[];
+  bolts: BoltAt[];
+  overlaps: Overlap[];
+  springs: Sprung[];
+};
 
 export function place(
   files: Files,
-  findAxis: FindAxis,
+  main: string,
+  find: Find,
   pose: Record<string, number> = {},
-): { parts: Placed[]; joints: Joint[]; buys: Buy[]; bolts: BoltAt[] } {
-  const main = ENTRIES.find((f) => f in files);
-  if (!main) throw Error("A design needs a main.asm, or a main.part or main.weld.");
-  /** Reads a file. A mistake in it says which file it's in. */
-  const read = <T>(name: string, work: () => T): T => {
-    try {
-      return work();
-    } catch (e) {
-      throw e instanceof Fault && !e.message.startsWith("In ") ? new Fault(e.line, `In ${name}, line ${e.line}: ${e.message}`) : e;
-    }
-  };
+): { parts: Placed[]; joints: Joint[]; pivots: Pivot[]; buys: Buy[]; bolts: BoltAt[]; springs: Sprung[]; overlaps: Overlap[] } {
   const parsed = new Map<string, File>(),
     text = (name: string) => parsed.get(name) ?? parsed.set(name, parse(files[name])).get(name)!;
   /** Copies with the same sizes are read once. */
   const alike = new Map<string, Built>();
   const one = (name: string, given: Record<string, number>, whys: Record<string, string>, at: Record<string, number>): Built =>
-    read(name, () => {
+    within(name, () => {
       const file = text(name);
       if (file.kind === "assembly") return whole(name, given, whys, at);
       const key = JSON.stringify([name, given, whys]),
@@ -90,38 +110,50 @@ export function place(
       if (have) return have;
       if (file.kind === "weldment") {
         const w = because(readWeldment(file, given), whys),
-          made: Built = { parts: [], joints: [], frames: new Map(Object.entries(w.frames)), buys: [], bolts: [] };
-        // Its own points stand on a skeleton with the weldment's name
-        if (made.frames.size)
+          places = (list: (typeof w.frames)[string], k: string) =>
+            list.flatMap((f) => {
+              if (!("piece" in f)) return [f];
+              const { part, by = [0, 0, 0] } = w.pieces.find((o) => o.name === f.piece)!;
+              return find(part, k).map((o) => ({ ...o, at: add(o.at, by) }));
+            }),
+          made: Built = { ...empty(), frames: new Map(Object.entries(w.frames).map(([k, f]) => [k, places(f, k)])) },
+          // Its own points stand on a skeleton with the weldment's name
+          own = Object.fromEntries(Object.entries(w.frames).flatMap(([k, l]) => (l.some((f) => "piece" in f) ? [] : [[k, l as Frame[]]])));
+        if (Object.keys(own).length)
           made.parts.push({
             name: "",
             file: name,
-            part: { ...readPart(`part "${w.title}"`), sizes: w.sizes, frames: w.frames },
+            part: { ...readPart(`part "${w.title}"`), sizes: w.sizes, lets: w.lets, frames: own },
             at: START,
           });
-        for (const { name: n, part, mirror } of w.pieces) {
-          made.parts.push({ name: n, file: name, part: because(part, whys), at: START, ...(mirror && { mirror }) });
-          for (const [k, f] of Object.entries(part.frames)) if (!mirror) made.frames.set(k, f.is === "axis" ? findAxis(part, f) : f);
-        }
+        for (const { name: n, part, mirror, by } of w.pieces)
+          made.parts.push({
+            name: n,
+            file: name,
+            part: because(part, whys),
+            at: by ? { ...START, at: by } : START,
+            ...(mirror && { mirror }),
+            piece: { name: n, by },
+          });
         alike.set(key, made);
         return made;
       }
       const part = because(readPart(file, given), whys),
-        frames = new Map(Object.entries(part.frames).map(([k, f]) => [k, f.is === "axis" ? findAxis(part, f) : f]));
-      const made: Built = { parts: [{ name: "", file: name, part, at: START }], joints: [], frames, buys: [], bolts: [] };
+        frames = new Map(Object.keys(part.frames).map((k) => [k, find(part, k)]));
+      const made: Built = { ...empty(), parts: [{ name: "", file: name, part, at: START }], frames };
       alike.set(key, made);
       return made;
     });
   const whole = (name: string, given: Record<string, number>, whys: Record<string, string>, pose: Record<string, number>): Built => {
     const source = text(name),
       a = because(readAssembly(source, given, whys), whys),
-      mm = UNITS[source.units][1],
+      mm = drawn(source.units)[1],
       built = new Map<string, Built>();
     for (const u of a.uses) {
       const file = ["part", "weld", "asm"].map((k) => `${u.file}.${k}`).find((f) => f in files);
       if (!file) throw new Fault(u.line, `There's no file called ${u.file}.part, ${u.file}.weld or ${u.file}.asm.`);
       // What a size is given is a plain number here. Only the other file knows whether it's a length, to turn into mm.
-      const kinds = read(file, () => {
+      const kinds = within(file, () => {
         const inner = text(file);
         return new Map((inner.kind === "assembly" ? readAssembly(inner) : readPart(inner)).sizes.map((s) => [s.name, s.kind]));
       });
@@ -149,52 +181,141 @@ export function place(
                   const round = (v: Point) => over(add(v, n, -2 * dot(v, n)));
                   return { ...p, mirror: undefined, at: { ...START, z: round(START.z), x: round(START.x) } };
                 }),
-                frames: new Map([...b.frames].map(([k, f]) => [k, { is: "frame", at: over(f.at), z: over(f.z), x: over(f.x) }])),
+                frames: new Map(
+                  [...b.frames].map(([k, list]) => [
+                    k,
+                    list.map((f): Frame => {
+                      // A frame can't be turned over, only a part can. So one of its sides stays as it was: the one that the part is turned over along
+                      const z = over(f.z),
+                        x = over(f.x),
+                        along = Math.abs(dot(f.x, m)) > Math.max(Math.abs(dot(y(f), m)), Math.abs(dot(f.z, m)));
+                      return { is: "frame", at: over(f.at), z, x: along ? times(x, -1) : x };
+                    }),
+                  ]),
+                ),
               }
             : b,
         );
       }
     }
-    const frameOf = (r: Link["base"], line: number): Frame => {
-      if (!r.part) return r.moved;
-      const [, top, rest] = /^(\w+(?:\[\d+\])?)\.?(.*)$/.exec(r.part)!,
-        b = built.get(top) ?? built.get(`${top}[0]`);
-      if (!b) throw new Fault(line, `There's no ${top}. Parts: ${[...built.keys()].join(", ")}.`);
-      const f = b.frames.get(rest ? `${rest}.${r.frame}` : r.frame);
-      if (!f)
+    for (const k of Object.keys(pose))
+      if (k.includes(".") && ![...built].some(([n, b]) => b.joints.some((j) => `${n}.${j.name}` === k)))
+        throw Error(
+          `There's no joint called ${k}. Joints: ${[...a.links.flatMap((l) => l.name ?? []), ...[...built].flatMap(([n, b]) => b.joints.map((j) => `${n}.${j.name}`))].join(", ") || "none"}.`,
+        );
+    /** Every place that a name means, in order: each part's own, part by part. */
+    const placesOf = (r: Ref, line: number): Spot[] => {
+      if (!r.part) return [{ top: "", part: "", f: r.moved }];
+      const [, top, rest] = /^([\w*]+(?:\[[^\]]*\])?)\.?(.*)$/.exec(r.part)!,
+        all = [...built].filter(([n]) => only(top, n));
+      if (!all.length) throw new Fault(line, `There's no ${top}. Parts: ${[...built.keys()].join(", ")}.`);
+      return all.flatMap(([n, b]) => {
+        const keys = [...b.frames.keys()].filter((k) => only(rest ? `${rest}.${r.frame}` : r.frame, k));
+        if (!keys.length)
+          throw new Fault(
+            line,
+            `${rest ? `${n}.${rest}` : n} has no frame called ${r.frame}. It has ${[...b.frames.keys()].filter((k) => !k.includes(".")).join(", ") || "none"}.`,
+          );
+        const spots = keys.flatMap((k) =>
+          b.frames.get(k)!.map((f) => ({ top: n, part: [n, ...k.split(".").slice(0, -1)].join("."), f: inside(f, r.moved) })),
+        );
+        if (r.which === undefined) return spots;
+        return [spots[r.which] ?? wrong(line, `${n}.${r.frame} has ${spots.length} places, and the first is [0].`)];
+      });
+    };
+    const said = (r: Ref[]) => (r[0].part ? `${r[0].part}.${r[0].frame}` : "the row"),
+      several = (l: Spot[]) => new Set(l.map((s) => s.part)).size,
+      count = (l: Spot[]) => `${l.length} place${l.length === 1 ? "" : "s"}${several(l) > 1 ? ` on ${several(l)} parts` : ""}`;
+    /**
+     * Two sides of a line, paired up. One part on one part goes by the first place of each. Where a side has several parts, equal counts pair in order,
+     * and a single place goes with each of the others.
+     */
+    const paired = (one: Ref[], two: Ref[], line: number, sits = false): [Spot, Spot][] => {
+      const A = one.flatMap((r) => placesOf(r, line)),
+        B = two.flatMap((r) => placesOf(r, line)),
+        firsts = (l: Spot[]) => l.filter((s, i) => l.findIndex((o) => o.part === s.part) === i);
+      if (several(A) === 1 && several(B) === 1 && !(sits && !A[0].part && A.length > 1)) return [[A[0], B[0]]];
+      const own = sits ? firsts(B) : B; // a part sits on one place
+      if (sits && own.length > 1 && A.length === 1)
         throw new Fault(
           line,
-          `${r.part} has no frame called ${r.frame}. It has ${[...b.frames.keys()].filter((k) => !k.includes(".")).join(", ") || "none"}.`,
+          `${said(two)} is ${own.length} parts, and ${said(one)} is one place, so they'd all sit in the same spot. Give each a place of its own.`,
         );
-      return inside(f, r.moved);
+      if (sits && own.length === 1 && A.length > 1)
+        throw new Fault(line, `${said(one)} is ${count(A)}. Say which one ${said(two)} sits on, as in ${said(one)}[0].`);
+      const [a, b] = [A, own].map((l, k) =>
+        l.length !== [A, own][1 - k].length && firsts(l).length === firsts([A, own][1 - k]).length ? firsts(l) : l,
+      );
+      if (a.length === b.length) return a.map((s, i) => [s, b[i]]);
+      if (a.length === 1) return b.map((s) => [a[0], s]);
+      if (b.length === 1) return a.map((s) => [s, b[0]]);
+      throw new Fault(line, `These don't pair up: ${said(one)} is ${count(a)}, and ${said(two)} is ${count(b)}.`);
     };
-    const top = (r: Link["base"]) => /^\w+(?:\[\d+\])?/.exec(r.part)?.[0] ?? "",
-      ends = a.links.map((l) => ({ l, base: frameOf(l.base, l.line), moving: frameOf(l.moving, l.line) }));
+    const ends = a.links.flatMap((l) =>
+        paired(l.base, [l.moving], l.line, l.does === "holds").map(([base, moving], i, all) => ({
+          l: all.length > 1 && l.name ? { ...l, name: `${l.name}[${i}]` } : { ...l },
+          base: base.f,
+          moving: moving.f,
+          on: base.top,
+          its: moving.top,
+          called: [base, moving].map((s, k) => `${s.part || "the design"}.${(k ? l.moving : l.base[0]).frame}`),
+        })),
+      ),
+      links = ends.map((e) => e.l),
+      /** A pose may set every copy of a joint at once. */ asks = (k: string, l: Link) => l.name !== undefined && only(k, l.name),
+      wanted = (l: Link) => {
+        const k = Object.keys(pose).find((k) => asks(k, l));
+        return k === undefined ? undefined : pose[k];
+      };
     /** How each ball joint stands. It has no angle that anyone sets: it follows. */
-    const balls = new Map(a.links.filter((l) => l.does === "any" && !l.closes).map((l) => [l, [0, 0, 0]]));
+    const balls = new Map(links.filter((l) => l.does === "any" && !l.closes).map((l) => [l, [0, 0, 0]]));
     const lay = (q: Map<Link, number>) => {
       const at = new Map<string, Frame>([["", START]]),
-        held = new Set(ends.filter((e) => !e.l.closes).map((e) => top(e.l.moving))),
+        held = new Set(ends.filter((e) => !e.l.closes).map((e) => e.its)),
         first = [...built.keys()][0];
       if (!held.has(first)) at.set(first, START);
       for (let more = true; more;) {
         more = false;
-        for (const { l, base, moving } of ends) {
-          if (l.closes || at.has(top(l.moving)) || !at.has(top(l.base))) continue;
-          const joint = inside(inside(at.get(top(l.base))!, base), move(l, q.get(l) ?? l.at, balls.get(l) ?? [0, 0, 0]));
-          at.set(top(l.moving), inside(l.facing ? inside(joint, FACING) : joint, back(moving)));
+        for (const { l, base, moving, on, its } of ends) {
+          if (l.closes || at.has(its) || !at.has(on)) continue;
+          const joint = inside(inside(at.get(on)!, base), move(l, q.get(l) ?? l.at, balls.get(l) ?? [0, 0, 0]));
+          at.set(its, inside(l.facing ? inside(joint, FACING) : joint, back(moving)));
           more = true;
         }
       }
       return at;
     };
-    const asked = a.links.filter((l) => l.name !== undefined && l.name in pose),
-      q = new Map(a.links.map((l) => [l, l.at]));
+    const first = lay(new Map()),
+      adrift = [...built.keys()].filter((n) => !first.has(n));
+    if (adrift.length) {
+      const on = new Map(ends.filter((e) => !e.l.closes).map((e) => [e.its, e.on])),
+        chain = [adrift[0]];
+      while (on.has(chain.at(-1)!) && !chain.slice(0, -1).includes(chain.at(-1)!)) chain.push(on.get(chain.at(-1)!)!);
+      const end = chain.at(-1)!,
+        // the likeliest slip: written the wrong way round, so that it places the part that was held already
+        back = ends.find((e) => !e.l.closes && e.on === end && first.has(e.its));
+      throw new Fault(
+        a.uses.find((u) => /^\w+/.exec(adrift[0])![0] === u.name)!.line,
+        `Nothing holds ${adrift.join(", ")}. ${
+          back
+            ? `${back.l.name ? `The joint ${back.l.name}` : `Line ${back.l.line}`} places ${back.its} from ${end}, but ${back.its} is held already. Turn it round: the second one named is the one that it places.`
+            : chain.length < 2
+              ? "Put it on something, or give it a joint."
+              : chain.indexOf(end) < chain.length - 1
+                ? `They're placed in a ring: ${chain.slice(chain.indexOf(end)).join(" on ")}. Write one of those joints with close in place of joint.`
+                : `${chain.join(" is on ")}, which nothing holds. The second part in a joint or a put is the one that it places.`
+        }`,
+      );
+    }
+    // A part that two joints place, such as a table on two pairs of arms, stands where the first one puts it, and the second has to agree
+    const again = ends.filter((e, k) => !e.l.closes && ends.slice(0, k).some((o) => !o.l.closes && o.its === e.its));
+    const asked = links.filter((l) => wanted(l) !== undefined),
+      q = new Map(links.map((l) => [l, l.at]));
     for (const k of Object.keys(pose))
-      if (!k.includes(".") && !a.links.some((l) => l.name === k))
-        throw Error(`There's no joint called ${k}. Joints: ${a.links.flatMap((l) => l.name ?? []).join(", ") || "none"}.`);
-    const closing = ends.filter((e) => e.l.closes),
-      free = a.links.filter((l) => l.free && !l.closes);
+      if (!k.includes(".") && !links.some((l) => asks(k, l)))
+        throw Error(`There's no joint called ${k}. Joints: ${links.flatMap((l) => l.name ?? []).join(", ") || "none"}.`);
+    const closing = ends.filter((e) => e.l.closes || again.includes(e)),
+      free = links.filter((l) => l.free && !l.closes);
     /** Everything that closing the linkages may change. */
     const loose: { get: () => number; set: (v: number) => void }[] = [
       ...free.filter((l) => l.does !== "any").map((l) => ({ get: () => q.get(l)!, set: (v: number) => void q.set(l, v) })),
@@ -204,9 +325,9 @@ export function place(
       const gaps = () => {
         // each closing joint's ends must meet, with their axes in line
         const at = lay(q);
-        return closing.flatMap(({ l, base, moving }) => {
-          const p = inside(at.get(top(l.base))!, base),
-            o = inside(at.get(top(l.moving))!, moving),
+        return closing.flatMap(({ l, base, moving, on, its }) => {
+          const p = inside(at.get(on)!, base),
+            o = inside(at.get(its)!, moving),
             tilt = cross(p.z, times(o.z, l.facing ? -1 : 1)),
             off = add(o.at, p.at, -1);
           if (l.does === "any") return off;
@@ -239,34 +360,84 @@ export function place(
         }
       };
       // Walk from the drawn pose to the one asked for: a jump could land on the linkage's mirror image, which it can't really reach
-      const steps = Math.max(0, ...asked.map((l) => Math.abs(pose[l.name!] - l.at) / (l.does === "slides" ? 20 : 3)));
+      const steps = Math.max(0, ...asked.map((l) => Math.abs(wanted(l)! - l.at) / (l.does === "slides" ? 20 : 3)));
       if (steps) close();
       for (let k = 1; k <= Math.max(1, Math.ceil(steps)); k++) {
-        for (const l of asked) q.set(l, l.at + ((pose[l.name!] - l.at) * k) / Math.max(1, Math.ceil(steps)));
+        for (const l of asked) q.set(l, l.at + ((wanted(l)! - l.at) * k) / Math.max(1, Math.ceil(steps)));
         close();
       }
-      if (size(now) > 1e-3)
-        throw new Fault(closing[0].l.line, `This linkage can't close here: its ends stay ${size(now).toFixed(2)} mm apart.`);
+      if (size(now) > 1e-3) {
+        // Say which end is furthest off, and what was allowed to move
+        let from = 0;
+        const off = closing.map(({ l, called, its }) => {
+            const own = now.slice(from, (from += l.does === "any" ? 3 : 6));
+            return {
+              name: called.join(" to "),
+              line: l.line,
+              placed: again.some((e) => e.l === l) ? ` Another joint places ${its} already.` : "",
+              far: size(own.slice(0, 3) as Point),
+              lean: (Math.asin(Math.min(1, size(own.slice(3) as Point) / 100)) * 180) / Math.PI,
+            };
+          }),
+          worst = off.reduce((a, b) => (b.far + b.lean > a.far + a.lean ? b : a)),
+          follow = free.map((l) => l.name ?? "a joint with no name");
+        throw new Fault(
+          worst.line,
+          `This linkage can't close here: ${worst.name} stays ${+(worst.far / mm).toPrecision(3)} ${source.units} apart${worst.lean > 0.1 ? `, and its axes ${worst.lean.toFixed(1)} deg out of line` : ""}. ${
+            follow.length ? `Only ${follow.join(", ")} can follow` : "No joint can follow"
+          }: the rest stay as they're written. Mark each one that has to give with free: true.${worst.placed}`,
+        );
+      }
     }
-    for (const l of asked) q.set(l, pose[l.name!]);
-    const at = lay(q),
-      adrift = [...built.keys()].filter((n) => !at.has(n));
-    if (adrift.length)
-      throw new Fault(
-        a.uses.find((u) => adrift[0].startsWith(u.name))!.line,
-        `Nothing holds ${adrift.join(", ")}. Put it on something, or give it a joint.`,
-      );
-    const all: Built = { parts: [], joints: [], frames: new Map(), buys: [...a.buys], bolts: [...a.bolts] };
+    for (const l of asked) q.set(l, wanted(l)!);
+    // An angle that was followed all the way round is the same one
+    for (const l of free) if (l.does === "turns" && Math.abs(q.get(l)!) > 360) q.set(l, q.get(l)! % 360);
+    const at = lay(q);
+    const all: Built = { ...empty(), buys: [...a.buys], bolts: [...a.bolts], overlaps: [...a.overlaps] };
     for (const [n, b] of built) {
       const here = at.get(n)!;
       all.buys.push(...b.buys);
-      all.bolts.push(...b.bolts.map((o) => ({ ...o, name: `${n}.${o.name}`, at: { ...o.at, part: o.at.part ? `${n}.${o.at.part}` : n } })));
+      all.overlaps.push(...b.overlaps.map((o) => ({ ...o, a: `${n}.${o.a}`, b: `${n}.${o.b}` })));
+      all.bolts.push(
+        ...b.bolts.map((o) => ({ ...o, name: `${n}.${o.name}`, at: o.at.map((r) => ({ ...r, part: r.part ? `${n}.${r.part}` : n })) })),
+      );
+      all.springs.push(
+        ...b.springs.map((o) => ({
+          ...o,
+          name: `${n}.${o.name}`,
+          a: { part: `${n}.${o.a.part}`, at: inside(here, o.a.at) },
+          b: { part: `${n}.${o.b.part}`, at: inside(here, o.b.at) },
+        })),
+      );
       all.parts.push(...b.parts.map((p) => ({ ...p, name: p.name ? `${n}.${p.name}` : n, at: inside(here, p.at) })));
-      for (const [k, f] of b.frames) all.frames.set(`${n}.${k}`, inside(here, f));
+      for (const [k, l] of b.frames)
+        all.frames.set(
+          `${n}.${k}`,
+          l.map((f) => inside(here, f)),
+        );
       all.joints.push(...b.joints.map((j) => ({ ...j, name: `${n}.${j.name}` })));
+      all.pivots.push(...b.pivots.map((j) => ({ ...j, name: `${n}.${j.name}`, frame: inside(here, j.frame), moves: `${n}.${j.moves}` })));
     }
-    for (const [k, r] of Object.entries(a.frames)) all.frames.set(k, inside(at.get(top(r))!, frameOf(r, 1)));
-    for (const l of a.links)
+    for (const [k, list] of Object.entries(a.frames))
+      all.frames.set(
+        k,
+        list.flatMap((r) => placesOf(r, 1)).map((s) => inside(at.get(s.top)!, s.f)),
+      );
+    for (const s of a.springs) {
+      const list = paired([s.a], [s.b], s.line),
+        end = (o: Spot): End => ({ part: o.part, at: inside(at.get(o.top)!, o.f) });
+      list.forEach(([x, z], i) => all.springs.push({ ...s, name: list.length > 1 ? `${s.name}[${i}]` : s.name, a: end(x), b: end(z) }));
+    }
+    for (const { l, base, on, its: moves } of ends)
+      if (l.name && l.does !== "holds")
+        all.pivots.push({
+          name: l.name,
+          does: l.does,
+          frame: inside(at.get(on)!, base),
+          driven: !!l.limit && !l.free && !l.closes,
+          moves,
+        });
+    for (const l of links)
       if (l.name && (l.does === "turns" || l.does === "slides") && !l.closes)
         all.joints.push({
           name: l.name,
@@ -277,8 +448,8 @@ export function place(
         });
     return all;
   };
-  const { parts, joints, buys, bolts } = one(main, {}, {}, pose);
-  return { parts: parts.map((p) => ({ ...p, name: p.name || p.part.title })), joints, buys, bolts };
+  const { parts, ...rest } = one(main, {}, {}, pose);
+  return { parts: parts.map((p) => ({ ...p, name: p.name || p.part.title })), ...rest };
 }
 
 /** The smallest change that comes closest to `want`, for columns `a`. */

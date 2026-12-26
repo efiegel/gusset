@@ -1,0 +1,31 @@
+// Holds the side struts' inner ends. Drawn deployed, with the hinge line through the origin.
+weldment "Folding frame"
+material "7075-T6" (density: 0.00281 g/mm3, modulus: 71700 MPa, yield: 503 MPa, ultimate: 572 MPa)
+color "#7d8a94"
+made by saw then weld
+size d = 60 "Main tubes, outside"
+size wall = 3 "Main tubes, wall"
+
+// Stubs that carry the side struts' eyes, 62 past the tube, with a shoulder that fills it. A 25 mm pin would see 566 MPa here; 40 mm sees 138
+frame seat = [662, 620, -187]
+stub_l = revolve(polygon([[8, 0], [26, 0], [26, 60], [20, 60], [20, 152], [8, 152]]) on seat, about: y)
+stub_r = copy(stub_l, across: y)
+root = tube([[0, -600, 0], [0, 600, 0]], d: d, wall: wall)
+tip = tube([[662, -688, -187], [662, 688, -187]], d: d, wall: wall + 1)
+arm_l = tube([[0, 600, 0], [662, 665, -187]], d: d, wall: wall)
+arm_r = copy(arm_l, across: y)
+cross_l = tube([[0, 560, 0], [662, 26, -187]], d: 45, wall: 3)
+cross_r = copy(cross_l, across: y)
+
+// Lugs for the lock brace. They stand outside the tip tube: inside it, the brace would have to sweep through the tube as it folds
+let ear = polygon([[662, -209], [742, -209], [742, -165], [662, -165]]) + circle(d: 44, center: [742, -187]) - circle(d: 16, center: [742, -187])
+lug = extrude(ear on xz, 9, both: true)
+lugs = repeat(lug, at: [[0, 438, 0], [0, 474, 0], [0, -438, 0], [0, -474, 0]])
+
+frame hinge = [0, 0, 0] along -y
+frame eye_left = [662, 750, -187] along -y
+frame eye_right = [662, -750, -187] along -y
+frame arm_starts = [[0, 600, 0], [0, -600, 0]]
+frame pins = [[742, 438, -187], [742, 474, -187], [742, -438, -187], [742, -474, -187]] along -y
+frame mate_left = [742, 456, -187] along -y
+frame mate_right = [742, -456, -187] along -y

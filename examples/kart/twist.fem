@@ -9,4 +9,4 @@ support frame.hanger, frame.hanger_r at skeleton.rear_axle + [0, 0, 300], skelet
 case "Twist"
   load frame.yoke at skeleton.king_l: 250 N up
   load frame.yoke_r at skeleton.king_r: 250 N down
-check moves < 20 mm
+check moves() < 20 mm

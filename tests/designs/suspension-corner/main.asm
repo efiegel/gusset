@@ -31,3 +31,5 @@ put spindle.face on upright.face
 put steering_arm.seat on upright.arm_seat
 put wheel.middle on spindle.wheel
 put tire.middle on spindle.wheel
+
+spring damper = spring(chassis.shock, lower.cross.pin, rate: 230 lb/in, free: 13.9 in, shortest: 10.2 in, damper: 10 lb s/in)

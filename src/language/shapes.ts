@@ -31,6 +31,19 @@ export function polygon(points: Point[], corner: number | number[] = 0): Area {
   return { is: "loop", pieces };
 }
 
+/** Which two sides of an outline cross, if any do. */
+export function crossed(points: Point[]): [number, number] | undefined {
+  const n = points.length,
+    turn = (a: Point, b: Point, c: Point) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (!i && j === n - 1) continue; // they share the first corner
+      const [a, b, c, d] = [points[i], points[i + 1], points[j], points[(j + 1) % n]];
+      if (turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0) return [i + 1, j + 1];
+    }
+  return undefined;
+}
+
 export const rect = (w: number, h: number, c: Point, corner?: number | number[]) =>
   polygon(
     [

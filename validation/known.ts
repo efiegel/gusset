@@ -2,13 +2,13 @@
 // With CalculiX installed (CCX=/path/to/ccx), it solves the last mesh of each as well.
 import { build, exact, fromFiles } from "../src/design.ts";
 import { engine } from "../src/geometry/engine.ts";
-import type { FaceFacts } from "../src/geometry/solid.ts";
 import { pick } from "../src/geometry/pick.ts";
 import { balance, pins, push, type Load } from "../src/solid/loads.ts";
 import { look } from "../src/solid/look.ts";
-import { MID, type Mesh, type Part } from "../src/solid/shape.ts";
+import type { Mesh, Part } from "../src/solid/shape.ts";
 import { mises, prepare, type Answer } from "../src/solid/solve.ts";
 import { calculix } from "./calculix.ts";
+import { TARGET, thickPlate } from "./thick-plate.ts";
 
 const E = 200000,
   nu = 0.3,
@@ -146,7 +146,6 @@ await ends(
   `Peterson: ${shaft.toFixed(3)} × 10`,
 );
 
-// NAFEMS LE10: a quarter of a thick plate between two ellipses, pressed on top with 1 MPa, on a regular mesh of `across` x `round` x `up` boxes
 console.log("");
 say("NAFEMS LE10, thick plate", "target, MPa", "gusset, σy at D", "off by", "CalculiX, same mesh", "tets", "time");
 say(..."-------".split(""));
@@ -156,72 +155,18 @@ for (const [across, round, up] of [
   [10, 16, 6],
   [14, 22, 8],
 ]) {
-  const xyz: number[] = [],
-    names = new Map<string, number>(),
-    tets: number[] = [],
-    top: number[] = [];
-  /** A node, by its place in the grid in half steps. */
-  const node = (i: number, j: number, h: number) => {
-    const key = `${i},${j},${h}`;
-    if (!names.has(key)) {
-      const r = i / 2 / across,
-        a = ((j / 2 / round) * Math.PI) / 2;
-      names.set(key, xyz.length / 3);
-      xyz.push(Math.cos(a) * (2000 + 1250 * r), Math.sin(a) * (1000 + 1750 * r), (h / 2 / up) * 600);
-    }
-    return names.get(key)!;
-  };
-  const between = (p: number[], q: number[]) => node((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2);
-  for (let i = 0; i < across; i++)
-    for (let j = 0; j < round; j++)
-      for (let h = 0; h < up; h++) {
-        const c = (n: number) => [2 * (i + (n & 1)), 2 * (j + ((n >> 1) & 1)), 2 * (h + (n >> 2))];
-        for (const four of [
-          [0, 1, 3, 7],
-          [0, 3, 2, 7],
-          [0, 2, 6, 7],
-          [0, 6, 4, 7],
-          [0, 4, 5, 7],
-          [0, 5, 1, 7],
-        ]) {
-          const P = four.map(c);
-          tets.push(...P.map(([a, b, d]) => node(a, b, d)), ...MID.map(([a, b]) => between(P[a], P[b])));
-        }
-        if (h === up - 1)
-          for (const three of [
-            [4, 5, 7],
-            [4, 7, 6],
-          ]) {
-            const P = three.map(c);
-            top.push(...P.map(([a, b, d]) => node(a, b, d)), between(P[0], P[1]), between(P[1], P[2]), between(P[2], P[0]));
-          }
-      }
-  const m: Mesh = { xyz: Float64Array.from(xyz), tets: Uint32Array.from(tets), skins: [Uint32Array.from(top)] },
-    held = new Uint8Array(xyz.length),
-    forces = new Float64Array(xyz.length);
-  for (const [key, n] of names) {
-    const [i, j, h] = key.split(",").map(Number);
-    if (j === 0 || i === 2 * across) held[n * 3 + 1] = 1;
-    if (j === 2 * round || i === 2 * across) held[n * 3] = 1;
-    if (i === 2 * across && h === up) held[n * 3 + 2] = 1; // the line halfway up the outside
-  }
-  push(
-    m,
-    [{ kind: "plane" } as FaceFacts],
-    { faces: [0], force: [0, 0, (-Math.PI / 4) * (3250 * 2750 - 2000 * 1000)], moment: [0, 0, 0] },
-    forces,
-  );
+  const { m, held, forces, D } = thickPlate(across, round, up);
   const began = performance.now(),
     { stress } = prepare(m, 210000, 0.3, held).solve(forces),
     took = (performance.now() - began) / 1000,
-    D = node(0, 0, 2 * up) * 6 + 1;
+    y = D * 6 + 1;
   say(
     "",
-    -5.38,
-    stress[D].toFixed(2),
-    off(stress[D], -5.38),
-    process.env.CCX ? calculix(m, forces, held, 210000, 0.3).stress[D].toFixed(2) : "",
-    (tets.length / 10).toLocaleString("en"),
+    TARGET,
+    stress[y].toFixed(2),
+    off(stress[y], TARGET),
+    process.env.CCX ? calculix(m, forces, held, 210000, 0.3).stress[y].toFixed(2) : "",
+    (m.tets.length / 10).toLocaleString("en"),
     `${took.toFixed(1)} s`,
   );
 }

@@ -74,6 +74,7 @@ export type Room = ReturnType<typeof room>;
 type Level = { at: number; from: number; to: number; top: number };
 
 export class Levels {
+  /** How much has been done so far: every tet, each time that the whole mesh is gone through. The same on any machine, as a clock isn't. */ work = 0;
   #room: Room;
   #g: Growing;
   #lam: number;
@@ -227,6 +228,7 @@ export class Levels {
       first = this.#first * 3,
       lam = this.#lam,
       mu = this.#mu;
+    this.work += this.#g.live.length;
     left.set(r.subarray(0, N));
     for (let i = L.length - 1; i >= 0; i--)
       w.down(L[i].at, at.tets, at.shapes, lam, mu, L[i].top, SWEEPS, at.born, at.held, at.left, at.z, at.y);

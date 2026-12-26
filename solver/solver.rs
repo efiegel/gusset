@@ -71,7 +71,7 @@ pub struct At {
     plates: u32,
     xyz: Reals,        // 3 a node
     beam_ends: Whole,  // 2 a beam
-    beam: Reals,       // 11 a beam: E, G, area, Iy, Iz, J, shear area y, shear area z, and the direction of its y axis
+    beam: Reals,       // 13 a beam: E, G, area, Iy, Iz, J, shear area y, shear area z, the direction of its y axis, and its shear centre along y and z
     joint_ends: Whole, // 2 a joint
     joint: Reals,      // 18 a joint: its point, its three axes, and six stiffnesses
     corners: Whole,    // 4 a plate, in order round it
@@ -109,7 +109,7 @@ fn node(at: &At, n: u32) -> [f64; 3] {
 
 /// A beam's stiffness in its own axes, with bending, stretch, twist and shear (Timoshenko).
 fn beam_local(at: &At, b: usize, k: &mut Big, axes: &mut [[f64; 3]; 3]) {
-    let r = b * 11;
+    let r = b * 13;
     let p = node(at, at.beam_ends[b * 2]);
     let q = node(at, at.beam_ends[b * 2 + 1]);
     let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
@@ -132,6 +132,22 @@ fn beam_local(at: &At, b: usize, k: &mut Big, axes: &mut [[f64; 3]; 3]) {
     // Bending in the x-y plane uses Iz. In the x-z plane it uses Iy, and turns count the other way.
     bend(k, l, e * at.beam[r + 4], g * at.beam[r + 6], [1, 5, 7, 11], 1.0);
     bend(k, l, e * at.beam[r + 3], g * at.beam[r + 7], [2, 4, 8, 10], -1.0);
+    // Its nodes are at its middle, but a push only bends it without twisting it at its shear centre: v there is v - ez turn, and w is w + ey turn
+    let (ey, ez) = (at.beam[r + 11], at.beam[r + 12]);
+    if ey != 0.0 || ez != 0.0 {
+        for end in 0..2 {
+            let t = end * 6 + 3;
+            for i in 0..12 {
+                k[i * 12 + t] += ey * k[i * 12 + t - 1] - ez * k[i * 12 + t - 2];
+            }
+        }
+        for end in 0..2 {
+            let t = end * 6 + 3;
+            for j in 0..12 {
+                k[t * 12 + j] += ey * k[(t - 1) * 12 + j] - ez * k[(t - 2) * 12 + j];
+            }
+        }
+    }
 }
 fn pair(k: &mut Big, i: usize, j: usize, v: f64) {
     k[i * 12 + i] = v;
@@ -600,6 +616,18 @@ fn element(at: &At, e: usize, k: &mut Big) -> usize {
         plate_local(at, e - b - j, &p, k, &mut keep);
         turn(k, &p.axes, 24);
         24
+    }
+}
+
+/// One element's stiffness, for a solver that puts the whole together itself: 24 x 24 numbers at `out`. A beam or a joint fills only the first 12 of each.
+#[no_mangle]
+pub unsafe extern "C" fn stiffness(at: &At, e: usize, out: &mut Big) {
+    let mut k = [0.0; 576];
+    let w = element(at, e, &mut k);
+    for i in 0..24 {
+        for j in 0..24 {
+            out[i * 24 + j] = if i < w && j < w { k[i * w + j] } else { 0.0 };
+        }
     }
 }
 

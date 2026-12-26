@@ -7,6 +7,6 @@ case "Full load, with service factor"
   support slow at slow.left: pinned "Bearing"
   support slow at slow.right: hold y, z "Bearing, free to slide"
   support slow at slow.coupling: hold turn x "The conveyor"
-  load gear at gear.pitch: sizing.mesh.apart toward [0, 1, 0], sizing.mesh.along toward [0, 0, 1]
-check strength >= 3
-check moves < 0.05 mm "Teeth stay in mesh"
+  load gear at gear.pitch: sizing.mesh.apart toward y, sizing.mesh.along toward z
+check strength() > 3
+check moves() < 0.05 mm "Teeth stay in mesh"

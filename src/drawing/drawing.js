@@ -1,12 +1,14 @@
 // Makes engineering drawings from the model, as one PDF: the assembly with its parts list, then a sheet for each part.
 // Use: gusset drawing FOLDER out.pdf [--only file_name,file_name | --together rail,shoes,stiffeners [--title "Main beam"]]
+import { matches } from "../language/names.ts";
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { Done, quit } from "../commands/done.ts";
 import { partsOf } from "../assembly/parts.ts";
-import { build, matches, openDesign } from "../design.ts";
+import { build, openDesign, whole } from "../design.ts";
 import { pick } from "../geometry/pick.ts";
 import { sawn, stock } from "../geometry/stock.ts";
+import { arc } from "../geometry/flat.ts";
 
 export default async function run(input) {
   const args = [...input],
@@ -57,7 +59,7 @@ export default async function run(input) {
   // Sizes can make two different parts from one file.
   for (const g of parts) {
     const same = parts.filter((o) => o.title === g.title);
-    if (same.length > 1) g.label = `${g.title} (${same.indexOf(g) + 1} of ${same.length})`;
+    if (same.length > 1) g.label = `${g.title}: ${g.body.name.replace(/\[\d+\]$/, "").replaceAll("_", " ")}`;
   }
   for (const g of parts) g.title = g.label ?? g.title;
   /** A weldment's piece that's only sawn off square is all in the weldment's own list, unless someone asks for its sheet. */
@@ -454,6 +456,68 @@ export default async function run(input) {
       dashed: false,
     });
     return { V, put };
+  }
+
+  /** A bent sheet's flat piece: what to cut, and where to bend it. */
+  function flatSheet(g) {
+    const { flat } = g.body.solid,
+      scale = fit(flat.wide, flat.high, 700, 560),
+      k = scale * PT,
+      x = 24 + (880 - flat.wide * k) / 2 + 20,
+      y = 24 + (744 - flat.high * k) / 2 + 20,
+      put = ([a, b]) => [x + a * k, y + b * k],
+      view = { lo: [0, 0], hi: [flat.wide, flat.high] };
+    page({
+      title: `${g.title}: flat pattern`,
+      rows: [
+        `Item ${g.item}. ${size(flat.wide)} x ${size(flat.high)}, ${size(flat.thick)} thick`,
+        `Material: ${g.body.material ?? "not given"}`,
+        `File: ${g.file}   ${DATE}`,
+      ],
+      scale: scaleText(scale),
+    });
+    pen(0.9);
+    for (const e of flat.edges)
+      if (e.is === "circle") circle(...put(e.center), e.r * k);
+      else if (e.is === "line") path([put(e.from), put(e.to)]);
+      else if (e.is === "curve") path(e.points.map(put));
+      else {
+        const a = arc(e.from, e.via, e.to);
+        path(
+          Array.from({ length: 25 }, (_, i) => a.start + ((a.end - a.start) * i) / 24).map((t) =>
+            put([a.center[0] + a.r * Math.cos(t), a.center[1] + a.r * Math.sin(t)]),
+          ),
+        );
+      }
+    pen(0.5, 0, "6 3");
+    flat.bends.forEach((b, i) => {
+      path([put(b.from), put(b.to)]);
+      const [p, q] = put(b.from);
+      text(`${i + 1}`, p + 4, q + 4, 8, { bold: true });
+    });
+    pen(0.4);
+    const upright = (b) => Math.abs(b.from[0] - b.to[0]) < 0.01,
+      level = (b) => Math.abs(b.from[1] - b.to[1]) < 0.01,
+      holes = flat.edges.filter((e) => e.is === "circle"),
+      once = (list) => list.filter((v, i) => list.findIndex((o) => Math.abs(o - v) < 0.05) === i),
+      marks = (a, bends) =>
+        once([
+          0,
+          view.hi[a],
+          ...bends.map((b) => b.from[a]),
+          ...holes.map((h) => h.center[a]),
+          ...flat.edges.flatMap((e) => (e.is === "line" ? [e.from[a], e.to[a]] : [])),
+        ]).map((v, i) => ({ v, rank: i < 2 ? 9 : 5 }));
+    ordinates(marks(0, flat.bends.filter(upright)), "below", view, put);
+    ordinates(marks(1, flat.bends.filter(level)), "left", view, put);
+    const sizes = new Map();
+    for (const h of holes) sizes.set(size(h.r * 2), (sizes.get(size(h.r * 2)) ?? 0) + 1);
+    notes([
+      ...flat.bends.map((b, i) => `${i + 1}) ${b.up ? "Up" : "Down"} ${+b.turn.toFixed(1)}°, inside radius ${size(b.r)}.`),
+      ...(sizes.size ? [`Holes: ${[...sizes].map(([d, n]) => `${n > 1 ? `${n} x ` : ""}Ø${d}`).join(", ")}.`] : []),
+      "Bend lines are dashed, at the middle of each bend. Up is toward you.",
+      "The flat size allows for bends by DIN 6935. If your brake has its own table, use that.",
+    ]);
   }
 
   function partSheet(g) {
@@ -895,8 +959,8 @@ export default async function run(input) {
     const sets = new Map(),
       done = new Set();
     for (const o of solids.filter((o) => o.body.file.endsWith(".weld"))) {
-      const whole = o.body.name.replace(/\.?\w+$/, "");
-      sets.set(whole, [...(sets.get(whole) ?? []), o]);
+      const own = whole(o.body);
+      sets.set(own, [...(sets.get(own) ?? []), o]);
     }
     for (const [whole, list] of sets) {
       const key = list.map((o) => o.item).join();
@@ -912,8 +976,14 @@ export default async function run(input) {
       .map(([a, b]) => (a === b ? `${a}` : `${a} to ${b}`))
       .join(", ");
   /** Two sheets for a weldment: its pieces in the order to fit them up, and where its named points are. */
-  function weldment(whole, list) {
-    const title = list[0].body.title.split(":")[0],
+  function weldment(whole, placed) {
+    // One that stands at a slant, such as a mechanism's arm, is drawn in its own axes: that's how it lies on the bench
+    const list = placed.map((o) =>
+      o.matrix.slice(0, 12).every((v) => Math.abs(v) < 1e-6 || Math.abs(v) > 1 - 1e-6) ? o : { ...o, matrix: upright(o.matrix) },
+    );
+    const common = list[0].body.title.split(":")[0],
+      alike = [...welded()].filter(([, l]) => l[0].body.title.split(":")[0] === common).length > 1,
+      title = alike ? `${common} (${whole})` : common, // one file at two sizes makes two weldments
       view = project(list, VIEWS.iso),
       [w, h] = [0, 1].map((a) => view.hi[a] - view.lo[a]),
       scale = fit(w, h, 660, 610),
@@ -934,7 +1004,7 @@ export default async function run(input) {
     for (const g of groups) {
       const n = list.filter((o) => o.item === g.item).length;
       text(`${g.item}`, 924, y, 8, { align: 1, bold: true });
-      text(`${n} x ${g.title.replace(`${title}: `, "")}: ${saidStock(stock(g.body.part, g.body.solid))}`, 930, y, 7.5);
+      text(`${n} x ${g.title.replace(`${common}: `, "")}: ${saidStock(stock(g.body.part, g.body.solid))}`, 930, y, 7.5);
       y -= row;
     }
     // "4 mm fillets, ER70S-2: rail, arm". One size for all of them needs no names.
@@ -978,7 +1048,10 @@ export default async function run(input) {
         return s.form === "section" || sides.every((v, k) => Math.abs(v - spans[k]) < 0.5) ? [{ o, low, high }] : [];
       });
     if (!own && !set.length) return;
-    const spots = Object.entries(own?.frames ?? {}).map(([name, [f]]) => ({ name, at: move(own.matrix, f.at) })),
+    const spots = Object.entries(own?.frames ?? {}).map(([name, [f]]) => ({
+        name,
+        at: move(list[0].matrix === placed[0].matrix ? own.matrix : list[0].matrix, f.at),
+      })),
       { V, put: q } = sheet(list, `${title}: where things go`, about, false),
       low = [V.front.lo[0], V.right.lo[0], V.front.lo[1]];
     for (const [n, a, b, sides] of [
@@ -1019,15 +1092,17 @@ export default async function run(input) {
     text("Straight pieces: from where to where", 912, down, 9, { bold: true });
     ["across", "back", "up"].forEach((t, i) => text(t, 1052 + i * 69, down - 13, 7.5, { align: 1 }));
     down -= 25;
-    const step = Math.max(8, Math.min(12, (down - 160) / set.length)),
-      room = Math.floor((down - 160) / step) + 1;
-    for (const { o, low: a, high: b } of set.slice(0, room)) {
+    const step = Math.max(8, Math.min(12, (down - 160) / set.length));
+    for (const { o, low: a, high: b } of set) {
+      if (down < 160) {
+        page({ title: `${title}: where the rest goes`, rows: about, scale: "" });
+        down = 748;
+      }
       text(`${o.item}`, 924, down, 7, { align: 1, bold: true });
       text(o.body.name.split(".").at(-1).replaceAll("_", " "), 929, down, 7);
       for (const k of [0, 1, 2]) text(`${size(a[k] - low[k])} to ${size(b[k] - low[k])}`, 1052 + k * 69, down, 7, { align: 1 });
       down -= step;
     }
-    if (set.length > room) text(`and ${set.length - room} more: gusset measure FOLDER PIECE`, 912, down, 7);
   }
 
   // Parts that are welded or glued into one piece, on one sheet: joined into one mesh, in the axes of the first.
@@ -1142,6 +1217,8 @@ export default async function run(input) {
       yy -= 14;
       for (const b of bolts) {
         text(`${b.count} x ${b.size.replace(/^(\S+)/, (s) => `${s} x ${size(b.long)}`)}`, 930, yy, 8);
+        if (b.pivot) text(`${b.names.join(", ")}: a pivot, just snug, with a locknut`.slice(0, 66), 930, yy - 9, 6.5);
+        if (b.crushes) text(`${b.names.join(", ")}: just snug, with a locknut. ${b.crushes} is hollow`.slice(0, 66), 930, yy - 9, 6.5);
         if (b.torque)
           text(
             `${b.names.join(", ")}, ${design.inches ? `${+(b.torque / 1355.818).toPrecision(2)} ft lb` : `${+(b.torque / 1000).toPrecision(2)} N m`}`.slice(
@@ -1152,7 +1229,7 @@ export default async function run(input) {
             yy - 9,
             6.5,
           );
-        yy -= b.torque ? 24 : 12;
+        yy -= b.torque || b.pivot || b.crushes ? 24 : 12;
       }
     }
     if (bought.length) {
@@ -1181,7 +1258,12 @@ export default async function run(input) {
     notes(["Hidden lines are left out here. Each part's sheet has them."]);
   }
   if (only) weldments();
-  if (!together) for (const g of parts) if (wanted(g) && !listed(g)) partSheet(g);
+  if (!together)
+    for (const g of parts)
+      if (wanted(g) && !listed(g)) {
+        partSheet(g);
+        if (g.body.solid.flat) flatSheet(g);
+      }
   for (const p of pages) {
     ink = p.ink;
     p.number(p.ink);
@@ -1309,6 +1391,12 @@ function square({ steps }) {
   if (straight(x)) return undefined;
   const y = unit(cross(Math.abs(x[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1], x));
   return [x, y, cross(x, y)];
+}
+/** Where a slanted weldment is put for its own drawing: in its own axes, and still turned over if it was. */
+function upright(m) {
+  const [a, b, c] = [0, 4, 8].map((k) => m.slice(k, k + 3)),
+    over = a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]) < 0 ? -1 : 1;
+  return [over, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 }
 /** A mesh, seen from other axes. */
 function rolled(m, axes) {

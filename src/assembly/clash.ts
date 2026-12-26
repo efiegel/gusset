@@ -1,7 +1,8 @@
 // Which parts share room, from their exact shapes. A pair that's been looked at before, sitting the same way, isn't looked at again.
 import { hash, notes } from "../cache.ts";
-import { exact, moved, type Body, type Built } from "../design.ts";
+import { exact, moved, whole, type Body, type Built } from "../design.ts";
 import { engine, point, vec, type Shape } from "../geometry/engine.ts";
+import { matches } from "../language/names.ts";
 import { add, dot, type Point } from "../language/shapes.ts";
 
 /** Two parts in one place: how much room they share in mm3, about how deep, and where. */
@@ -142,8 +143,10 @@ async function shapes() {
 }
 
 /** Every pair that shares room. Parts that only touch don't. */
-export async function clashes({ bodies }: Built): Promise<Clash[]> {
-  const pairs = [...close(bodies, 0)];
+export async function clashes({ bodies, overlaps }: Built): Promise<Clash[]> {
+  const meant = (a: Body, b: Body) =>
+      overlaps.some((o) => (matches(o.a, a.name) && matches(o.b, b.name)) || (matches(o.a, b.name) && matches(o.b, a.name))),
+    pairs = [...close(bodies, 0)].filter(([a, b]) => !meant(a, b));
   for (const [a, b, key] of pairs) if (!seen.has(key) && !meet(a, b)) seen.get(key, () => 0);
   const s = pairs.some(([, , key]) => !seen.has(key)) ? await shapes() : undefined;
   return pairs.flatMap(([a, b, key]) => {
@@ -170,9 +173,9 @@ export async function near({ bodies }: Pick<Built, "bodies">, by: number, touchi
 /** Pieces of a weldment that nothing joins to the rest of it, and how far off the nearest piece is, if it's close. */
 export async function loose({ bodies }: Pick<Built, "bodies">): Promise<{ name: string; near?: Near }[]> {
   const sets = new Map<string, Body[]>();
-  for (const b of bodies.filter((b) => b.file.endsWith(".weld"))) {
-    const whole = b.name.replace(/\.?\w+$/, "");
-    sets.set(whole, [...(sets.get(whole) ?? []), b]);
+  for (const b of bodies) {
+    const own = whole(b);
+    if (own !== undefined) sets.set(own, [...(sets.get(own) ?? []), b]);
   }
   const out: { name: string; near?: Near }[] = [];
   for (const own of sets.values()) {

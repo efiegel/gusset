@@ -36,19 +36,19 @@ frame tip = [length, 0, across / 2]
 idealize arm as beam
 idealize plate as block
 
-connect arm to plate at arm.root: rigid, weld 2 mm E70
-support plate at plate.front: fixed
+connect arm to plate at arm.root: rigid, weld 2 mm "E70"
+support plate: fixed
 
 case "Something hung on the end"
   load arm at arm.tip: 200 N down
 
-check strength >= 2
-check moves < 2 mm
+check strength() > 2
+check moves() < 2 mm
 `,
 });
 
 export default async function run([folder]: string[]) {
-  if (!folder) return quit("Use: gusset new FOLDER");
+  if (!folder) return quit("Use: gusset new DESIGN");
   if (existsSync(folder) && readdirSync(folder).length) return quit(`${folder} isn't empty.`);
   mkdirSync(folder, { recursive: true });
   const title = basename(resolve(folder))

@@ -1,6 +1,6 @@
 # The solid solver: how it works, and how it was checked
 
-`gusset test` says how high the stress peaks in a solid part. This is why we think it can be believed, and where it can't. Nearly all of it can be run again,
+`gusset solid` says how high the stress peaks in a solid part. This is why we think it can be believed, and where it can't. Nearly all of it can be run again,
 with the command beside it.
 
 **It isn't for safety-critical use.** These checks say that the solver works out the problem it's given. They say nothing of whether the loads, the material or the way a part is held
@@ -48,6 +48,9 @@ Most of the time in a test like this goes into making meshes and solving each fr
 - It would rather say "not settled" than guess.
 
 We looked for others that do all of this together and didn't find one, but it was a short look. Commercial solvers mostly don't say how they work.
+
+The quick ones of these run in `npm test` as well, in `tests/elements.test.ts` and `tests/solid.test.ts`: that a part moved without being bent has no stress, that an even pull gives an even one, NAFEMS's plate, Peterson's
+charts, and CalculiX's answers on one mesh, kept as numbers so that nobody needs the program.
 
 ## Classic cases
 

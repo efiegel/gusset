@@ -1,6 +1,6 @@
 fem "small car front corner"
 // ---------- Loads. 130 lb is this wheel's share of the car and driver ----------
-param landing = guess 362..650 lb "362 is from the motion study: a 6 inch drop. 650, five times the weight, is one wheel hitting its stop"
+let landing = guess 362..650 lb "362 is from the motion study: a 6 inch drop. 650, five times the weight, is one wheel hitting its stop"
 let share = 130 lb
 let corner_side = 1.2 * share "Off-road tire on hard dirt"
 let hit = 2 * share "Judged: a rock or a rut at speed"
@@ -10,25 +10,25 @@ idealize lower.front, lower.rear, lower.cross, upper.front, upper.rear, spindle 
 idealize lower.sleeves, lower.boss, lower.ears, upper.sleeves, upper.boss, upright, steering_arm, wheel, shock, rod as block
 ignore chassis, tire, coil "The frame is taken as stiff, and the shock carries what it must to balance"
 
-connect lower.front to lower.sleeves[0] at lower.sleeves[0].middle: rigid, weld 1/16 inch E70
-connect lower.rear to lower.sleeves[1] at lower.sleeves[1].middle: rigid, weld 1/16 inch E70
-connect lower.front, lower.rear to lower.boss at lower.boss.root: rigid, weld 1/16 inch E70
-connect lower.cross to lower.front, lower.rear: rigid, weld 1/16 inch E70
+connect lower.front to lower.sleeves[0] at lower.sleeves[0].middle: rigid, weld 1/16 inch "E70"
+connect lower.rear to lower.sleeves[1] at lower.sleeves[1].middle: rigid, weld 1/16 inch "E70"
+connect lower.front, lower.rear to lower.boss at lower.boss.root: rigid, weld 1/16 inch "E70"
+connect lower.cross to lower.front, lower.rear: rigid, weld 1/16 inch "E70"
 connect lower.ears[0] to lower.cross at lower.ears[0].middle: rigid
 connect lower.ears[1] to lower.cross at lower.ears[1].middle: rigid
-connect upper.front to upper.sleeves[0] at upper.sleeves[0].middle: rigid, weld 1/16 inch E70
-connect upper.rear to upper.sleeves[1] at upper.sleeves[1].middle: rigid, weld 1/16 inch E70
-connect upper.front, upper.rear to upper.boss at upper.boss.root: rigid, weld 1/16 inch E70
+connect upper.front to upper.sleeves[0] at upper.sleeves[0].middle: rigid, weld 1/16 inch "E70"
+connect upper.rear to upper.sleeves[1] at upper.sleeves[1].middle: rigid, weld 1/16 inch "E70"
+connect upper.front, upper.rear to upper.boss at upper.boss.root: rigid, weld 1/16 inch "E70"
 
-connect lower.boss to upright at lower.boss.ball: pinned, component "SKF SAKB 8 F" [0, 0, 1]
-connect upper.boss to upright at upper.boss.ball: pinned, component "SKF SAKB 8 F" [0, 0, 1]
-connect rod to lower.ears[0] at lower.ears[0].pin: pinned, bolt M8 8.8 [0, 1, 0]
-connect rod to lower.ears[1] at lower.ears[1].pin: pinned, bolt M8 8.8 [0, 1, 0]
+connect lower.boss to upright at lower.boss.ball: pinned, component "SKF SAKB 8 F" along z
+connect upper.boss to upright at upper.boss.ball: pinned, component "SKF SAKB 8 F" along z
+connect rod to lower.ears[0] at lower.ears[0].pin: pinned, bolt "M8 8.8" along y
+connect rod to lower.ears[1] at lower.ears[1].pin: pinned, bolt "M8 8.8" along y
 connect rod to shock at rod.inside: rigid "Held at this length"
 connect spindle to upright at spindle.face: rigid "Clamped by its nut"
 connect steering_arm to upright at steering_arm.seat: rigid "Two M6"
-connect wheel to spindle at spindle.bearing_in: turns 1 N m/rad, component "NSK 6205" [1, 0, 0]
-connect wheel to spindle at spindle.bearing_out: pinned, slides [1, 0, 0], component "NSK 6205" [1, 0, 0]
+connect wheel to spindle at spindle.bearing_in: turns 1 N m/rad, component "NSK 6205" along x
+connect wheel to spindle at spindle.bearing_out: pinned, slides along x, component "NSK 6205" along x
 
 support lower.sleeves[0] at lower.sleeves[0].middle: pinned
 support lower.sleeves[1] at lower.sleeves[1].middle: pinned
@@ -50,8 +50,8 @@ case "Hits a rock"
 repeats "Hits a rock": 100000 times
 allowance fatigue 0.5 "As-drawn tube, coped ends"
 
-check strength >= 1.5
-check welds >= 2
-check bolts >= 2
-check components >= 1.5
-check fatigue >= 1
+check strength() > 1.5
+check welds() > 2
+check bolts() > 2
+check components() > 1.5
+check fatigue() > 1

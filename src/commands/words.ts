@@ -8,6 +8,8 @@ export function split(args: string[], options: string[], use: string, flags: str
   for (let i = 0; i < args.length; i++) {
     const name = args[i].slice(2);
     if (!args[i].startsWith("--")) words.push(args[i]);
+    else if (name in opt)
+      quit(`--${name} is given twice.${name === "pose" ? ` Put them together: --pose ${opt.pose},${args[i + 1]}` : " Give it once."}`);
     else if (flags.includes(name)) opt[name] = "yes";
     else if (options.includes(name) && args[i + 1] !== undefined) opt[name] = args[++i];
     else quit(`I don't know ${args[i]}${options.includes(name) ? " without a value" : ""}.\n${use}`);

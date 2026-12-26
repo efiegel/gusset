@@ -2,20 +2,36 @@
 import { writeFileSync } from "node:fs";
 import { build, openDesign } from "../design.ts";
 import { partsOf, type BoltLine, type Make } from "../assembly/parts.ts";
+import type { Spring } from "../language/assembly.ts";
 import type { Stock } from "../geometry/stock.ts";
-import { long, split, weight } from "./words.ts";
+import { alike, long, split, weight } from "./words.ts";
 
+const PIVOT = "A pivot: tighten it until the play is gone and no more, with a locknut";
+/** Its usual torque is for solid parts. */
+const snug = (part: string) =>
+  `Only snug, with a locknut: ${part} is hollow there. For more, put a sleeve inside, or give it a torque with tight`;
 export default async function run(args: string[]) {
   const {
       words: [folder, out],
     } = split(args, [], "Use: gusset parts FOLDER [out.csv]"),
     design = openDesign(folder),
-    { cuts, bought, stands, buys, bolts } = partsOf(await build(design)),
+    built = await build(design),
+    { cuts, bought, stands, buys, bolts } = partsOf(built),
+    springs = alike(
+      built.springs,
+      (s) => s.name,
+      (s) => JSON.stringify([s.rate, s.free, s.shortest, s.damper, s.push]),
+    ),
     mm = (v: number) => long(design, v),
     bare = (v: number) => mm(v).replace(/ (mm|in)$/, "");
   const screw = (b: BoltLine) =>
       `${b.size.replace(/^(\S+)/, (s) => `${s} x ${bare(b.long)}`)}, ${b.nut ? "with a nut and two washers" : "with a washer"}`,
     turned = (t: number) => (design.inches ? `${+(t / 1355.818).toPrecision(2)} ft lb` : `${+(t / 1000).toPrecision(2)} N m`);
+  /** A rate in the design's units, and how long it is. */
+  const sprung = (s: Spring) =>
+    s.push
+      ? `${design.inches ? `${+(s.push / 4.4482216).toPrecision(3)} lb, ` : ""}${+s.push.toPrecision(3)} N${s.free ? `, ${mm(s.free)} long when it's out` : ""}${s.shortest ? `, ${mm(s.free - s.shortest)} stroke` : ""}`
+      : `${design.inches ? `${+(s.rate / 0.17512684).toPrecision(3)} lb/in` : `${+s.rate.toPrecision(3)} N/mm`}, ${mm(s.free)} long when free${s.shortest ? `, ${mm(s.shortest)} at its shortest` : ""}`;
   const kind = (s: Stock) =>
     "d" in s
       ? `${s.form} Ø${bare(s.d)}${s.wall ? ` x ${mm(s.wall)}` : ` ${design.inches ? "in" : "mm"}`}`
@@ -36,6 +52,7 @@ export default async function run(args: string[]) {
   const more = ({ stock: s, mirrored, count }: Make) =>
     [
       "d" in s && s.bends.length ? `${s.bends.length} bend${s.bends.length > 1 ? "s" : ""}` : "",
+      !("d" in s) && "bends" in s && s.bends ? `cut flat, then ${s.bends} bend${s.bends > 1 ? "s" : ""}` : "",
       "d" in s && s.ends.some((e) => e) ? `coped to ${[...new Set(s.ends.flatMap((e) => (e ? [e.to] : [])))].join(" and ")}` : "",
       mirrored && mirrored < count ? `${mirrored} of them turned over` : "",
     ].filter(Boolean);
@@ -51,13 +68,17 @@ export default async function run(args: string[]) {
     console.log(`\n${c.material}, ${kind(c.stock)}${total}`);
     for (const p of c.pieces) console.log(`  ${p.count} x ${called(p)}: ${[size(p.stock), ...more(p)].join(", ")}`);
   }
-  if (bought.length + buys.length + bolts.length) console.log("\nTo buy");
+  if (bought.length + buys.length + bolts.length + springs.length) console.log("\nTo buy");
   for (const l of bought)
     console.log(`  ${l.count} x ${l.body.part.about.bought || l.title}${l.body.part.about.bought ? ` (${l.name})` : ""}`);
   for (const b of bolts)
-    console.log(`  ${b.count} x ${screw(b)}: ${b.names.join(", ")}${b.torque ? `, tightened to ${turned(b.torque)}` : ""}`);
+    console.log(
+      `  ${b.count} x ${screw(b)}: ${b.names.join(", ")}${b.torque ? `, tightened to ${turned(b.torque)}` : b.pivot ? `. ${PIVOT}` : b.crushes ? `. ${snug(b.crushes)}` : ""}`,
+    );
   if (bolts.some((b) => b.torque))
     console.log("  Torques are for plain steel with a trace of oil. Follow the maker of a bearing or an engine where they differ.");
+  for (const { name, count, item: s } of springs)
+    console.log(`  ${count} x ${s.push ? "gas strut" : "spring"}, ${sprung(s)} (${name})${s.why ? `: ${s.why}` : ""}`);
   for (const b of buys) console.log(`  ${b.count} x ${b.what}${b.why ? `: ${b.why}` : ""}`);
   for (const l of stands) console.log(`\nNot built: ${l.name} stands for ${l.body.part.about.stands}, ${weight(design, l.body.grams)}`);
   if (out) {
@@ -74,7 +95,16 @@ export default async function run(args: string[]) {
         "",
         "bought",
         mm(b.long),
-        b.torque ? `tighten to ${turned(b.torque)}` : "",
+        b.torque ? `tighten to ${turned(b.torque)}` : b.pivot ? PIVOT : b.crushes ? snug(b.crushes) : "",
+      ]),
+      ...springs.map(({ name, count, item: s }) => [
+        count,
+        name,
+        `${s.push ? "gas strut" : "spring"}, ${sprung(s)}`,
+        "",
+        "bought",
+        mm(s.free),
+        s.why,
       ]),
       ...buys.map((b) => [b.count, "", b.what, "", "bought", "", b.why]),
     ];

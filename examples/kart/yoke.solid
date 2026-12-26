@@ -1,0 +1,4 @@
+solid "Kart frame: yoke"
+part frame.yoke_r
+loads from kart
+check strength() > 1.5

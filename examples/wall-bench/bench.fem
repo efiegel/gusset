@@ -1,6 +1,6 @@
 fem "Fold-down wall bench"
 // ---------- Load. The person asked for 300 lb: them leaning on it, plus tools ----------
-param asked = 300 lb "Asked for"
+let asked = 300 lb "Asked for"
 
 // ---------- What stands for what ----------
 idealize top as plate (size: 1.5 inch, grain: x)
@@ -16,25 +16,19 @@ connect uprights to angle_top, angle_low: rigid "Welded all round"
 // The middle screws hold every way. The others hold in, out, up and down, but not along the bench, since their holes are 1/32 oversize.
 support angle_top at skeleton.mid_1, skeleton.mid_2: pinned "Structural screws into a stud"
 support angle_low at skeleton.mid_3, skeleton.mid_4: pinned "Structural screws into a stud"
-support angle_top at skeleton.left_1, skeleton.left_2, skeleton.right_1, skeleton.right_2: pinned, slides [1, 0, 0] "Structural screws into studs"
-support angle_low at skeleton.left_3, skeleton.left_4, skeleton.right_3, skeleton.right_4: pinned, slides [1, 0, 0] "Structural screws into studs"
+support angle_top at skeleton.left_1, skeleton.left_2, skeleton.right_1, skeleton.right_2: pinned, slides along x "Structural screws into studs"
+support angle_low at skeleton.left_3, skeleton.left_4, skeleton.right_3, skeleton.right_4: pinned, slides along x "Structural screws into studs"
 
 // ---------- The gates ----------
-connect arms[0], struts[0] to posts[0]: rigid "Welded"
-connect arms[1], struts[1] to posts[1]: rigid "Welded"
-connect struts[0] to arms[0]: rigid "Welded"
-connect struts[1] to arms[1]: rigid "Welded"
-connect posts[0] to angle_low at posts[0].foot: pinned "Stands on the shelf, on a 1/2 inch pin"
-connect posts[1] to angle_low at posts[1].foot: pinned "Stands on the shelf, on a 1/2 inch pin"
-connect posts[0] to angle_top at posts[0].high: pinned, slides [0, 0, 1] "The upper pin holds it sideways only"
-connect posts[1] to angle_top at posts[1].high: pinned, slides [0, 0, 1] "The upper pin holds it sideways only"
+connect arms, struts to posts: rigid "Welded"
+connect struts to arms: rigid "Welded"
+connect posts to angle_low at foot: pinned "Stands on the shelf, on a 1/2 inch pin"
+connect posts to angle_top at high: pinned, slides along z "The upper pin holds it sideways only"
 
 // ---------- The top ----------
-connect top to saddles[0] at saddles[0].top: rigid "Four screws, with the shim between"
-connect saddles[0] to arms[0] at saddles[0].pin: pinned, slides [0, 1, 0] "The arm bears on the plate, and the lock pin holds it down. The play lets it slide a little in and out"
-connect top to saddles[1] at saddles[1].top: rigid "Four screws, with the shim between"
-connect saddles[1] to arms[1] at saddles[1].pin: pinned, slides [0, 1, 0] "The arm bears on the plate, and the lock pin holds it down. The play lets it slide a little in and out"
-connect top to angle_top at skeleton.hinge_l, skeleton.hinge, skeleton.hinge_r: hinge [1, 0, 0] "Hinges"
+connect top to saddles at saddles.top: rigid "Four screws, with the shim between"
+connect saddles to arms at saddles.pin: pinned, slides along y "The arm bears on the plate, and the lock pin holds it down. The play lets it slide a little in and out"
+connect top to angle_top at skeleton.hinge_l, skeleton.hinge, skeleton.hinge_r: hinge about x "Hinges"
 
 // ---------- Cases ----------
 case "Spread over the top"
@@ -52,5 +46,5 @@ case "Pulled away from the wall"
   load top at skeleton.front within 3 inch: asked down
   load top: 80 lb front "Judged: hauling on something in a vise"
 
-check strength >= 2
-check moves < 0.25 inch
+check strength() > 2
+check moves() < 0.25 inch

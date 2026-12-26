@@ -4,7 +4,16 @@ import { add, cross, dot, type Point } from "../language/shapes.ts";
 import type { Mesh } from "./shape.ts";
 
 /** A push on some faces: N, and N mm about `at`. With `within`, only that near to `at`. */
-export type Load = { faces: number[]; force: Point; moment: Point; at?: Point; within?: number };
+export type Load = {
+  faces: number[];
+  force: Point;
+  moment: Point;
+  at?: Point;
+  within?: number;
+  /** It's a bolt's, and this is under its washer. */ washer?: Washer;
+};
+/** Where a bolt clamps a part: a place on its axis, its way, and how far out its washer reaches. */
+export type Washer = { at: Point; way: Point; r: number };
 
 const size = (v: Point) => Math.hypot(...v);
 /** Places in a triangle, with their shares. */

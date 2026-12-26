@@ -1,11 +1,10 @@
 // The solver and the sums around it, against answers from textbooks and published tables.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fastener } from "../src/catalog/bolts.js";
-import { buckling } from "../src/strength/buckling.js";
-import { settle } from "../src/strength/contact.js";
-import { work } from "../src/strength/read.js";
-import { solve } from "../src/strength/solve.js";
+import { fastener } from "../src/handbook/bolts.js";
+import { buckling } from "../src/fem/buckling.js";
+import { settle } from "../src/fem/contact.js";
+import { solve } from "../src/fem/solve.js";
 
 /** Near enough, as a share of the answer. */
 const say = (name, got, want, within = 0.001) => {
@@ -308,14 +307,6 @@ test("Thread areas, against the published tables", async () => {
     ["M12", 84.3],
   ])
     say(`Thread ${name}, mm2`, fastener(name).pull, area, 0.005);
-});
-
-test("Formulas keep their units", async () => {
-  // Formulas keep their units.
-  const names = { static: "800 lb", arm: "1 ft" },
-    w = (t) => work(t, (n) => names[n], 1);
-  say("Formula: 2.25 * static, in lb", parseFloat(w("2.25 * static")), 1800);
-  say("Formula: static * arm / (24 inch), in lb", parseFloat(w("static * arm / (24 inch)")), 400);
 });
 
 test("Euler's columns", async () => {

@@ -15,7 +15,7 @@ check low(sprocket) > 40 mm
 check gap(driver, engine) > 25 mm "It gets hot"
 check gap(seat, clutch) > 10 mm "The seat bends"
 check gap(seat, disc) > 10 mm
-check gap(chain, "frame.*") > 5 mm "A slack chain swings"
+check gap(chain, frame.*) > 5 mm "A slack chain swings"
 check gap(front_wheels, "frame.bumper*") > 30 mm
 
 open "Measure the engine: shaft height, its bolts, and where the tank and muffler stand. They were drawn from a data sheet and by eye"
@@ -25,3 +25,4 @@ open "Throttle: cable, return spring, and a stop that takes the push of a foot"
 open "A kill switch that the driver can reach, and that works if the driver falls out"
 open "Who welds it? 4130 this thin wants TIG"
 open "Who, other than the designer, looks for how it could hurt someone?"
+check heading(front_wheels[0].middle) within -30..30 deg through steer "Each front axle, lock to lock"

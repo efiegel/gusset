@@ -1,8 +1,8 @@
 // What a design is made of: parts to make and the stock that they're cut from, parts to buy, and stand-ins that are neither.
 import type { Body, Built } from "../design.ts";
 import type { Buy } from "../language/assembly.ts";
-import { torque } from "../catalog/bolts.js";
-import { boltsOf, lengthOf, type Bolted } from "./bolts.ts";
+import { torque } from "../handbook/bolts.js";
+import { boltsOf, lengthOf, squeezed } from "./bolts.ts";
 import { sawn, stock, type Stock } from "../geometry/stock.ts";
 
 /** Copies count as one line, and so does a part that's the same one turned over. */
@@ -19,7 +19,17 @@ export type Make = Line & { stock: Stock };
 export type Cut = { material: string; stock: Stock; pieces: Make[] };
 export type Parts = { cuts: Cut[]; bought: Line[]; stands: Line[]; buys: Buy[]; bolts: BoltLine[] };
 /** Bolts that are bought alike: the same size and length. */
-export type BoltLine = { count: number; size: string; long: number; nut: boolean; torque?: number; names: string[]; why: string };
+export type BoltLine = {
+  count: number;
+  size: string;
+  long: number;
+  nut: boolean;
+  torque?: number;
+  /** The hollow part that it goes through, which its usual torque could crush. */ crushes?: string;
+  pivot: boolean;
+  names: string[];
+  why: string;
+};
 
 const plain = (name: string) => name.replace(/\[\d+\]$/, "");
 /** The size that stock is sold by. */
@@ -42,7 +52,7 @@ export function partsOf(built: Built): Parts {
     lines = new Map<string, Line>();
   for (const b of bodies) {
     const about = b.part.about,
-      key = about.bought !== undefined ? `${b.file}|${about.bought}` : `${b.file}|${b.key}|${b.material}`,
+      key = about.bought !== undefined ? `${b.file}|${about.bought}|${b.key}` : `${b.file}|${b.key}|${b.material}`,
       has = lines.get(key);
     if (has) {
       has.count++;
@@ -78,17 +88,18 @@ export function partsOf(built: Built): Parts {
     bought: all.filter((l) => l.body.part.about.bought !== undefined),
     stands: all.filter((l) => l.body.part.about.stands !== undefined),
     buys,
-    bolts: together(boltsOf(built)),
+    bolts: together(built),
   };
 }
 const width = (s: Stock) => ("d" in s ? s.d : s.form === "section" ? s.long : s.form === "box" ? s.high : s.thick);
 const same = (a: Stock, b: Stock) =>
   a.form === b.form && Object.entries(a).every(([k, v]) => typeof v !== "number" || Math.abs(v - (b as Record<string, any>)[k]) < 0.02);
-function together(all: Bolted[]): BoltLine[] {
+function together(built: Built): BoltLine[] {
   const lines = new Map<string, BoltLine>();
-  for (const b of all) {
+  for (const b of boltsOf(built)) {
     const { long, tapped } = lengthOf(b),
-      key = `${b.size}|${long}|${!tapped}`,
+      crushes = b.f.tight || b.pivot || !b.f.proof ? undefined : squeezed(b, built)?.name.replace(/\[\d+\]$/, ""),
+      key = `${b.size}|${long}|${!tapped}|${b.pivot}|${b.f.tight ?? ""}|${!!crushes}`,
       has = lines.get(key);
     if (has) {
       has.count++;
@@ -99,7 +110,9 @@ function together(all: Bolted[]): BoltLine[] {
         size: b.size,
         long,
         nut: !tapped,
-        ...(b.f.proof && { torque: torque(b.f) }),
+        ...(b.f.proof && !b.pivot && !crushes && { torque: torque(b.f) }),
+        ...(crushes && { crushes }),
+        pivot: b.pivot,
         names: [b.name],
         why: b.why,
       });

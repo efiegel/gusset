@@ -55,7 +55,7 @@ rule beam_spread "A beam resting at both ends, loaded evenly all along"
   gives moves = 5 * load * long^4 / (384 * E * I)
   example (load: 1 N/mm, long: 1 m, E: 200 GPa, I: 20000 mm4).moves = 3.255 mm
 
-rule column "The squeeze at which a real, slightly crooked column gives way"
+rule column "Buckling: the squeeze at which a real, slightly crooked column gives way"
   source "EN 1993-1-1, 6.3.1"
   takes long: mm
   takes area: mm2

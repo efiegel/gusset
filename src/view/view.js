@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { finishOf } from "./finish.js";
 import { briefs, judge } from "../review/brief.ts";
-import { models, MORE, stress } from "../strength/stress.js";
+import { models, MORE, stress } from "../fem/stress.js";
 import { clashes } from "../assembly/clash.ts";
 import { quit } from "../commands/done.ts";
 import { build, openDesign, readPose } from "../design.ts";
