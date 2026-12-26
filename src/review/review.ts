@@ -1,7 +1,7 @@
 // Everything that's known about a design, worked out afresh and gathered for a review: does it do what it has to, and what's still open?
 import { matches } from "../language/names.ts";
 import { boltsOf, empties, troubles } from "../assembly/bolts.ts";
-import { clashes, loose, near } from "../assembly/clash.ts";
+import { adrift, clashes, loose } from "../assembly/clash.ts";
 import { faultIn } from "../language/words.ts";
 import { build, openDesign, sizes, type Built, type Design } from "../design.ts";
 import { inner } from "../files.ts";
@@ -238,11 +238,13 @@ export async function review(design: Design): Promise<Review> {
     ...(shapes.size && unjudged.length ? [`the strength of ${unjudged.length} part${unjudged.length > 1 ? "s" : ""}`] : []),
     ...(shapes.size || !made.length ? [] : ["its strength"]),
   ];
-  if (!shapes.size && made.length) ask("Nothing here says whether it's strong enough. Does it need to be?");
+  if (!shapes.size && made.length && !models(folder).length && !solids(folder).length)
+    ask("Nothing here says whether it's strong enough. Does it need to be?");
   // Something that's near nothing is often a part that somebody forgot to hold up, or to connect
-  const met = new Set((await near(built, 1.5, true)).flatMap((n) => n.pair)),
-    alone = built.bodies.filter((b) => !met.has(b.name) && about(b).stands === undefined);
-  if (alone.length && built.bodies.length > 1) ask(`These touch nothing: ${plain(alone)}. What holds them, or what are they joined to?`);
+  const lost = await adrift(built),
+    alone = lost.filter((g) => g.length === 1).flat();
+  if (alone.length) ask(`These touch nothing: ${grouped(alone)}. What holds them, or what are they joined to?`);
+  for (const g of lost) if (g.length > 1) ask(`These touch only each other, and nothing else: ${grouped(g)}. What holds them to the rest?`);
   const bare = sizes(design).filter((s) => s.within && !s.why);
   if (bare.length) ask(`These sizes have a range and no reason: ${bare.map((s) => `${s.name} (${s.file})`).join(", ")}.`);
   const light = built.bodies.filter((b) => about(b).bought !== undefined && !b.grams);

@@ -2,7 +2,7 @@
 // Each gives { kind, text, factor, across, along }: how many times bigger the joint's force could be.
 import { clear } from "../assembly/bolts.ts";
 import { preload } from "../handbook/bolts.js";
-import { add, cross, dot, length, sub, unit } from "./measure.js";
+import { add, cross, dot, inside, length, outlines, sub, unit } from "./measure.js";
 import { carried } from "./seam.js";
 
 /** How a joint's force splits along a direction and across it. */
@@ -225,7 +225,7 @@ function ring({ a, b, s, t }) {
         z,
       ),
     loops = outlines(c.edges),
-    around = loops.reduce((best, l) => (Math.abs(size(l)) > Math.abs(size(best)) ? l : best)),
+    around = loops.reduce((best, l) => (Math.abs(inside(l)) > Math.abs(inside(best)) ? l : best)),
     line = { size: 0, uu: 0, vv: 0, uv: 0, points: around };
   around.forEach((p, i) => {
     const q = around[(i + 1) % around.length],
@@ -238,24 +238,6 @@ function ring({ a, b, s, t }) {
   });
   const area = { size: c.A, uu: c.uu, vv: c.vv, uv: c.uv, points: around };
   return { name, n: unit(cross(c.u, c.v)), c: beam.at(e.end), turn, u: c.u, v: c.v, line, area };
-}
-const size = (l) => l.reduce((s, p, i) => s + p[0] * l[(i + 1) % l.length][1] - l[(i + 1) % l.length][0] * p[1], 0) / 2;
-
-/** Joins a cut's loose edges into closed outlines. */
-function outlines(edges) {
-  const key = (p) => p.map((v) => Math.round(v * 1e4)).join(),
-    from = new Map(edges.map((e) => [key(e[0]), e])),
-    out = [];
-  while (from.size) {
-    const loop = [];
-    let e = from.values().next().value;
-    while (e && from.delete(key(e[0]))) {
-      loop.push(e[0]);
-      e = from.get(key(e[1]));
-    }
-    if (loop.length > 2) out.push(loop);
-  }
-  return out;
 }
 
 /** What force F and moment M put on a line or an area, at each point of its outline: N/mm along a line, MPa on an area. */

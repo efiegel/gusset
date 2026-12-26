@@ -9,6 +9,7 @@ import { seam } from "./seam.js";
 import { Fault } from "../language/words.ts";
 import { read } from "./read.ts";
 import { shelf } from "../handbook/shelf.js";
+import { stations } from "./seam.js";
 import { joined, sprung } from "./joints.js";
 import { holding, landed, loaded } from "./loads.js";
 import { beam, copied, plate, solid, touch } from "./measure.js";
@@ -312,6 +313,15 @@ export function prepare(found, source, sums, params) {
             for (const n of [...c.a, ...c.b].flatMap((v) => find(v, c.line))) {
               const o = parts.get(n);
               if (o?.kind === "beam") through.push([o.beam.at(0), o.beam.at(o.beam.long)], o.beam.at(0), o.beam.at(o.beam.long));
+            }
+          if (c.welded && !c.places && !c.along)
+            for (const [a, b] of c.a
+              .flatMap((v) => find(v, c.line))
+              .flatMap((a) => c.b.flatMap((v) => find(v, c.line)).map((b) => [a, b]))) {
+              // Two plates need points at the same places along their weld, or they pull each other to and fro between them
+              const both = [parts.get(a), parts.get(b)];
+              if (a !== b && both.includes(p) && both.every((o) => o?.kind === "plate"))
+                through.push(...stations(found.seam(`${a} ${b}`) ?? [], Math.max(...both.map((o) => o.plate.size))));
             }
         }
       for (const l of [...spec.supports, ...spec.cases.flatMap((c) => [...c.supports, ...c.loads])])

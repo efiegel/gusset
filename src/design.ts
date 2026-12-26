@@ -317,7 +317,7 @@ export async function build(design: Design, { pose }: { pose?: Record<string, nu
       .filter((j) => j.free && j.limit && (j.at < j.limit[0] - 0.01 || j.at > j.limit[1] + 0.01))
       .map(
         (j) =>
-          `${j.name} has to go to ${said(j, j.at)} for this to close, and its range is ${j.limit!.map((v) => said(j, v)).join(" to ")}.`,
+          `${j.name} has to go to ${said(j, j.at)} for this to close, and its range is ${j.limit!.map((v) => said(j, v)).join(" to ")}. It may have closed the other way round: look at a picture, and try another at: for the joints that follow.`,
       );
   const bodies = done.all.map(({ p, solid }: { p: Placed; solid: SolidFacts }): Body => {
     const { about } = p.part,

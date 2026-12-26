@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { calc } from "../src/calc/calc.ts";
 import { build, fromFiles } from "../src/design.ts";
-import { loose } from "../src/assembly/clash.ts";
+import { adrift, loose } from "../src/assembly/clash.ts";
 import { stress } from "../src/fem/stress.js";
 import { wrongOf } from "../src/assembly/springs.ts";
 import { matches } from "../src/language/names.ts";
@@ -194,6 +194,32 @@ test("A row of places in an assembly, and a guess in a check through a joint's t
     rows.filter((r) => r.is === "check").map((r) => r.ok),
     [true, true],
   );
+});
+
+test("Through a travel, a check says how near it comes with the guesses at their worst", async () => {
+  // reach goes from -100 to 100 mm, so in places there's no saying how many times over it holds
+  const folder = folderOf({
+      "main.asm": `assembly "A"\nuse post = peg\nuse arm = peg\njoint swing = revolute(post.side, arm.side, 0..180 deg, at: 0 deg)`,
+      "peg.part": `part "Peg"\nmaterial "A36"\nbar = extrude(circle(d: 20) on xy, 100)\nframe side = [0, 0, 0] along y\nframe top = [0, 0, 100]`,
+      "s.calc": `calc "S"\nlet p = guess 8..10 N\nlet q = guess 1..2\nlet high = distance(post.side, arm.top, along: z)\ncheck p * q * (high - 50 mm) / 1 mm < 1200 N through swing`,
+    }),
+    row = (await calc(folder, "s")).rows.at(-1) as any;
+  assert.ok(row.ok && /1,?000 N/.test(row.got), row.got);
+});
+
+test("Parts that touch only each other", async () => {
+  const at = async (x: number) =>
+    (
+      await adrift(
+        await build(
+          fromFiles({
+            "main.asm": `assembly "A"\nuse pegs = peg(copies: 5)\nput pegs.foot on [0, 0, 0], [0, 0, 100], [0, 0, 200], [${x}, 0, 0], [${x}, 0, 100]`,
+            "peg.part": PEG,
+          }),
+        ),
+      )
+    ).map((g) => g.length);
+  assert.deepEqual([await at(20), await at(300)], [[], [2]]);
 });
 
 test("Copies turned every way are as strong as each other, whatever the shape of their cut", async () => {

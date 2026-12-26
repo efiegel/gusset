@@ -1,7 +1,7 @@
 // What to buy, and what to cut each part from.
 import { writeFileSync } from "node:fs";
 import { build, openDesign } from "../design.ts";
-import { partsOf, type BoltLine, type Make } from "../assembly/parts.ts";
+import { partsOf, type BoltLine, type Line, type Make } from "../assembly/parts.ts";
 import type { Spring } from "../language/assembly.ts";
 import type { Stock } from "../geometry/stock.ts";
 import { alike, long, split, weight } from "./words.ts";
@@ -10,6 +10,13 @@ const PIVOT = "A pivot: tighten it until the play is gone and no more, with a lo
 /** Its usual torque is for solid parts. */
 const snug = (part: string) =>
   `Only snug, with a locknut: ${part} is hollow there. For more, put a sleeve inside, or give it a torque with tight`;
+/** What to ask a shop for. */
+const wanted = ({
+  title,
+  body: {
+    part: { about },
+  },
+}: Line) => [about.bought || title, about.designation].filter(Boolean).join(", ");
 export default async function run(args: string[]) {
   const {
       words: [folder, out],
@@ -69,8 +76,7 @@ export default async function run(args: string[]) {
     for (const p of c.pieces) console.log(`  ${p.count} x ${called(p)}: ${[size(p.stock), ...more(p)].join(", ")}`);
   }
   if (bought.length + buys.length + bolts.length + springs.length) console.log("\nTo buy");
-  for (const l of bought)
-    console.log(`  ${l.count} x ${l.body.part.about.bought || l.title}${l.body.part.about.bought ? ` (${l.name})` : ""}`);
+  for (const l of bought) console.log(`  ${l.count} x ${wanted(l)}${l.body.part.about.bought ? ` (${l.name})` : ""}`);
   for (const b of bolts)
     console.log(
       `  ${b.count} x ${screw(b)}: ${b.names.join(", ")}${b.torque ? `, tightened to ${turned(b.torque)}` : b.pivot ? `. ${PIVOT}` : b.crushes ? `. ${snug(b.crushes)}` : ""}`,
@@ -87,7 +93,7 @@ export default async function run(args: string[]) {
       ...cuts.flatMap((c) =>
         c.pieces.map((p) => [p.count, called(p), p.title, c.material, kind(c.stock), size(p.stock), more(p).join("; ")]),
       ),
-      ...bought.map((l) => [l.count, l.name, l.title, "", "bought", "", l.body.part.about.bought ?? ""]),
+      ...bought.map((l) => [l.count, l.name, l.title, "", "bought", "", wanted(l)]),
       ...bolts.map((b) => [
         b.count,
         b.names.join(" "),

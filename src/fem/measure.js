@@ -467,6 +467,15 @@ export function copied(first, M, from, part) {
   };
 }
 
+const extent = (edges, k) => ((v) => Math.max(...v) - Math.min(...v))(edges.flat().map((p) => p[k]));
+/** The pieces that a cut is in, as beside a slot, or nothing if it's all one. */
+export function apart(edges) {
+  const all = outlines(edges).map((l) => ({ l, A: inside(l) })),
+    most = Math.max(...all.map((o) => o.A)),
+    loops = all.filter((o) => Math.abs(o.A) > 0.01 * most);
+  if (loops.length < 2 || loops.some((o) => o.A < 0)) return undefined;
+  return loops.map(({ l }) => filled(l.map((p, i) => [p, l[(i + 1) % l.length]])));
+}
 /** The figures that the solver needs from a cut. */
 export function figures(c) {
   const spread = Math.hypot((c.uu - c.vv) / 2, c.uv),
@@ -506,8 +515,15 @@ export function figures(c) {
       -si,
     ),
     hollow = c.edges.length > 0 && J > 1.35 * (c.A ** 4 / (40 * (c.uu + c.vv)));
+  const lone = apart(edges);
   return {
     A: c.A,
+    ...(lone && {
+      /** The second moments of its pieces, each about its own middle, along y and z: only if there are several. */
+      lone: [lone.reduce((s, l) => s + l.uu, 0), lone.reduce((s, l) => s + l.vv, 0)],
+      /** How deep the deepest of them is, along y and z. */
+      thick: [0, 1].map((k) => Math.max(...lone.map((l) => extent(l.edges, k)))),
+    }),
     Iz: mean + spread,
     Iy: mean - spread,
     J,
@@ -728,4 +744,34 @@ function off(p, { t: [a, b, c], n }) {
       return length(sub(p, add(u, w, s)));
     }),
   );
+}
+
+/** The room inside a closed outline. A hole's is less than nothing. */
+export const inside = (l) => l.reduce((s, p, i) => s + p[0] * l[(i + 1) % l.length][1] - l[(i + 1) % l.length][0] * p[1], 0) / 2;
+
+/** Joins a cut's loose edges into closed outlines. */
+export function outlines(edges) {
+  // Two triangles that share an edge can each say that it's crossed a hair apart, so the cells beside a point's own are looked in too
+  const cell = ([x, y]) => [Math.round(x * 1e3), Math.round(y * 1e3)],
+    from = new Map(),
+    out = [];
+  for (const e of edges) {
+    const k = cell(e[0]).join();
+    from.set(k, [...(from.get(k) ?? []), e]);
+  }
+  const next = (p) => {
+    const [x, y] = cell(p);
+    for (const i of [0, -1, 1])
+      for (const j of [0, -1, 1]) {
+        const list = from.get(`${x + i},${y + j}`);
+        if (list?.length) return list.pop();
+      }
+  };
+  for (const list of from.values())
+    while (list.length) {
+      const loop = [];
+      for (let e = list.pop(); e; e = next(e[1])) loop.push(e[0]);
+      if (loop.length > 2) out.push(loop);
+    }
+  return out;
 }

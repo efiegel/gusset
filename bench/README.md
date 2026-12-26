@@ -41,6 +41,9 @@ The scoring program gave both lifts 12, since each had put its drawings beside t
 What they found wrong in gusset is worth more than the scores: an angle's figures given corner to corner, a tube with a hole at its middle taken for an open section, a brace hanging in the air that `fit` passed, a gas
 strut that could only be written as a coil spring. Each is fixed, and has a test.
 
+Then Opus was given only the chest's files, and a customer who now wanted it 12 inches longer, with a 9 lb cushion on the lid. It got there, with nothing failing, in 170 commands. The reasons written beside each size and
+check were what made that possible. What tripped it was numbers typed in two places, and a list of the lid's parts in a sheet, which the cushion wasn't on: every check on the lid's balance still held.
+
 ## A team
 
 One job was too big for one agent: a portable bandsaw sawmill, asked for in a paragraph. Fable did the layout alone: a skeleton of named points, a sheet of loads, a brief for each of three assemblies, and

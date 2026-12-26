@@ -152,7 +152,7 @@ export function faces(m, b, f) {
     ends = [f.slice(0, 6).map((v) => -v), f.slice(6)],
     cuts = ends.map((e) => [b.net, e]);
   if (b.weak) cuts.push([b.weak.net, ends[0].map((v, d) => v + (ends[1][d] - v) * b.weak.at)]);
-  return cuts.map(([s, [N, Vy, Vz, T, My, Mz]]) => {
+  return cuts.map(([s, [N, Vy, Vz, T, My, Mz]], end) => {
     // Strength comes from the real cut, mortise and all, in its own directions
     const ny = unit(s.y),
       nz = cross(x, ny),
@@ -173,6 +173,13 @@ export function faces(m, b, f) {
       // section's own depth, as in a tube, an angle or a bar, it's only an end effect
       far = Math.sqrt((b.E * s.Cw) / (b.G * s.J)),
       warp = far > s.deep ? (Math.abs(turn) * far * Math.tanh((b.part.to - b.part.from) / far)) / s.Cw : 0,
+      /** What the push across a slot does to the pieces beside it, most at the slot's ends. */ alone =
+        b.slot && s === b.net
+          ? [0, 1].reduce(
+              (sum, k) => sum + (b.slot.by[k] < 0.05 ? 0 : (Math.abs(V[k]) * b.slot.from[end] * b.slot.by[k] * s.thick[k]) / 2 / s.lone[k]),
+              0,
+            )
+          : 0,
       pushed = [
         ...s.across.flatMap((list, k) => list.map((o) => V[k] * o.by)),
         Math.hypot(V[0] * s.across[0][0].by, V[1] * s.across[1][0].by),
@@ -181,7 +188,9 @@ export function faces(m, b, f) {
       rim: bent.map((v) => v + N / s.A),
       slide: [...s.rim.map(() => twist), ...pushed.map((t) => t + (t < 0 ? -1 : 1) * Math.abs(twist))],
       twist,
-      /** Stress along the beam from warping, whichever way it goes. */ warp: points.map((_, k) => Math.abs(s.warps[k] ?? 0) * warp),
+      /** Stress along the beam from warping, and beside a slot, whichever way it goes. */ warp: points.map(
+        (_, k) => Math.abs(s.warps[k] ?? 0) * warp + alone,
+      ),
       /** The walls of a thin tube wrinkle where they're squeezed. Then fewer of them carry it, and are stressed so much more. */
       hard: bent.map((v) => {
         const [p, q] = [Math.abs(N / s.A), Math.abs(v)];

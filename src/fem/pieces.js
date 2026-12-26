@@ -1,5 +1,5 @@
 // The beams, plates and lumps that stand for the parts, with a node wherever something joins, holds or loads one, and what each weighs.
-import { add, dot, figures, length, sub } from "./measure.js";
+import { add, apart, dot, figures, length, sub } from "./measure.js";
 
 // Figures for each cut, kept so that solving again with other values is quick.
 const measured = new WeakMap();
@@ -30,6 +30,35 @@ export const clamp = (p, t) => Math.max(p.from, Math.min(p.to, t));
 /** The node of a part that's nearest to a place on it: a distance along a beam, or a plate's own point. */
 export const nodeAt = (p, t) => p.node(p.kind === "beam" ? clamp(p, t) : t);
 
+/**
+ * Where a beam is in two or more pieces, as beside a long slot. A push across it there also bends each piece by itself, as the posts of a ladder with no diagonals
+ * bend, and that can be worse than all the rest. Gives [from, to] of each such stretch that's longer than twice its pieces' depth.
+ */
+function slots(p) {
+  const { beam } = p,
+    split = (t) => !!apart(beam.section(t).edges),
+    spots = [0.01 * beam.long, ...beam.narrow().map(({ t }) => t), 0.99 * beam.long].map((t) => ({ t, lone: split(t) })),
+    edge = (a, b) => {
+      for (let i = 0; i < 12; i++) split((a + b) / 2) === split(a) ? (a = (a + b) / 2) : (b = (a + b) / 2);
+      return (a + b) / 2;
+    },
+    out = [];
+  // It has whole sections on both sides: the lips of a coped end aren't a slot
+  for (let i = 1; i < spots.length; i++) {
+    if (!spots[i].lone || spots[i - 1].lone) continue;
+    const next = spots.findIndex((o, k) => k > i && !o.lone);
+    if (next < 0) break;
+    const [a, b] = [edge(spots[i - 1].t, spots[i].t), edge(spots[next - 1].t, spots[next].t)];
+    const { thick } = sized(beam.section((a + b) / 2)),
+      beside = Math.min(beam.section(Math.max(0, a - 0.5)).A, beam.section(Math.min(beam.long, b + 0.5)).A),
+      gone = (t) => beside - beam.section(t).A;
+    // A round hole is only as wide as it's long for a moment, and is no slot
+    if (thick && b - a > 2 * Math.min(...thick) && [0.1, 0.9].every((v) => gone(a + v * (b - a)) > 0.8 * gone((a + b) / 2)))
+      out.push([a, b]);
+  }
+  return out;
+}
+
 /** Lays out every part's nodes, and gives { nodes, tag, add1, beams, plates, share, total, mass, lumps }. `share` is how much of its part each node stands for. */
 export function pieces(parts, joints, holds, pushes) {
   const nodes = [],
@@ -51,6 +80,8 @@ export function pieces(parts, joints, holds, pushes) {
         o.at?.forEach((ts, i) => {
           if (o.ps[i] === p) stops.push(...ts.map(({ t }) => clamp(p, t)));
         });
+      p.slots = slots(p);
+      stops.push(...p.slots.flat());
       stops.sort((a, b) => a - b);
       const tight = Math.max(1, p.beam.long * 0.004),
         at = [];
@@ -144,6 +175,20 @@ export function pieces(parts, joints, holds, pushes) {
             const f = sized(outs.sort((a, b) => b.A - a.A)[0]);
             if (f.A > net.A) full = f;
           }
+        }
+        const slot = net.lone && p.slots.find(([a, b]) => mid > a && mid < b);
+        if (slot) {
+          // How much of its bending each way is a pull in one piece and a push in the other. They give like the posts of a frame do
+          const [a, b] = slot,
+            by = [1 - net.lone[0] / net.Iz, 1 - net.lone[1] / net.Iy],
+            soft = (k, usual) =>
+              apart[k] < 0.05 ? usual : 1 / (1 / usual + (p.material.G * (b - a) ** 2) / (12 * p.material.E * net.lone[k]));
+          full = {
+            ...full,
+            Ay: soft(0, full.Ay),
+            Az: soft(1, full.Az),
+            slot: { from: [s, e].map((t) => Math.abs(t - (a + b) / 2)), by },
+          };
         }
         beams.push({
           ends: [p.ids[i - 1], p.ids[i]],

@@ -31,6 +31,7 @@ export type Row =
       why: string;
       n?: number;
       /** How many times over it holds. */ room?: number;
+      /** The same where it's closest along a travel, though it has none in places: a limit on something that also goes below nothing. */ least?: number;
       /** The guesses that it hangs on, if it only holds at some of their ends. */ on?: string[];
     };
 export type Decided = { what: string; by: string; why: string };
@@ -193,7 +194,7 @@ function together(all: Sheet[], guesses: string[], name: string): Sheet {
       // Through a joint's travel each end has a range of its own already, so it's the worst end that's told
       const far = same.flatMap((s) => (s.is === "check" && / at \S/.test(s.got) ? [s] : [])),
         got = far.length
-          ? `${far.reduce((a, b) => ((b.room ?? 0) < (a.room ?? 0) ? b : a)).got}, with its guesses at their worst`
+          ? `${far.reduce((a, b) => ((Number(b.ok) - Number(a.ok) || (b.least ?? Infinity) - (a.least ?? Infinity)) < 0 ? b : a)).got}, with its guesses at their worst`
           : spread(same as { got: string; n?: number }[]);
       if (r.is === "sum") return { ...r, got };
       const ok = same.map((s) => s.is === "check" && s.ok),
@@ -441,6 +442,7 @@ function worked(
         why: s.why,
         n: worst?.n ?? low.n,
         ...(rooms.length === each.length && { room: Math.min(...rooms) }),
+        ...(rooms.length && { least: Math.min(...rooms) }),
       });
     } else if (s.is === "check") {
       if (

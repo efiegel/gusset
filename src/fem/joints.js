@@ -375,10 +375,17 @@ export function joined(found, connects, parts, ignored, { find, things, point, n
     for (const l of found.seam(`${a} ${b}`) ?? []) spots.set(nearest(plate, l.at), [...(spots.get(nearest(plate, l.at)) ?? []), l]);
     if (!spots.size && c.meet) return false;
     if (!spots.size) throw new Fault(c.line, `${a} and ${b} don't touch, so there's no weld between them.`);
-    for (const own of spots.values()) {
-      const long = own.reduce((v, l) => v + l.long, 0),
-        x = own.reduce((v, l) => add(v, l.at, l.long / long), [0, 0, 0]);
+    const all = [...spots.values()].map((own) => {
+        const long = own.reduce((v, l) => v + l.long, 0);
+        return { own, x: own.reduce((v, l) => add(v, l.at, l.long / long), [0, 0, 0]) };
+      }),
+      reach = (o) => length(sub(o.x, all[0].x)),
+      far = all.reduce((o, e) => (reach(e) > reach(o) ? e : o)),
+      way = all.length > 1 && unit(sub(far.x, all[0].x)),
+      straight = way && all.every((o) => length(cross(sub(o.x, all[0].x), way)) < 1);
+    for (const { own, x } of all) {
       join(x, nearOn(p, x), nearOn(q, x), "along their weld", undefined, own);
+      if (way) joints.at(-1).stretch = { way, straight };
     }
     return true;
   };
@@ -638,6 +645,15 @@ export function sprung(joints, { nodes }, up) {
     if (bolts?.row) {
       const v = unit(cross(bolts.row, Math.abs(bolts.row[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
       axes = [bolts.row, v, cross(bolts.row, v)];
+    }
+    if (j.stretch) {
+      // Each stretch of a weld is only pushed and pulled, and its place makes the moments. Along one straight line, that leaves it free to fold
+      const { way, straight } = j.stretch,
+        v = unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])),
+        both = [stiff(j.a, j.s), stiff(j.b, j.t)],
+        pull = Math.max(...both.map((o) => o.pull)),
+        bend = straight ? Math.max(...both.map((o) => o.bend)) : 0;
+      return { ends: [j.a.node(j.s), j.b.node(j.t)], at: j.x, axes: [way, v, cross(way, v)], k: [pull, pull, pull, bend, 0, 0], joint: j };
     }
     if (j.hinge) {
       const h = j.hinge,

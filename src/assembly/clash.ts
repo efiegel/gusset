@@ -1,5 +1,6 @@
 // Which parts share room, from their exact shapes. A pair that's been looked at before, sitting the same way, isn't looked at again.
 import { hash, notes } from "../cache.ts";
+import { boltsOf } from "./bolts.ts";
 import { exact, moved, whole, type Body, type Built } from "../design.ts";
 import { engine, point, vec, type Shape } from "../geometry/engine.ts";
 import { matches } from "../language/names.ts";
@@ -197,6 +198,29 @@ export async function loose({ bodies }: Pick<Built, "bodies">): Promise<{ name: 
         });
   }
   return out;
+}
+
+/** Parts that nothing joins to the rest: each by itself, or a few that touch only each other. Often somebody moved what they were on. */
+export async function adrift(built: Built): Promise<string[][]> {
+  const bodies = built.bodies.filter((b) => b.part.about.stands === undefined),
+    group = new Map(bodies.map((b) => [b.name, [b.name]])),
+    tie = (a: string, b: string) => {
+      const [p, q] = [group.get(a), group.get(b)];
+      if (!p || !q || p === q) return;
+      p.push(...q);
+      for (const n of q) group.set(n, p);
+    };
+  for (const { pair } of await near({ bodies }, 1.5, true)) tie(...pair);
+  for (const { plies } of boltsOf(built)) for (const p of plies) tie(plies[0].body.name, p.body.name);
+  // A joint's two sides may stand a little apart, with a washer or a bearing that isn't drawn
+  for (const { on, moves } of built.pivots) {
+    const [a, b] = [on, moves].map((w) => bodies.filter((o) => matches(w, o.name)));
+    for (const p of a)
+      for (const q of b)
+        if (group.get(p.name) !== group.get(q.name) && (await near({ bodies: [p, q] }, 25, true)).length) tie(p.name, q.name);
+  }
+  const all = [...new Set(group.values())].sort((a, b) => b.length - a.length);
+  return all.slice(1);
 }
 
 /** Gives a function for the least gap between two groups of parts. 0 means that they touch or overlap. */

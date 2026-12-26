@@ -1,5 +1,5 @@
 // Whether everything fits: as it stands, through a joint's travel, or at both ends of every size's range.
-import { clashes, loose, type Clash } from "../assembly/clash.ts";
+import { adrift, clashes, loose, type Clash } from "../assembly/clash.ts";
 import { empties, troubles } from "../assembly/bolts.ts";
 import type { Joint } from "../assembly/place.ts";
 import { build, openDesign, readPose, setSize, sizes, travel, type Built, type Design } from "../design.ts";
@@ -26,8 +26,8 @@ export default async function run(args: string[]) {
     found = opt.through ? [] : await clashes(built);
   for (const p of built.problems) console.log(`WARNING ${p}`);
   for (const c of found) console.log(`CLASH ${say(design, c)}`);
-  const adrift = await loose(built);
-  for (const { name, near } of adrift)
+  const unjoined = await loose(built);
+  for (const { name, near } of unjoined)
     console.log(
       `LOOSE ${name} isn't joined to the rest of its weldment${near ? `: it's ${long(design, near.gap)} from ${near.pair.find((n) => n !== name)}` : ""}.`,
     );
@@ -35,9 +35,13 @@ export default async function run(args: string[]) {
   for (const { text, count } of amiss) console.log(`BOLT ${text}${count > 1 ? `, on ${count} of them` : ""}`);
   for (const e of empties(built))
     console.log(`EMPTY ${e.part}: ${e.empty} of its ${e.of} ${e.hole} ${e.empty > 1 ? "have" : "has"} no bolt, near ${spot(design, e.at)}`);
+  for (const g of opt.through ? [] : await adrift(built))
+    console.log(
+      `APART ${g.slice(0, 6).join(", ")}${g.length > 6 ? ` and ${g.length - 6} more` : ""} ${g.length > 1 ? "touch only each other, and nothing else" : "touches nothing"}`,
+    );
   const tight = opt.through ? [] : springs(built);
   for (const t of tight) console.log(`SPRING ${pressed(design, t)}`);
-  const bad = found.length || adrift.length || amiss.length || tight.length ? 2 : 0;
+  const bad = found.length || unjoined.length || amiss.length || tight.length ? 2 : 0;
   if (opt.through) return Math.max(bad, await through(design, opt.through, steps, pose));
   if (!found.length)
     console.log(

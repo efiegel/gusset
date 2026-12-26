@@ -28,7 +28,8 @@ export type Pivot = {
   does: "turns" | "slides" | "any";
   frame: Frame;
   driven: boolean;
-  /** The part that it moves. */ moves: string;
+  /** The part that it moves, and the one that it moves it on. */ moves: string;
+  on: string;
 };
 /** Every place of one of a part's frames. Only the engine can find a hole's axis on a face. */
 export type Find = (part: Part, frame: string) => Frame[];
@@ -416,7 +417,15 @@ export function place(
           l.map((f) => inside(here, f)),
         );
       all.joints.push(...b.joints.map((j) => ({ ...j, name: `${n}.${j.name}` })));
-      all.pivots.push(...b.pivots.map((j) => ({ ...j, name: `${n}.${j.name}`, frame: inside(here, j.frame), moves: `${n}.${j.moves}` })));
+      all.pivots.push(
+        ...b.pivots.map((j) => ({
+          ...j,
+          name: `${n}.${j.name}`,
+          frame: inside(here, j.frame),
+          moves: `${n}.${j.moves}`,
+          on: `${n}.${j.on}`,
+        })),
+      );
     }
     for (const [k, list] of Object.entries(a.frames))
       all.frames.set(
@@ -436,6 +445,7 @@ export function place(
           frame: inside(at.get(on)!, base),
           driven: !!l.limit && !l.free && !l.closes,
           moves,
+          on,
         });
     for (const l of links)
       if (l.name && (l.does === "turns" || l.does === "slides") && !l.closes)

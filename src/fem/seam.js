@@ -1,6 +1,6 @@
 // A weld as it really runs: along the edges of one part that lie on another. It's taken as a line that can be pushed any way, and spreads a load as evenly as a stiff
 // joint lets it. For a flat outline that's the usual "weld as a line" method.
-import { add, cross, dot, length, sub } from "./measure.js";
+import { add, cross, dot, length, sub, unit } from "./measure.js";
 
 /**
  * The seam between two parts, in the design's axes: short stretches, each with its middle and its length. Nothing if they don't touch. Where they do, the weld also
@@ -9,6 +9,21 @@ import { add, cross, dot, length, sub } from "./measure.js";
 export function seam(a, b, leg = 0) {
   const close = along(a, b, TOUCH);
   return close && leg > TOUCH ? along(a, b, leg) : close;
+}
+/** Places along the middle of a seam that runs straight, on one side of a plate or on both, no farther than `step` apart. Nothing for one that goes round something. */
+export function stations(line, step) {
+  if (line.length < 2) return [];
+  const all = line.reduce((s, l) => s + l.long, 0),
+    middle = line.reduce((s, l) => add(s, l.at, l.long / all), [0, 0, 0]),
+    from = line.map((l) => sub(l.at, middle));
+  let way = from.reduce((a, d) => (length(d) > length(a) ? d : a));
+  if (!(length(way) > step)) return [];
+  for (let i = 0; i < 5; i++) way = unit(from.reduce((s, d) => add(s, d, dot(d, way)), [0, 0, 0]));
+  if (from.some((d) => length(cross(d, way)) > step)) return [];
+  const ends = line.flatMap((l, i) => [dot(from[i], way) - l.long / 2, dot(from[i], way) + l.long / 2]),
+    [low, high] = [Math.min(...ends), Math.max(...ends)],
+    n = Math.ceil((high - low) / step);
+  return Array.from({ length: n + 1 }, (_, i) => add(middle, way, low + ((high - low) * i) / n));
 }
 const TOUCH = 0.35;
 function along(a, b, SLACK) {
