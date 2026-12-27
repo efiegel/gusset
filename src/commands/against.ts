@@ -1,12 +1,10 @@
-// A design beside an earlier copy of it: the whole of it first, and then each part's strength if both have a structural model.
+// A design beside an earlier copy of it: its size and sums first, and then every check that the change moved.
 import type { Design } from "../design.ts";
-import { against } from "../review/against.ts";
-import { models } from "../fem/stress.ts";
-import { Done } from "./done.ts";
-import fem from "./fem.ts";
+import { against, turned, type Moved } from "../review/against.ts";
+import { review } from "../review/review.ts";
 import { long, weight } from "./words.ts";
 
-export async function beside(design: Design, older: Design, folders: [string, string]) {
+export async function beside(design: Design, older: Design) {
   const r = await against(design, older),
     row = (name: string, was: string, now: string) => was !== now && console.log(`  ${name.padEnd(18)} ${was.padEnd(26)} ${now}`),
     across = (d: Design, v: number[]) => v.map((n) => long(d, n, 1).split(" ")[0]).join(" x ") + (d.inches ? " in" : " mm");
@@ -29,19 +27,17 @@ export async function beside(design: Design, older: Design, folders: [string, st
   if (r.asked.length) console.log("\nNew questions");
   for (const q of r.asked) console.log(`  OPEN   ${q}`);
 
-  if (
-    JSON.stringify([r.was.parts, r.was.grams, r.was.across]) === JSON.stringify([r.now.parts, r.now.grams, r.now.across]) &&
-    !r.checks.length
-  )
-    console.log("  The same size and weight, with the same things to do.");
-
-  // Each part's strength beside what it was, in the models that both have
-  for (const name of models(design.folder).filter((n: string) => models(older.folder).includes(n))) {
-    console.log("");
-    try {
-      await fem(["against", folders[0], name, folders[1]]);
-    } catch (e) {
-      if (!(e instanceof Done)) throw e;
-    }
+  // Everything that's judged, before and after
+  const { turns, moved, still } = turned(await review(older), await review(design)),
+    word = { holds: "HOLDS", fails: "FAILS", unsure: "UNSURE", asks: "" },
+    line = ({ file, was, now }: Moved) => `${now.text}: ${was.got}, then ${now.got}${why({ why: now.why ?? "" })}   (${file})`;
+  if (turns.length) console.log("\nWhat it turned");
+  for (const m of turns) console.log(`  NOW ${word[m.now.says].padEnd(6)} ${line(m)}`);
+  if (moved.length) console.log("\nMoved, and says the same as before. The nearest to its limit is first");
+  for (const m of moved) console.log(`  ${word[m.now.says].padEnd(6)} ${line(m)}`);
+  if ((turns.length || moved.length) && still.length) {
+    console.log("\nHand checks that didn't move. Should they have? A number typed in from an earlier answer is out of date now");
+    for (const m of still) console.log(`  SAME   ${m.now.text}: ${m.now.got}${why({ why: m.now.why ?? "" })}   (${m.file})`);
   }
+  if (!turns.length && !moved.length && !r.checks.length) console.log("\nNo check gives a different answer.");
 }

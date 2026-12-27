@@ -119,9 +119,12 @@ export async function ready(design: Design, built: Built, name: string): Promise
     { body, groups } = await bodyOf(design, built, file),
     notes: string[] = [],
     bare = unit(file.says ? file.units : design.units, 0).n;
-  const faces = (group: Tree[], line: number) =>
+  const faces = (group: Tree[], line: number, sums: Sums) =>
     group.flatMap((t) => {
-      const n = called(t),
+      const near = t.is === "call" && t.of.is === "part" && t.of.name === "near" ? t.of.of : undefined,
+        n = near
+          ? `${called(near)}.near([${times(sums.point((t as Extract<Tree, { is: "call" }>).given[0], LENGTH, "A place"), 1000).join(", ")}])`
+          : called(t),
         hits = pick(body.mesh, n);
       if (!hits.length) {
         const all = known(body.mesh);
@@ -165,10 +168,10 @@ export async function ready(design: Design, built: Built, name: string): Promise
               ? h.ways!.map((w) => "xyz".indexOf(w))
               : no(s.line, "A face is held fixed, or hold x, z."),
         );
-        for (const face of faces(s.group, s.line)) held.push({ face, ways });
+        for (const face of faces(s.group, s.line, sums)) held.push({ face, ways });
       } else if (s.is === "load") {
         const now = cases.at(-1) ?? no(s.line, 'A load belongs to a case. Put it under a line such as: case "Hard stop", and indent it.'),
-          on = faces(s.group, s.line),
+          on = faces(s.group, s.line, sums),
           at = s.at && place(s.at[0]),
           near = s.within && sums.length(s.within).n * 1000,
           both = s.pushes.map((p) => pushed(sums, p));
@@ -186,7 +189,7 @@ export async function ready(design: Design, built: Built, name: string): Promise
         for (const t of s.from)
           lands.push({
             from: called(t),
-            faces: faces(s.faces, s.line),
+            faces: faces(s.faces, s.line, sums),
             at: s.at && place(s.at),
             within: s.within && sums.length(s.within).n * 1000,
           });

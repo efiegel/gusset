@@ -13,11 +13,11 @@ export default async function run(args: string[]) {
       args,
       ["against"],
       `Use: gusset review DESIGN [out.md] [--full]      the file has everything in it. --full prints that here too
-     gusset review DESIGN --against OLDER        beside an earlier copy: what grew, which limits moved, which questions went away`,
+     gusset review DESIGN --against OLDER        beside an earlier copy: what now fails, what moved, and which hand checks didn't`,
       ["full"],
     ),
     design = openDesign(folder);
-  if (opt.against) return (await beside(design, openDesign(opt.against), [folder, opt.against]), 0);
+  if (opt.against) return (await beside(design, openDesign(opt.against)), 0);
   const r = await review(design),
     real = r.built.bodies.filter((b) => b.part.about.stands === undefined);
   const word: Record<Item["says"], string> = { holds: "HOLDS ", fails: "FAILS ", unsure: "UNSURE", asks: "OPEN  " },

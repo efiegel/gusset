@@ -47,7 +47,17 @@ export type Support = {
   note: string;
   line: number;
 };
-export type Load = { parts: string[]; place?: Place; within: number; note: string; line: number; force?: Point; moment?: Point };
+const ACCELERATION: Dim = [1, 0, -2, 0];
+export type Load = {
+  parts: string[];
+  place?: Place;
+  within: number;
+  note: string;
+  line: number;
+  force?: Point;
+  moment?: Point;
+  /** So many times its own weight, each way. */ weights?: Point;
+};
 
 /** What a part is to stand for. */
 export type Idea = { parts: string[]; kind: string; pieces: number; size?: number; grain?: string; line: number };
@@ -117,6 +127,18 @@ export function pushed(sums: Sums, p: Push): { force?: Point; moment?: Point } {
   return v.some((q) => is(q, "amount") && alike(q.dim, ENERGY))
     ? { moment: v.map((q) => (q as Quantity).n * 1000) }
     : { force: v.map((q) => ((q as Quantity).n === 0 ? 0 : sums.force(q, p.line))) };
+}
+
+/** A push that's written as a share of the part's own weight, such as 1.5 * weight left. It's worked out as an acceleration, which nothing else on a load line is. */
+function ofWeight(sums: Sums, p: Push): { weights: Point } | undefined {
+  if (sums.names.has("weight") || !p.toward) return;
+  sums.names.set("weight", { ...plain(1), dim: ACCELERATION });
+  try {
+    const v = sums.value(p.amount);
+    if (is(v, "amount") && alike(v.dim, ACCELERATION)) return { weights: toward(sums, p.toward).map((d) => d * v.n) };
+  } finally {
+    sums.names.delete("weight");
+  }
 }
 
 /** Reads a model. `sums` has its values in it already: see Model. In a `pose`, it leaves out the cases and checks of others. `only` is the line of one check, along a travel. */
@@ -442,8 +464,9 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
         l = { parts: own, within: s.within ? size(s.within) : 0, note: s.why, line: s.line };
       for (const at of s.at ?? [undefined])
         for (const p of s.pushes) {
-          const f = pushed(sums, p);
-          if (f.moment && !at) no(s.line, "Say where the moment acts, with at.");
+          const f = ofWeight(sums, p) ?? pushed(sums, p);
+          if ("weights" in f && at) no(s.line, "A part's own weight acts all through it, so leave out where: load frame: 2 * weight down");
+          if ("moment" in f && f.moment && !at) no(s.line, "Say where the moment acts, with at.");
           now.loads.push({ ...l, place: at && place(at, own), ...f });
         }
     } else if (s.is === "allowance") {

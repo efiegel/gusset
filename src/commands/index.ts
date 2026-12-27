@@ -32,6 +32,7 @@ Decide
   view DESIGN out.html        a page to review it on, with notes to send back
 
 Hand over
+  report DESIGN out.md        its report.md, with every figure in {curly brackets} worked out afresh
   parts DESIGN [out.csv]      what to buy, and what to cut
   drawing DESIGN out.pdf      engineering drawings
   export DESIGN out.step      or .stl, or .dxf of a plate or a bent sheet laid flat (--only PART)
@@ -52,6 +53,7 @@ export const FILES: Record<string, string> = {
   calc: "./calc.ts",
   parts: "./parts.ts",
   review: "./review.ts",
+  report: "./report.ts",
   stress: "./stress.ts",
   find: "./find.ts",
   view: "../view/view.ts",

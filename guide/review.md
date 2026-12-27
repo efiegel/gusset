@@ -10,7 +10,7 @@ Something with many parts starts with a layout: where everything goes, before an
    say `stands for "a large driver, 1.88 m"`: they show, they weigh in the brief, and `fit` keeps other parts out of them, but they're never drawn, listed or built.
 4. **Rough parts next,** sized by a structural model (`gusset guide fem`). Then `gusset review`, and put right what it finds, before you add detail.
 5. **Before any detail, and after any big change, show the person what it has become:** how big, how heavy, how it's used, what's still open, and one like it that they could buy.
-   `gusset review DESIGN --against COPY` sets it beside an earlier copy of the folder.
+   `gusset review DESIGN --against COPY` sets it beside an earlier copy of the folder: what now fails, what moved, and which hand checks didn't. One that should have moved has a typed number in it that's out of date.
 6. **Detail, and review again.** Moving one thing upsets another.
 
 ## The brief
@@ -53,6 +53,19 @@ leave out `by` and say what you turned down: the review then asks about it.
 
 It runs everything there is, afresh: the brief, the fit, each joint through its travel, every calc sheet, structural model and solid. Then it lists what a person must
 answer: the open questions, the guesses in the structural models, and the parts that nothing has judged. `gusset view` shows the brief beside the model.
+
+## The report
+
+People read the report, not the files, so its figures have to come from the files. Write it as `report.md` in the design's folder, with each figure in curly brackets, and then `gusset report DESIGN out.md` works them all out:
+
+```md
+It weighs {weight() as lb}. The bar holds {solved(bar).factor} times the load, and the bracket {tested(bracket).factor} times.
+
+{review}
+```
+
+A figure is anything that a calc sheet can say: `{sums.load}`, `{frame.rail_long}`, `{solved(arm, lug).force as lb}`. `tested(NAME)` has the `.factor` and `.stress` that NAME.stress found. `{review}`, on a line of its own, is the
+list of checks. A number typed into the text stays as it is when the design changes, so type only what the design doesn't know.
 
 It can only check what's written down. So before you call a design ready, go through the list below, and write an `open` line for each that hasn't been settled.
 

@@ -3,6 +3,7 @@ import { measures } from "../assembly/measures.ts";
 import { build, type Built, type Design } from "../design.ts";
 import { calc, calcs } from "../calc/calc.ts";
 import { briefs, judge, type Decided } from "./brief.ts";
+import type { Item, Review } from "./review.ts";
 
 type Check = { text: string; got: string; why: string };
 /** `was` without `now` is gone, and `now` without `was` is new. */
@@ -84,5 +85,27 @@ export async function against(design: Design, older: Design): Promise<Against> {
       const o = was.built.sizes.find((o) => o.name === s.name);
       return o && Math.abs(o.value - s.value) > 1e-6 ? [{ name: s.name, was: o.value, now: s.value, length: s.kind === "length" }] : [];
     }),
+  };
+}
+
+/** One check in both reviews. `file` is where it's written. */
+export type Moved = { file: string; was: Item; now: Item };
+
+/** What a change did to the checks that both have: which of them turned, which moved, and which hand checks gave exactly the same answer. */
+export function turned(was: Review, now: Review) {
+  const both = now.sections.flatMap(({ file, items }): Moved[] => {
+      const old = (was.sections.find((s) => s.file === file)?.items ?? []).filter((i) => i.says !== "asks");
+      return items.flatMap((i) => {
+        const k = i.says === "asks" ? -1 : old.findIndex((o) => o.text === i.text);
+        return k < 0 ? [] : [{ file, was: old.splice(k, 1)[0], now: i }];
+      });
+    }),
+    same = both.filter((m) => m.was.says === m.now.says),
+    moved = same.filter((m) => m.was.got !== m.now.got);
+  return {
+    turns: both.filter((m) => m.was.says !== m.now.says),
+    moved: moved.sort((a, b) => (a.now.room ?? Infinity) - (b.now.room ?? Infinity)),
+    /** Worth a look when others moved: a number typed in from an earlier answer never will. */
+    still: same.filter((m) => m.was.got === m.now.got && m.file.endsWith(".calc")),
   };
 }

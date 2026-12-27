@@ -13,6 +13,16 @@ against the requirements, and makes the drawings. It's written for engineers, an
 AI agents designed all six with gusset, with a person directing them. The lander leg isn't an original design: it was made from NASA's requirements for the Apollo lunar module, to see
 [how close it would come to the real one](examples/lander-leg/README.md). The bottom three are in `examples/`. The top three aren't in this repository.
 
+## What's different
+
+- **One small language covers the whole design.** Shapes, hand calculations, the structural model and the requirements are all written in it, and can use each other's numbers. No scripts are needed to tie a CAD library to a
+  solver.
+- **It can answer "it depends".** A number that you don't know goes in as a range. Each check then holds, fails, or depends on that guess, and names it: `DEPENDS ON jerk`. `gusset need` works out how good the guess has to be.
+- **The structural model is measured from the real parts.** You say which parts act as beams or plates, and gusset takes their sections and lengths from the 3D geometry. The forces it finds at the joints can go straight into the
+  solid FEA of one part.
+- **It has its own solvers,** for whole structures and for solid parts. They're written in Rust, come with gusset, and are [checked against CalculiX and textbook answers](#validation).
+- **Reasons stay beside the numbers.** A size, a guess, a check or a decision can carry a note on why, and the design review shows what was assumed and what's still open.
+
 ## Features
 
 - **3D modeling:** parts, weldments and assemblies, with joints, linkages and springs that move. Clash and bolt fit checks, over the whole travel of a joint.
@@ -20,8 +30,9 @@ AI agents designed all six with gusset, with a person directing them. The lander
 - **Structural analysis:** the whole design as beams, plates and joints, with contact, buckling, natural frequencies, fatigue, bolts and welds.
 - **Solid FEA:** the stress in a single part, on a mesh that's refined until the peak settles. If it doesn't, it says so.
 - **What-if:** rerun anything with another size, or ask what size is needed to pass.
+- **What changed:** compare a design with an earlier copy: what now fails, what moved, and which hand checks didn't move but maybe should have.
 - **Design review:** every check against the requirements in one report, with what was assumed and what's still open.
-- **Output:** PDF drawings, cut lists, bills of materials, renders, an interactive 3D page, STEP, STL and DXF.
+- **Output:** reports whose figures are worked out from the design, PDF drawings, cut lists, bills of materials, renders, an interactive 3D page, STEP, STL and DXF.
 
 ## Install
 
@@ -145,6 +156,20 @@ A design is a folder with one file for each part, assembly, calculation or analy
 - **Structural analysis against solid FEA:** most members agree within 5%, and the worst within 11%.
 
 The solid FEA results, and the parts that it couldn't solve, are in [validation/](validation/README.md). Nothing has been compared with a physical test yet.
+
+## How it compares
+
+[text-to-cad](https://github.com/earthtojake/text-to-cad) also has AI agents design parts, in Python with build123d. We gave the same job to the same model with each: a folding cargo carrier for a hitch,
+with drawings and a strength report. A third agent scored both without being told which was which.
+
+| | text-to-cad | gusset |
+|---|---|---|
+| Score, out of 100 | 95 | 91 |
+| Cost | $5.76 | $11.59 |
+| Time | 22 min | 38 min |
+
+Both designs held under loads that neither agent had seen. With one run of each, the scores are too close to call, but text-to-cad was cheaper and quicker. Models
+already know Python, and they have to learn gusset's language as they go. What gusset gives in return is a design that a person can read and check.
 
 ## Limitations
 

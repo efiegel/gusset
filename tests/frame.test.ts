@@ -10,7 +10,8 @@ import { build, fromFiles, moved, openDesign, readPose } from "../src/design.ts"
 import { stock } from "../src/geometry/stock.ts";
 import { readWeldment } from "../src/language/weldment.ts";
 import { briefs } from "../src/review/brief.ts";
-import { against } from "../src/review/against.ts";
+import { against, turned } from "../src/review/against.ts";
+import { filled } from "../src/review/report.ts";
 import { review } from "../src/review/review.ts";
 import { stress } from "../src/fem/stress.ts";
 
@@ -163,6 +164,24 @@ test("A bent tube as a beam: a quarter circle, by Castigliano", async () => {
   near((await stress(folder)).solve().moves() / Math.hypot(down, aside), 1, 0.01, "how far the tip moves");
 });
 
+test("A part can be loaded by its own weight, on top of the weight that always counts", async () => {
+  const sags = async (rest: string) =>
+    (
+      await stress(
+        folderOf({
+          "main.part": `part "Bar"\nmaterial "mild steel"\nb = extrude(rect(20, 20) on yz, 500)`,
+          "a.fem": `fem "Bar"\nidealize main as beam\nsupport main at [0, 0, 0]: fixed\n${rest}\ncheck moves() < 1 m`,
+        }),
+      )
+    )
+      .solve()
+      .moves();
+  const one = await sags(`case "Still"`);
+  near((await sags(`let g = 3\ncase "Bump"\n  load main: (g - 1) * weight down`)) / one, 3, 1e-6, "3 g");
+  near((await sags(`case "Corner"\n  load main: weight down, 1.5 * weight toward y`)) / one, 2.5, 1e-6, "2 g down and 1.5 g aside");
+  await assert.rejects(sags(`case "Tip"\n  load main at [500, 0, 0]: weight down`), /all through it/);
+});
+
 test("A frame's pieces join where they touch, a narrower name wins, and a pure twist adds up", async () => {
   const folder = folderOf({
     "main.weld": `weldment "Tee"\nmaterial "mild steel"
@@ -248,6 +267,47 @@ test("Beside an earlier copy: what grew, which limits moved, and which questions
   );
   assert.deepEqual([r.gone, r.asked, r.decided], [["Which wall?"], [], [{ what: "The long wall", by: "Sam", why: "" }]]);
   assert.deepEqual(r.sizes, [{ name: "long", was: 400, now: 800, length: true }]);
+});
+
+test("What a change broke, what it moved, and a hand check that a typed number kept from moving", async () => {
+  const shelf = (load: number) =>
+      review(
+        openDesign(
+          folderOf({
+            "main.part": `part "Shelf"\nmaterial "mild steel"\nb = extrude(rect(20, 20) on yz, 500)`,
+            "sums.calc": `calc "Loads"\nlet load = ${load} N\ncheck 1000 N / load > 2\ncheck 200 MPa / (50 N m / (20 mm)^3 * 6) > 2 "Typed in, from when it was 100 N"`,
+            "a.fem": `fem "Shelf"\nidealize main as beam\nsupport main at [0, 0, 0]: fixed\ncase "Books"\n  load main at [500, 0, 0]: sums.load down\ncheck strength() > 1`,
+          }),
+        ),
+      ),
+    [light, heavy] = [await shelf(100), await shelf(900)],
+    r = turned(light, heavy),
+    says = (l: { now: { text: string; says: string } }[]) => l.map((m) => [m.now.text.split(" >")[0], m.now.says]);
+  assert.deepEqual(says(r.turns), [
+    ["1000 N / load", "fails"],
+    ["strength()", "fails"],
+  ]);
+  assert.deepEqual(says(r.still), [["200 MPa / (50 N m / (20 mm)^3 * 6)", "holds"]]);
+  const none = turned(light, light);
+  assert.deepEqual([none.turns, none.moved], [[], []]);
+});
+
+test("A report's figures come from the design, over a guess too, and a mistake says which line it's on", async () => {
+  const design = openDesign(
+    folderOf({
+      "main.part": `part "Bar"\nmaterial "mild steel"\nb = extrude(rect(20, 20) on yz, 500)`,
+      "sums.calc": `calc "Loads"\nlet push = guess 100..200 N "By hand"\ncheck push < 300 N "What it's for"`,
+    }),
+  );
+  assert.equal(
+    await filled(design, "# Bar\n{weight() as N} and {2 * sums.push}, or {2 * sums.push as kN}\n\n{review}"),
+    "# Bar\n15.4 N and 200 N to 400 N, or 0.2 kN to 0.4 kN\n\n| | Check | Result |\n|---|---|---|\n| holds | 1 part fit together, as drawn |  |\n| holds | What it's for (push < 300 N) | 100 N to 200 N |",
+  );
+  assert.equal(await filled(design, "No figures"), "No figures");
+  await assert.rejects(
+    filled(design, "# Bar\n\n{weight()} {sums.pull}"),
+    (e: Error) => /line 3|sums\.pull/.test(e.message) && (e as { line?: number }).line === 3,
+  );
 });
 
 test("Beside a design in inches, a bare number is in the design's unit", async () => {

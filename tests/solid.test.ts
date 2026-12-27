@@ -165,6 +165,21 @@ test("In a hole, a push bears on one side. On a coped end, it's spread over all 
   );
 });
 
+test("Of two holes that one cut makes, a load goes on the one that's near", async () => {
+  const design = fromFiles({
+      "main.part": `part "Link"\nunits in\nmaterial "mild steel"\nb = extrude(rect(8, 2) on xy, 0.5)\nh = cut(extrude(circle(d: 0.5, center: [3, 0]) + circle(d: 0.5, center: [-3, 0]) on xy, 0.5))`,
+    }),
+    folder = mkdtempSync(join(tmpdir(), "gusset-"));
+  writeFileSync(
+    join(folder, "a.stress"),
+    `stress "Link"\npart main\nsupport b.left: fixed\ncase "Pull"\n  load h.sides.near([3, 0, 0]): 100 lb toward x`,
+  );
+  const { cases, body } = await ready({ ...design, folder }, await build(design), "a"),
+    [{ faces }] = cases[0].loads;
+  assert.deepEqual(faces, pick(body.mesh, "h.sides.near([76.2, 0, 0])"));
+  assert.ok(faces.length && faces.length < pick(body.mesh, "h.sides").length);
+});
+
 test("Three pinned corners stop every drift and spin", () => {
   // Square tubes at many angles: a pin that points along the spin it should stop once made one in ten of these look loose
   for (let n = 0; n < 60; n++) {

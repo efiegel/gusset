@@ -54,7 +54,8 @@ check moves() < 0.25 in
 | `connect A to B along: HOW` | Joins them all along, such as a glued or closely screwed edge |
 | `support A at PLACE: rests, grips` | A foot on the floor: it can lift, and friction stops it from sliding. Plain `rests` slides freely. Both only push up: against a wall, make a stand-in for it a block, support that `fixed`, and say `bears`. `fixed`, `pinned` (can turn) and `hold z`, `hold x, y` or `hold turn x` (only those ways) are bolted down: they pull as well as push. `hinge about x` turns only so, and `pinned, slides along z` is a sleeve. `support A: fixed` holds all of it |
 | `case "Name"`, `case "Name" when raised` | Loads that act together. Under it go `load` lines, and any `support` or `connect` that's only there in this case, on top of the rest. A case may be empty: weight and springs are loads |
-| `load A: 200 lb down` | Spread over the part by its volume. Each copy gets all of it, as does each place after `at`. Different parts, and a frame's pieces, share it. Commas join loads: `weight down, 1.5 * weight left` |
+| `load A: 200 lb down` | Spread over the part by its volume. Each copy gets all of it, as does each place after `at`. Different parts, and a frame's pieces, share it. Commas join loads: `200 lb down, 50 lb left` |
+| `load frame: 2 * weight down` | So many times the parts' own weight, on top of the 1 g that already counts: this makes 3 g. Commas join these too: `weight down, 1.5 * weight left` |
 | `load A at PLACE within 6 in: 50 N toward y` | At a place, or spread within a distance of it. `[0, 50, -20] N` says all three at once, and `20 ft lb about z` is a moment |
 | `poses drawn, halfway, raised` | For something that moves: every case that doesn't name its own is judged in each of these. A linkage's forces are often worst folded nearly flat |
 | `gravity off` | Leaves out the parts' own weight, which otherwise counts |
@@ -85,6 +86,7 @@ in a calc sheet, with `solved()`.
     connect rail to leg: turns give                                  a stiffness: let give = guess 2..20 kN m/rad
     connect rail to leg: pinned                                      free to bend, but the first one named can't spin about its own length
     connect top to rail at screw: pinned, slides along y             a slotted screw
+    connect lock to ear_r, ear_l, post at lock.holes: pinned          a loose pin, as a beam of its own: pinned in every hole, so that it bends and shears
     connect top to rail along: bears                                 rests on it: pushes, but never pulls or rubs
 
     connect arm to fork.cheek_*: joint swing                         as the assembly's own joint of that name

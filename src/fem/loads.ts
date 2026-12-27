@@ -164,6 +164,12 @@ export function loaded(
         force = pushOf(s, long);
       return [{ name: s.name, a, b, long, force, way: unit(line), slack: !s.push && long > s.free, bottoms: wrongOf(s, long) === "short" }];
     });
+  /** A part's own weight on its nodes, so many times over each way. */
+  const pulled = (p: Part, times: Point): [number, number[]][] => {
+    const w = (p.grams / 1000) * 9.80665,
+      all = total(p);
+    return p.ids.map((i) => [i, [...times.map((g) => (g * w * share[i]) / all), 0, 0, 0]]);
+  };
   const gravity = up.map((v) => -v),
     cases = spec.cases.map((c, k) => {
       const held = new Map<number, [number, number]>(),
@@ -176,12 +182,7 @@ export function loaded(
       const floor = grounds.filter((g) => holding(g.on, k));
       for (const g of floor) for (let d = 0; d < 6; d++) held.set(g.ends[1] * 6 + d, [g.ends[1], d]);
       if (!held.size) throw new Fault(c.line, `Nothing holds the design in "${c.name}". Add a support.`);
-      if (spec.gravity)
-        for (const p of parts.values()) {
-          const w = (p.grams / 1000) * 9.80665,
-            all = total(p);
-          for (const i of p.ids) loads.push([i, [...gravity.map((g) => (g * w * share[i]) / all), 0, 0, 0], true]);
-        }
+      if (spec.gravity) for (const p of parts.values()) loads.push(...pulled(p, gravity).map(([i, f]): OnNode => [i, f, true]));
       for (const s of springs)
         if (s.force)
           for (const { end, by } of [
@@ -194,6 +195,10 @@ export function loaded(
           }
       for (const o of pushes)
         if (o.k === k) {
+          if (o.l.weights) {
+            for (const p of o.ps) loads.push(...pulled(p, o.l.weights).map(([i, f]): OnNode => [i, f]));
+            continue;
+          }
           if (!o.at) {
             const all = o.ps.reduce((s, p) => s + total(p), 0);
             for (const p of o.ps) for (const i of p.ids) loads.push([i, [...o.l.force!.map((f) => (f * share[i]) / all), 0, 0, 0]]);

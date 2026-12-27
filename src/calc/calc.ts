@@ -90,14 +90,23 @@ export type Book = { guesses: Param[]; at: (end: (guess: string) => End | undefi
  * Opens a sheet and those that it reads. `from` are the sheets that are waiting for this one. For a structural model (`bare`), what comes out of a structural model
  * itself is left out.
  */
-export async function open(folder: string, name: string, built?: Built, from: string[] = [], bare = false, kind = "calc"): Promise<Book> {
-  const file = parse(read(folder, `${name}.${kind}`));
+export async function open(
+  folder: string,
+  name: string,
+  built?: Built,
+  from: string[] = [],
+  bare = false,
+  kind = "calc",
+  text = read(folder, `${name}.${kind}`),
+): Promise<Book> {
+  const file = parse(text);
   if (file.kind !== kind) throw new Fault(1, `Start with: ${kind} "${kind === "calc" ? "What it works out" : "What it has to do"}"`);
   if (!built && (entryOf(folder) || ENTRIES.some((f) => existsSync(fileOf(folder, f))))) built = await build(openDesign(folder));
   const inches = file.says ? file.units === "in" : !!built?.inches,
     rules = handbook(folder),
     on = built && (await measures(built)),
-    studies = !bare && calls(file).has("solved") && built ? await solved(folder) : undefined;
+    studies = !bare && calls(file).has("solved") && built ? await solved(folder) : undefined,
+    tested = !bare && built ? await peaks(folder, file, built) : undefined;
   const rides = built ? await ridden(folder, file) : new Map<string, Motion>(),
     scenes = bare ? new Map() : await posed(folder, file),
     others = await sheets(folder, file, built, kind === "calc" ? [...from, name] : [], bare),
@@ -105,7 +114,7 @@ export async function open(folder: string, name: string, built?: Built, from: st
       const sums = new Sums(rules, others.at(end));
       const counts = file.says ? file.units : built?.units;
       sums.bare = counts ? unit(counts, 0).n : undefined;
-      return worked(file, folder, name, sums, built, on, bare ? "later" : studies, inches, scenes, rides, (p) => {
+      return worked(file, folder, name, sums, built, on, bare ? "later" : studies, tested, inches, scenes, rides, (p) => {
         note?.(p);
         return end(p.name);
       });
@@ -162,7 +171,7 @@ const calls = (file: File) =>
   new Set([...trees(file.statements)].flatMap((t) => (t.is === "call" && t.of.is === "name" ? [t.of.value] : [])));
 
 /** One sheet from the same one worked out at every end of its guesses. */
-function together(all: Sheet[], guesses: string[], name: string): Sheet {
+export function together(all: Sheet[], guesses: string[], name: string): Sheet {
   const [first] = all,
     last = all.at(-1)!;
   if (all.length === 1) return first;
@@ -274,6 +283,7 @@ function worked(
   built: Built | undefined,
   on: Measures | undefined,
   studies: Answer[] | "later" | undefined,
+  tested: Peaks | undefined,
   inches: boolean,
   scenes: Map<string, Scene[]>,
   rides: Map<string, Motion>,
@@ -295,10 +305,10 @@ function worked(
               : is(v, "later")
                 ? "later"
                 : `${show(v.from, undefined, inches)} to ${show(v.to, undefined, inches)}`;
-  if (built) sums.more = design(built, on!, folder, sums, studies, rides);
+  if (built) sums.more = design(built, on!, folder, sums, studies, tested, rides);
   else
     sums.more = (t) =>
-      t.is === "call" && t.of.is === "name" && [...MEASURES, "mass", "solved"].includes(t.of.value)
+      t.is === "call" && t.of.is === "name" && [...MEASURES, "mass", "solved", "tested"].includes(t.of.value)
         ? no(t.line, `${t.of.value}() needs a design to measure, and ${folder} has none yet.`)
         : t.is === "call" && t.of.is === "name"
           ? table(t, folder)
@@ -424,6 +434,7 @@ function worked(
             scene.built,
             scene.on,
             studies,
+            tested,
             inches,
             scenes,
             rides,
@@ -516,6 +527,23 @@ const solved = async (folder: string): Promise<Answer[]> => {
   for (const name of models(folder)) out.push(...(await answers(folder, name)));
   return out;
 };
+/** What the solid tests found, by name: the least that each holds, and the highest that its stress peaks. */
+type Peaks = Map<string, { factor: number; stress: number }>;
+async function peaks(folder: string, file: File, built: Built): Promise<Peaks> {
+  const out: Peaks = new Map();
+  for (const t of trees(file.statements))
+    if (t.is === "call" && t.of.is === "name" && t.of.value === "tested") {
+      const name = t.given[0] ? path(t.given[0], () => NaN) : no(t.line, "Say which, as in: tested(hinge).factor, for hinge.stress");
+      if (out.has(name)) continue;
+      const { solve } = await import("../fem/solid.ts"),
+        { verdicts, look } = await solve(openDesign(folder), built, name);
+      out.set(name, {
+        factor: Math.min(...verdicts.filter((v) => v.kind === "strength").map((v) => v.factor)),
+        stress: Math.max(...look.found.map((f) => f.upTo)),
+      });
+    }
+  return out;
+}
 /** What only a real design can say: its points, sizes, weights, cuts, and what its structural models found. */
 function design(
   built: Built,
@@ -523,6 +551,7 @@ function design(
   folder: string,
   sums: Sums,
   studies: Answer[] | "later" | undefined,
+  tested: Peaks | undefined,
   rides: Map<string, Motion>,
 ) {
   const mm = (n: number): Quantity => ({ is: "amount", n: n * MM, dim: LENGTH }),
@@ -631,6 +660,11 @@ function design(
     if (f === "material" && given[0]?.is !== "text") {
       const [body] = list(given[0]);
       return table(t, folder, body.material ?? no(t.line, `${body.name} has no material.`), body.part.about.properties);
+    }
+    if (f === "tested") {
+      const got = tested?.get(path(given[0], number));
+      if (!got) throw new Later(t.line, "It comes out of a solid test, so an analysis can't take its loads from it.");
+      return several({ factor: plain(got.factor), stress: of(got.stress, "MPa") });
     }
     if (f === "solved") {
       if (studies === "later")
