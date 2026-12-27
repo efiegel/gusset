@@ -41,7 +41,7 @@ Hand over
 Exit codes: 0 fine, 2 something fails, 1 the command couldn't run.`;
 
 export const FILES: Record<string, string> = {
-  fem: "./fem.js",
+  fem: "./fem.ts",
   need: "./need.ts",
   new: "./new.ts",
   guide: "./guide.ts",
@@ -53,10 +53,10 @@ export const FILES: Record<string, string> = {
   parts: "./parts.ts",
   review: "./review.ts",
   stress: "./stress.ts",
-  find: "./find.js",
-  view: "../view/view.js",
-  render: "../view/render.js",
-  drawing: "../drawing/drawing.js",
+  find: "./find.ts",
+  view: "../view/view.ts",
+  render: "../view/render.ts",
+  drawing: "../drawing/drawing.ts",
 };
 
 /** With GUSSET_LOG=file, notes each command there, how long it took and why it couldn't run: to see where an agent's time goes. */

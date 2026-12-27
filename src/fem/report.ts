@@ -1,16 +1,27 @@
-// What a structural model says, short: first whether it holds, then what's thinnest, then what to look at. The detail of each case is in commands/fem.js.
+// What a structural model says, short: first whether it holds, then what's thinnest, then what to look at. The detail of each case is in commands/fem.ts.
 import { show, type Dim, type Quantity } from "../language/units.ts";
-import { MORE } from "./stress.js";
+import type { Point } from "../language/shapes.ts";
+import type { JointFares } from "./results.ts";
+import { MORE, type Checked, type Model, type Study, type Verdict } from "./stress.ts";
 
-type Any = any;
 type Row = { name: string; factor: number; why: string; case: string; pose: string; label: string; stress: number; grams: number };
+/** How amounts are written, in the units that a design reports in. */
+export type Units = {
+  inch: boolean;
+  /** All of these take mm, N, N mm and MPa. */ len: (v: number) => string;
+  force: (v: number) => string;
+  weigh: (v: number) => string;
+  turn: (v: number) => string;
+  press: (v: number) => string;
+  at: (p: Point) => string;
+  num: (v: number, kind: "force" | "turn") => number;
+};
 /** One pose of a model, solved at every end of its guesses, as plain data that a worker thread can hand over. */
-const bare = ({ m: _, ...c }: Any) => c;
 export type Digest = {
   pose: string;
   cases: string[];
   only?: number;
-  verdicts: Any[];
+  verdicts: Verdict[];
   runs: number;
   parts: Row[];
   /** Joints that something has to move: what holds each, or what it would take. */ held: {
@@ -39,16 +50,16 @@ export type Digest = {
     notes: string[];
   };
 };
-function about(model: Any): Digest["model"] {
+function about(model: Model): Digest["model"] {
   const m = model.ready;
   return {
     title: m.spec.title,
     inch: model.inch,
     guesses: [...model.params.values()]
-      .filter((p: Any) => p.guess)
-      .map(({ name, text, file, note = "", varies }: Any) => ({ name, text, file, note, varies: !!varies })),
-    kinds: Object.fromEntries([...m.parts.values()].map((p: Any) => [p.name, p.kind])),
-    checks: m.spec.checks.map(({ kind, part }: Any) => ({ kind, part })),
+      .filter((p) => p.guess)
+      .map(({ name, text, file, note, varies }) => ({ name, text, file, note, varies })),
+    kinds: Object.fromEntries([...m.parts.values()].map((p) => [p.name, p.kind])),
+    checks: m.spec.checks.map(({ kind, part }) => ({ kind, part })),
     allowance: m.spec.allowance.list,
     warnings: m.warnings,
     unjudged: m.unjudged,
@@ -64,7 +75,7 @@ const SI: Record<string, [per: number, dim: Dim]> = {
   weight: [1, [1, 1, -2, 0]],
 };
 /** What a check came to, in words. In a model, N, mm and MPa. */
-export function measured(c: Any, v: number, inches: boolean): string {
+export function measured(c: Pick<Checked, "kind" | "scale" | "turns">, v: number, inches: boolean): string {
   if (c.kind in MORE) return c.scale ? (v * c.scale.n).toFixed(2) : v.toFixed(2);
   if (!Number.isFinite(v)) return "tips over";
   if (c.kind === "frequency") return `${+v.toPrecision(3)} Hz`;
@@ -79,8 +90,8 @@ export function measured(c: Any, v: number, inches: boolean): string {
 const WHY: Record<string, string> = { buckling: "bows out", rolling: "twists and rolls over" };
 
 /** `only` is for one check, at one place along a joint's travel: then that's all there is to say. */
-export function digest(study: Any, pose: string, only?: number): Digest {
-  const verdicts = study.verdicts().map((v: Any) => ({ ...v, worst: bare(v.worst), best: bare(v.best) }));
+export function digest(study: Study, pose: string, only?: number): Digest {
+  const verdicts = study.verdicts();
   if (only)
     return {
       pose,
@@ -119,26 +130,29 @@ export function digest(study: Any, pose: string, only?: number): Digest {
         continue;
       }
       if (r.gap > 0.005) off.add(r.case);
-      if (r.swings && !swings.length) swings = r.swings.map((s: Any) => ({ hz: s.hz, part: s.part }));
-      for (const [n, p] of Object.entries<Any>(r.parts)) {
+      if (r.swings && !swings.length) swings = r.swings;
+      for (const [n, p] of Object.entries(r.parts)) {
         const was = parts.get(n);
         if (!Number.isFinite(p.factor) || (was && was.factor <= p.factor)) continue;
-        const { grams = 0 } = r.m.parts.get(n).body;
-        parts.set(n, { name: n, factor: p.factor, why: WHY[p.why] ?? "", case: r.case, pose, label, stress: p.stress, grams });
+        const { grams } = r.m.parts.get(n)!.body;
+        parts.set(n, { name: n, factor: p.factor, why: p.why ? WHY[p.why] : "", case: r.case, pose, label, stress: p.stress, grams });
       }
-      for (const h of r.held ?? []) held.push({ ...h, case: r.case });
+      for (const h of r.held) held.push({ ...h, case: r.case });
       for (const f of r.feet) {
         if (f.open) lifts.set(f.part, { who: f.part, case: r.case });
         const need = f.grips && !f.open && f.up > 1e-6 ? f.side / f.up : 0;
         if (need > 0.6 && need > (rubs.get(f.part)?.need ?? 0)) rubs.set(f.part, { who: f.part, need, case: r.case, why: f.note });
       }
-      const huge = r.joints.reduce((a: Any, j: Any) => (Math.hypot(...j.F) > Math.hypot(...(a?.F ?? [0])) ? j : a), undefined);
+      const huge = r.joints.reduce<JointFares | undefined>(
+        (a, j) => (Math.hypot(...j.F) > Math.hypot(...(a?.F ?? [0])) ? j : a),
+        undefined,
+      );
       if (huge && r.applied && Math.hypot(...huge.F) > 10 * r.applied)
         pries.push({ who: `${huge.a} to ${huge.b}`, force: Math.hypot(...huge.F), times: Math.hypot(...huge.F) / r.applied, case: r.case });
     }
   return {
     pose,
-    cases: study.runs[0].result.cases.map((c: Any) => c.case),
+    cases: study.runs[0].result.cases.map((c) => c.case),
     verdicts,
     runs: study.runs.length,
     parts: [...parts.values()],
@@ -149,7 +163,7 @@ export function digest(study: Any, pose: string, only?: number): Digest {
     tips: [...tips.values()],
     off: [...off],
     swings,
-    springs: study.runs[0].result.model.ready.springs.map((s: Any) => ({
+    springs: study.runs[0].result.model.ready.springs.map((s) => ({
       name: s.name,
       force: s.force,
       long: s.long,
@@ -167,7 +181,7 @@ export function merged(all: Digest[]) {
     const each = all.flatMap((d) => d.verdicts.flatMap((v) => (v.line === line ? [{ d, v }] : []))),
       [{ v: first }] = each,
       more = first.kind in MORE || first.kind === "support" || (first.kind === "frequency" && first.from === undefined),
-      deep = (v: Any) => v.worst.ill ?? (more ? -v.worst.value : v.worst.value),
+      deep = (v: Verdict) => v.worst.ill ?? (more ? -v.worst.value : v.worst.value),
       { d, v } = each.reduce((a, b) => (deep(b.v) > deep(a.v) ? b : a)),
       says = each.some((o) => o.v.verdict === "fails") ? "FAILS" : each.some((o) => o.v.verdict === "depends") ? "DEPENDS" : "HOLDS";
     // Where a push changes its way, along a travel
@@ -182,7 +196,7 @@ export function merged(all: Digest[]) {
       v,
       pose: d.pose,
       says,
-      on: [...new Set(each.flatMap((o) => (o.v.verdict === "depends" ? (o.v.on as string[]) : [])))],
+      on: [...new Set(each.flatMap((o) => (o.v.verdict === "depends" ? o.v.on : [])))],
       several: each.length > 1 || !!first.through,
       turns,
     };
@@ -204,7 +218,7 @@ export function grouped(names: string[], most = 12): string {
 }
 
 /** Prints one model over all of its poses. True if anything doesn't hold. */
-export function report(name: string, all: Digest[], u: Any, value: (u: Any, c: Any) => string): boolean {
+export function report(name: string, all: Digest[], u: Units, value: (u: Units, c: Checked) => string): boolean {
   const [{ model: m }] = all,
     say = (text = "") => console.log(text),
     count = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`,
@@ -303,11 +317,11 @@ export function report(name: string, all: Digest[], u: Any, value: (u: Any, c: A
     look.push(
       `PRIES  ${pry.who} carries ${u.force(pry.force)}, ${pry.times.toFixed(0)} times all that's applied: real leverage, or two supports working against each other? ${pry.case}`,
     );
-  const stubby = m.warnings.filter((w: string) => /rough stand-in/.test(w)),
-    rest = m.warnings.filter((w: string) => !stubby.includes(w));
+  const stubby = m.warnings.filter((w) => /rough stand-in/.test(w)),
+    rest = m.warnings.filter((w) => !stubby.includes(w));
   if (stubby.length)
     look.push(
-      `ROUGH  ${grouped(stubby.map((w: string) => w.split(" ")[0]))}: too short for a beam to say much. Test the ones that matter as solids`,
+      `ROUGH  ${grouped(stubby.map((w) => w.split(" ")[0]))}: too short for a beam to say much. Test the ones that matter as solids`,
     );
   for (const w of rest) look.push(`CHECK  ${w}`);
   const pins = new Map<string, string[]>();

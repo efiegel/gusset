@@ -2,6 +2,7 @@ part "Hoist pulley bracket"
 units in
 material "6061-T6"
 made by saw, mill, then drill
+revision "B" "Base 7/16 thick, was 5/16"
 size drop = 1.5 within 1.25..2 "Pin to beam: lets the pulley clear the base, and no more than that"
 size ear = 1/4 within 3/16..3/8 "Each side of the pulley. With the slot, 1 in: the bar that it's cut from"
 size slot = 1/2 "The pulley's hub is 7/16 long, with a washer each side"

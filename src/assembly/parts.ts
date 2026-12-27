@@ -1,7 +1,7 @@
 // What a design is made of: parts to make and the stock that they're cut from, parts to buy, and stand-ins that are neither.
 import type { Body, Built } from "../design.ts";
 import type { Buy } from "../language/assembly.ts";
-import { torque } from "../handbook/bolts.js";
+import { torque } from "../handbook/bolts.ts";
 import { boltsOf, lengthOf, squeezed } from "./bolts.ts";
 import { sawn, stock, type Stock } from "../geometry/stock.ts";
 

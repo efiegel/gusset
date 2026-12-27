@@ -10,7 +10,7 @@ import { calc, proven, type Sheet } from "../src/calc/calc.ts";
 import { handbook } from "../src/calc/rules.ts";
 import { SECTIONS, section } from "../src/language/sections.ts";
 import { edgesOf } from "../src/language/shapes.ts";
-import { figures, filled } from "../src/fem/measure.js";
+import { figures, filled } from "../src/fem/measure.ts";
 
 const sheet = (text: string, more: Record<string, string> = {}): Promise<Sheet> => {
   const folder = mkdtempSync(join(tmpdir(), "gusset-"));
@@ -120,7 +120,7 @@ check arm.deep within 19.9..20.1 mm`,
 });
 
 test("Standard sections weigh what their names say, and twist as their tables do", () => {
-  const cut = (name: string) => figures(filled(edgesOf(section(name)!)));
+  const cut = (name: string) => figures(filled(edgesOf(section(name)!))!);
   // A992's 0.2836 lb/in3. The fillets aren't drawn, so they come out a little light.
   const named = SECTIONS.flatMap((name) => (/^[WC][\d.]+x([\d.]+)$/.exec(name) ? [[name, Number(name.split("x")[1])] as const] : []));
   assert.ok(named.length > 12);

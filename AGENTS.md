@@ -7,7 +7,7 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
 
 # Working on this code
 
-- **The text file is the only source of a design.** Solids are built from it and thrown away. Only the engine knows where a face is: ask it, and never work it out again.
+- **The text file is the only source of a design.** Solids, meshes and drawings are worked out from it, so change the file and make them again. Only the engine knows where a face is: ask it, and never work it out again.
 - **Arrows go one way:** `language` → `geometry` → `assembly` → `design.ts` → `solid`, `calc`, `fem`, `drawing` → `review` → `view` → `commands`. `language` has no engine in
   it, and only `geometry` and `assembly/clash.ts` talk to OpenCascade.
 - **Commands hold no engineering.** They read words, call a function and print. A command ends by returning 0 (fine) or 2 (something fails), or by `quit()` (couldn't run).
@@ -29,7 +29,7 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
 | `src/calc/` | sums with units, for every kind of file: `sums` works them out, `guess` has their ends, `balance` free bodies, `rules` the handbook's formulas, `ride` springs, and `calc` a whole sheet or brief |
 | `handbook/` | formulas, tables, materials and bought parts. A new one needs a source, and a formula also where it holds, and an example that was worked out another way |
 | `src/review/` | the brief, and everything else run at once |
-| `src/handbook/` `drawing/` `view/` `commands/` | as they sound. `view/page.html`, `panel.js`, `scene.js` and `real.js` run in the browser |
+| `src/handbook/` `drawing/` `view/` `commands/` | as they sound. `view/page.html`, `panel.js`, `scene.js` and `real.js` run in the browser, which is why they're the only JavaScript here |
 | `solver/` | Rust: numbers in, numbers out. Its readme says how to build it |
 | `validation/` | how the solid solver was checked: classic cases, 124 real parts, and CalculiX. If you change `src/solid`, run `node validation/known.ts` |
 | `tests/` | textbook answers, published tests, and real designs against what an earlier, separate program said about them. A new case goes in the file whose first line fits it |

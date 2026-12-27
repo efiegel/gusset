@@ -1,6 +1,6 @@
 // Runs everything there is on a design, and gathers what it says for a review.
 import { writeFileSync } from "node:fs";
-import { openDesign } from "../design.ts";
+import { openDesign, stamp, today } from "../design.ts";
 import { review, type Item } from "../review/review.ts";
 import { beside } from "./against.ts";
 import { split, weight } from "./words.ts";
@@ -27,7 +27,7 @@ export default async function run(args: string[]) {
       `${plural(real.length, "part")}, ${weight(
         design,
         real.reduce((s, b) => s + b.grams, 0),
-      )}, ${new Date().toISOString().slice(0, 10)}`,
+      )}, ${today()}, design ${stamp(design)}`,
       `${r.fails ? `${r.fails} FAIL` : `Nothing ${r.unseen.length ? "that was checked " : ""}fails`}${r.unsure ? `, ${r.unsure} UNSURE` : ""}. ${r.unseen.length ? `NOT CHECKED: ${r.unseen.join(" and ")}. ` : ""}${r.asks ? `${plural(r.asks, "question")} still open` : "Nothing is left open"}.`,
     ];
   console.log(`${r.title}: ${head.join("\n")}`);

@@ -4,7 +4,19 @@ import { add, cross, dot, times, type Point } from "../language/shapes.ts";
 
 export type Shape = ShapeHandle;
 let started: Promise<OcctKernel> | undefined;
-export const engine = () => (started ??= OcctKernel.init());
+export const engine = () => (started ??= start());
+/** OpenCascade keeps the `console.log` that it finds as it starts, and prints a page with it for each STEP file. So it gets one that goes quiet. */
+async function start() {
+  const { log } = console;
+  let up = false;
+  console.log = (...words) => void (up || log(...words));
+  try {
+    return await OcctKernel.init();
+  } finally {
+    up = true;
+    console.log = log;
+  }
+}
 
 export const vec = ([x, y, z]: Point) => ({ x, y, z: z ?? 0 });
 export const point = ({ x, y, z }: { x: number; y: number; z: number }): Point => [x, y, z];

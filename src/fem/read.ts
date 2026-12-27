@@ -1,6 +1,7 @@
-// What a structural model's lines mean: parsed statements to the parts, places, forces and limits that model.js works with. In N, mm and MPa.
-import { filler } from "../handbook/fillers.js";
-import { fastener } from "../handbook/bolts.js";
+// What a structural model's lines mean: parsed statements to the parts, places, forces and limits that model.ts works with. In N, mm and MPa.
+import { filler } from "../handbook/fillers.ts";
+import { fastener } from "../handbook/bolts.ts";
+import type { Fastener } from "../assembly/bolts.ts";
 import { path } from "../assembly/measures.ts";
 import { numeric } from "../calc/guess.ts";
 import { alike, combined, plain, show, type Dim, type Quantity } from "../language/units.ts";
@@ -35,7 +36,7 @@ export const standing = (file: File): string[] => {
   return [...new Set([...(own.length ? own : bare || !more.length ? ["drawn"] : []), ...more])];
 };
 
-type Support = {
+export type Support = {
   parts: string[];
   places?: Place[];
   holds: number[];
@@ -46,7 +47,54 @@ type Support = {
   note: string;
   line: number;
 };
-type Load = { parts: string[]; place?: Place; within: number; note: string; line: number; force?: Point; moment?: Point };
+export type Load = { parts: string[]; place?: Place; within: number; note: string; line: number; force?: Point; moment?: Point };
+
+/** What a part is to stand for. */
+export type Idea = { parts: string[]; kind: string; pieces: number; size?: number; grain?: string; line: number };
+export type Connect = {
+  a: string[];
+  b: string[];
+  along: boolean;
+  places: Place[] | null;
+  note: string;
+  line: number;
+  /** How stiff it is against turning, in N mm/rad. */ turns: number;
+  slides: Point[];
+  /** Join only the pairs that really meet. */ meet: boolean;
+  bears: boolean;
+  push?: Point;
+  pinned: boolean;
+  hinge?: Point;
+  joint?: string;
+  pin?: string;
+  bolted: boolean;
+  welded: boolean;
+  bolt?: Fastener & { way?: Point; text: string };
+  component?: { name: string; way: Point };
+  weld?: { text: string; leg: number; strength: number; category?: number };
+  /** The one case that it's in. */ on?: number;
+};
+/** One end of a distance that a check asks about. */
+type Between = { part: string; place: Place };
+export type Check = {
+  kind: string;
+  text: string;
+  line: number;
+  why: string;
+  when?: string;
+  through?: string;
+  /** What the measure is multiplied by. */ scale?: { n: number; dim: Dim };
+  part?: string;
+  limit: number;
+  /** The low end of a band. */ from?: number;
+  between?: Between[];
+  /** Where those ends are on the parts. */ ends?: { part: string; at: Point }[];
+  way?: Point;
+  joint?: string;
+  turns?: boolean;
+  place?: Place;
+  spots?: Point[];
+};
 
 /** A direction, of length 1. */
 export const toward = (sums: Sums, t: Tree): Point => {
@@ -76,12 +124,12 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
   const spec = {
     title: file.title,
     materials: {} as Record<string, Record<string, number>>,
-    ideas: [] as { parts: string[]; kind: string; pieces: number; size?: number; grain?: string; line: number }[],
+    ideas: [] as Idea[],
     ignore: [] as { parts: string[]; note: string; line: number }[],
-    connects: [] as ReturnType<typeof connect>[],
+    connects: [] as Connect[],
     supports: [] as Support[],
-    cases: [] as { name: string; line: number; loads: Load[]; supports: Support[]; connects: ReturnType<typeof connect>[] }[],
-    checks: [] as Record<string, any>[],
+    cases: [] as { name: string; line: number; loads: Load[]; supports: Support[]; connects: Connect[] }[],
+    checks: [] as Check[],
     allowance: { list: [] as { of: string[] | null; share: number; note: string; line: number; used?: boolean }[] } as {
       list: { of: string[] | null; share: number; note: string; line: number; used?: boolean }[];
       fatigue?: number;
@@ -124,28 +172,21 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
   };
 
   // ---------- How things are joined and held ----------
-  function connect({ a, b, along, at, how, why, line }: Extract<Statement, { is: "connect" }>) {
-    const c = {
+  function connect({ a, b, along, at, how, why, line }: Extract<Statement, { is: "connect" }>): Connect {
+    const c: Connect = {
       a: parts(a),
       b: parts(b),
       along,
       places: at?.map((t) => place(t, [...parts(a), ...parts(b)])) ?? null,
       note: why,
       line,
-      turns: Infinity as number,
-      slides: [] as Point[],
+      turns: Infinity,
+      slides: [],
       meet: false,
       bears: false,
-      push: undefined as Point | undefined,
       pinned: false,
-      hinge: undefined as Point | undefined,
-      joint: undefined as string | undefined,
-      pin: undefined as string | undefined,
       bolted: false,
       welded: false,
-      bolt: undefined as any,
-      component: undefined as { name: string; way: Point } | undefined,
-      weld: undefined as { text: string; leg: number; strength: number; category?: number } | undefined,
     };
     c.meet = [...c.a, ...c.b].some((n) => n.includes("*")) || (!b.length && !at); // join only the pairs that really meet
     if (!b.length) c.b = c.a; // a part's own pieces, to each other
@@ -173,13 +214,14 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
       else if (word === "pin") c.pin = h.text;
       else if (word === "welded") c.welded = true;
       else if (word === "bolt") {
-        const f =
-          fastener(h.text) ??
-          no(
-            line,
-            `I don't know the bolt "${h.text}". Write "M8 8.8", "3/8-16 grade 5", "#10-24 grade 2", or a plain "0.5 in" for a smooth pin.`,
-          );
-        c.bolt = { ...f, way: h.along && way(h.along), ...(h.named?.strength && { strength: stress(h.named.strength) }), text: h.text };
+        const name = h.text!,
+          f =
+            fastener(name) ??
+            no(
+              line,
+              `I don't know the bolt "${name}". Write "M8 8.8", "3/8-16 grade 5", "#10-24 grade 2", or a plain "0.5 in" for a smooth pin.`,
+            );
+        c.bolt = { ...f, way: h.along && way(h.along), ...(h.named?.strength && { strength: stress(h.named.strength) }), text: name };
       } else if (word === "component")
         c.component = { name: h.text!, way: way(h.along ?? no(line, `Say which way its middle runs: component "${h.text}" along x`)) };
       else if (word === "weld") c.weld = { text: written(h.value!), leg: size(h.value!), strength: filler(h.text ?? "E70", line) };
@@ -261,7 +303,7 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
   };
   const FACTORS = ["strength", "breaking", "bolts", "clamped", "welds", "components", "fatigue"],
     MEASURES = [...FACTORS, "moves", "hold", "support", "frequency", "weight"];
-  function check(s: Extract<Statement, { is: "check" }>) {
+  function check(s: Extract<Statement, { is: "check" }>): Check {
     const { line, text } = s;
     let t = s.value,
       scale: Quantity | undefined;
@@ -316,7 +358,8 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
       );
       if (given.length > 2 && ends.some(Boolean))
         no(line, "moves() takes parts, or one place, or two places: moves(rail at P, bunk at top, along: z)");
-      if (ends.length && ends.every(Boolean)) return { ...base, between: ends, way: opt.along && way(opt.along), limit };
+      const both = ends.flatMap((e) => e ?? []);
+      if (both.length && both.length === ends.length) return { ...base, between: both, way: opt.along && way(opt.along), limit };
       return { ...base, part: given.length ? parts(given).join(", ") : undefined, way: opt.along && way(opt.along), limit };
     }
     if (kind === "hold") {

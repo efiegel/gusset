@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { calc } from "../src/calc/calc.ts";
 import { build, fromFiles } from "../src/design.ts";
 import { adrift, loose } from "../src/assembly/clash.ts";
-import { stress } from "../src/fem/stress.js";
+import { stress } from "../src/fem/stress.ts";
 import { wrongOf } from "../src/assembly/springs.ts";
 import { matches } from "../src/language/names.ts";
 import { judge } from "../src/review/brief.ts";
@@ -147,7 +147,7 @@ test("A load on copies goes on each, a frame's feet each go to their own piece, 
     }),
     m = (await stress(folder)).ready;
   near(
-    m.cases[0].loads.reduce((s: number, [, f]: [number, number[]]) => s + f[2], 0),
+    m.cases[0].loads.reduce((s, [, f]) => s + f[2], 0),
     -200,
     "in all",
   );
@@ -235,7 +235,7 @@ test("Copies turned every way are as strong as each other, whatever the shape of
         })
         .join("\n")}\ncheck strength() > 1`,
     }),
-    [r] = (await stress(folder)).solve().cases,
+    r = (await stress(folder)).solve().stood(),
     all = turns.map((t) => r.parts[`a${t}`].factor);
   for (const f of all) near(f, all[0], "one against the first", 1e-4);
 });
@@ -247,7 +247,7 @@ test("Two flat bars side by side push square to their faces, not from middle to 
       "lip.part": `part "Lip"\nmaterial "A36"\nb = extrude(rect(50, 20, center: [0, 10]) on yz, 400)\nframe at = [0, 0, 0]`,
       "a.fem": `fem "Lip"\ngravity off\nidealize rail, lip as beam\nsupport rail at left, right: fixed\nconnect lip to rail along: bears\ncase "Sat on"\n  support lip at left, right: hold x, y, turn x, turn z\n  load lip: 1000 N down\ncheck strength() > 1`,
     }),
-    [r] = (await stress(folder)).solve().cases;
+    r = (await stress(folder)).solve().stood();
   for (const j of r.joints) assert.ok(Math.abs(j.F[1]) < 1e-6 * Math.max(1, Math.abs(j.F[2])), `${j.F}`);
-  near(Math.abs(r.joints.reduce((s: number, j: any) => s + j.F[2], 0)), 1000, "all of it goes down", 0.01);
+  near(Math.abs(r.joints.reduce((s, j) => s + j.F[2], 0)), 1000, "all of it goes down", 0.01);
 });

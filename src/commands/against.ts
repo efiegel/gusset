@@ -1,9 +1,9 @@
 // A design beside an earlier copy of it: the whole of it first, and then each part's strength if both have a structural model.
 import type { Design } from "../design.ts";
 import { against } from "../review/against.ts";
-import { models } from "../fem/stress.js";
+import { models } from "../fem/stress.ts";
 import { Done } from "./done.ts";
-import fem from "./fem.js";
+import fem from "./fem.ts";
 import { long, weight } from "./words.ts";
 
 export async function beside(design: Design, older: Design, folders: [string, string]) {

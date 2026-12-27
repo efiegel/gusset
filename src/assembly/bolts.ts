@@ -1,6 +1,6 @@
 // What each bolt really goes through, measured from the holes themselves: which parts, how thick, how wide the hole is, and how near an edge.
 import { matches } from "../language/names.ts";
-import { fastener, preload, sold } from "../handbook/bolts.js";
+import { fastener, preload, sold } from "../handbook/bolts.ts";
 import { moved, type Body, type Built } from "../design.ts";
 import { inside } from "./place.ts";
 import { Fault } from "../language/words.ts";

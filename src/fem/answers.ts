@@ -4,12 +4,12 @@ import { hash, load, save } from "../cache.ts";
 import { openDesign } from "../design.ts";
 import { fileOf, folderOf, text } from "../files.ts";
 import type { Point } from "../language/shapes.ts";
-import { aside } from "./aside.js";
+import { aside } from "./aside.ts";
 import { handing, type Handing } from "./handed.ts";
 import { digest, type Digest } from "./report.ts";
-import { scenes, sheetsOf, stress } from "./stress.js";
+import type { Stood } from "./results.ts";
+import { scenes, sheetsOf, stress, type Scene } from "./stress.ts";
 
-type Any = any;
 type Inside = Record<"pull" | "bend" | "twist" | "shear", number>;
 /** One case, at one end of the guesses. In N, mm and MPa. */
 export type Answer = {
@@ -34,7 +34,6 @@ const solver = () =>
 
 /** One pose of a model, solved: all that any command asks of it but its pictures. */
 export type Kept = { digest: Digest; answers: Answer[]; handing: Handing };
-type Scene = { pose: string; only?: number; at?: string };
 
 /** What the answers hang on, as the name of a file to keep them in. */
 async function key(folder: string, name: string, scene: Scene) {
@@ -59,8 +58,8 @@ export async function solved(folder: string, name: string, { pose, only, at }: S
   if (had) return JSON.parse(had.toString(), (_, v) => (v === "∞" ? Infinity : v));
   const study = (await stress(folder, name, { pose, only })).study(),
     got: Kept = {
-      digest: digest(study, at ?? pose, only),
-      answers: only ? [] : study.runs.flatMap(({ result }: Any) => result.cases.filter((c: Any) => !c.tips).map(answer)),
+      digest: digest(study, at ?? pose ?? "drawn", only),
+      answers: only ? [] : study.runs.flatMap(({ result }) => result.cases.flatMap((c) => (c.tips ? [] : [answer(c)]))),
       handing: only ? { parts: {}, cases: [], limits: [] } : handing(study),
     };
   save(
@@ -85,17 +84,17 @@ export async function everywhere(folder: string, name: string): Promise<Kept[]> 
 export const answers = async (folder: string, name: string): Promise<Answer[]> =>
   (await everywhere(folder, name)).flatMap((k) => k.answers);
 
-function answer(c: Any): Answer {
+function answer(c: Stood): Answer {
   const inside: Answer["inside"] = {};
-  c.beams.forEach((s: Inside, i: number) => {
+  c.beams.forEach((s, i) => {
     const most = (inside[c.m.beams[i].part.name] ??= { pull: 0, bend: 0, twist: 0, shear: 0 });
     for (const k of ["pull", "bend", "twist", "shear"] as const) if (Math.abs(s[k]) > Math.abs(most[k])) most[k] = s[k];
   });
   return {
     case: c.case,
-    parts: Object.fromEntries(Object.entries<Any>(c.parts).map(([n, p]) => [n, { factor: p.factor, stress: p.stress, moves: p.moves }])),
+    parts: Object.fromEntries(Object.entries(c.parts).map(([n, p]) => [n, { factor: p.factor, stress: p.stress, moves: p.moves }])),
     inside,
-    joints: c.joints.filter((j: Any) => !j.open).map(({ a, b, at, F, M }: Any) => ({ a, b, at, F, M })),
-    feet: c.feet.filter((f: Any) => !f.open).map(({ part, F, up }: Any) => ({ part, F, up })),
+    joints: c.joints.filter((j) => !j.open).map(({ a, b, at, F, M }) => ({ a, b, at, F, M })),
+    feet: c.feet.filter((f) => !f.open).map(({ part, F, up }) => ({ part, F, up })),
   };
 }

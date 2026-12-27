@@ -23,7 +23,7 @@ const WAYS = [
 export async function mesher({ name, brep, faces }: Part): Promise<Mesher> {
   const shape = new TextEncoder().encode(brep);
   let child: ChildProcess | undefined;
-  const ask = (what: object, seconds = 60): Promise<any> =>
+  const ask = <T>(what: object, seconds = 60): Promise<T> =>
     new Promise((done, fail) => {
       const end = (f: () => void) => {
         clearTimeout(timer);
@@ -38,7 +38,9 @@ export async function mesher({ name, brep, faces }: Part): Promise<Mesher> {
           }),
         seconds * 1000,
       );
-      child!.once("message", (m: any) => end(() => (m.failed ? fail(Error(m.failed.replace(/^gmsh\w+: /, ""))) : done(m.ok))));
+      child!.once("message", (m: { ok: T; failed?: string }) =>
+        end(() => (m.failed ? fail(Error(m.failed.replace(/^gmsh\w+: /, ""))) : done(m.ok))),
+      );
       child!.once("exit", () =>
         end(() => {
           child = undefined;
@@ -52,7 +54,7 @@ export async function mesher({ name, brep, faces }: Part): Promise<Mesher> {
     child = undefined;
   };
   const open = async () => {
-    child = fork(new URL(import.meta.url.endsWith(".ts") ? "mesher.ts" : "mesher.js", import.meta.url), {
+    child = fork(new URL("mesher.ts", import.meta.url), {
       serialization: "advanced",
       stdio: ["ignore", "ignore", "ignore", "ipc"],
     });

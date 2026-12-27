@@ -1,129 +1,162 @@
 # gusset
 
-**Mechanical engineering in plain text.** Take a design from its first sums to its shop drawings in one folder of small text files: hand calculations, 3D parts and assemblies, mechanisms, stress
-analysis, reviews and drawings, all reading the same numbers. Built for engineers, and for agents that work at a command line.
+A command-line toolkit for mechanical engineering. A design is represented as folder of text files, and gusset builds the 3D model, runs the hand calculations and the stress analysis, checks it all
+against the requirements, and makes the drawings. It's written for engineers, and for AI agents that work at a command line.
 
 | | | |
 |---|---|---|
-| ![A sawmill with a log on it](docs/sawmill.jpg) | ![A go-kart, with a figure where the driver sits](docs/kart.jpg) | ![A blanket chest, half open on its gas struts](docs/chest.jpg) |
-| A bandsaw mill of 389 parts, by a team of agents | A go-kart, with a bent tube frame and steering that turns | A blanket chest, whose lid stays where you leave it |
-| ![A woodworking bench with a leg vise](docs/workbench.jpg) | ![A jib crane](docs/crane.jpg) | ![A lunar lander's leg](docs/lander.jpg) |
-| [A bench](examples/workbench) that stands still under a plane | [A half-ton jib crane](examples/crane), from standard sections | [A lander's leg](examples/lander-leg) that folds, and crushes as it lands |
+| ![A bandsaw mill with a log on it](docs/sawmill.jpg) | ![A go-kart, with a figure where the driver sits](docs/kart.jpg) | ![A blanket chest, half open on its gas struts](docs/chest.jpg) |
+| Bandsaw mill, 389 parts | Go-kart with a bent tube frame and working steering | Blanket chest with a lid on gas struts |
+| ![A woodworking bench with a leg vise](docs/workbench.jpg) | ![A jib crane](docs/crane.jpg) | ![One leg of a lunar lander](docs/lander.jpg) |
+| [Workbench](examples/workbench) with a leg vise | [Half-ton jib crane](examples/crane) | [Lunar lander leg](examples/lander-leg), after Apollo's |
 
-Agents designed all of these with gusset, with a person steering, and gusset drew the pictures. The top three aren't kept here.
+AI agents designed all six with gusset, with a person directing them. The lander leg isn't an original design: it was made from NASA's requirements for the Apollo lunar module, to see
+[how close it would come to the real one](examples/lander-leg/README.md). The bottom three are in `examples/`. The top three aren't in this repository.
 
-## One small part, start to finish
+## Features
 
-A bracket that hangs a pulley under a beam. This is most of [its file](examples/bracket/main.part), as it was at first. A size has its reason beside it, and its range if it may change:
+- **3D modeling:** parts, weldments and assemblies, with joints, linkages and springs that move. Clash and bolt fit checks, over the whole travel of a joint.
+- **Hand calculations:** calculations with units, free bodies that must balance, and a handbook of formulas, materials, bolts and bearings with their sources.
+- **Structural analysis:** the whole design as beams, plates and joints, with contact, buckling, natural frequencies, fatigue, bolts and welds.
+- **Solid FEA:** the stress in a single part, on a mesh that's refined until the peak settles. If it doesn't, it says so.
+- **What-if:** rerun anything with another size, or ask what size is needed to pass.
+- **Design review:** every check against the requirements in one report, with what was assumed and what's still open.
+- **Output:** PDF drawings, cut lists, bills of materials, renders, an interactive 3D page, STEP, STL and DXF.
+
+## Install
+
+You need [Node.js](https://nodejs.org) 22.18 or later. Clone this repository, and in its folder run:
+
+```sh
+npm install
+npm link      # puts the gusset command on your path
+```
+
+There's nothing to compile.
+
+## Quick start
+
+```sh
+gusset new shelf               # make a small design to start from
+gusset review shelf            # run every check on it
+gusset view shelf shelf.html   # make a 3D page of it, to open in a browser
+gusset drawing shelf shelf.pdf # make its drawings
+```
+
+Change the files in `shelf/` and run them again. `gusset guide` explains how to write each kind of file, and `gusset help` lists every command.
+
+**To use it with an AI agent,** start a session in this folder, or anywhere once it's linked, and say: *"Run `gusset guide`, then design me a ..."*
+
+## Example
+
+[`examples/bracket`](examples/bracket) is an aluminum bracket that hangs a pulley from a beam. Run these commands from the repository's folder.
+
+**1. Model the part.** Dimensions have names, and can have an allowed range and a reason. This is some of [`main.part`](examples/bracket/main.part):
 
 ```
-part "Hoist pulley bracket"
-units in
-material "6061-T6"
 size drop = 1.5 within 1.25..2 "Pin to beam: lets the pulley clear the base, and no more than that"
-size ear = 1/4 within 3/16..3/8 "Each side of the pulley. With the slot, 1 in: the bar that it's cut from"
-size thick = 5/16 within 1/4..1/2 "Bent from the bolts to the ears"
+size thick = 7/16 within 1/4..1/2 "Bent from the bolts to the ears. At 5/16 the corners there held only 2.2 times the load"
 
 base = extrude(rect(apart + 1, 2 * ear + slot, corner: 1/8) on xy, -thick)
 bore = hole(ears.front, at: [0, -drop], d: bolt_d + 0.0035)
-soft = fillet(edges(ears.sides, base.bottom, concave), 1/8)
-frame pulley = [0, 0, -drop] along y
 ```
 
-**By hand first.** [A calc sheet](examples/bracket/sums.calc) takes its sizes from the part. The rope goes up, over the pulley and off to the side, so the pin carries nearly twice the load. What nobody
-has measured is a guess, and both of its ends are tried:
+**2. Check it by hand.** [`sums.calc`](examples/bracket/sums.calc) works out the load on the pin, the ears and the bolts. How hard someone jerks the rope isn't known, so it's a range, and every result is worked out
+at both ends of it:
 
 ```
+let load = 100 lb "A kayak and its straps"
 let jerk = guess 1.5..2 "How much a pull by hand snatches it"
-let down = rope * (1 + cos(lead))
-body bracket "Cut free at the heads of its two bolts"
-  force pull = [side, 0, -down] at pulley
-  unknown near at seats[0] along x, z
-  unknown far at seats[1] along z
 check ear_safe.shears_out > 4 "It hangs over people's heads"
 ```
 
-    $ gusset calc bracket
-    CHECK ear_safe.shears_out > 4: HOLDS (25.09 to 33.46)
+```console
+$ gusset calc examples/bracket
+  CHECK ear_safe.shears_out > 4: HOLDS (25.09 to 33.46)   "It hangs over people's heads"
+  ...
+```
 
-**Then its real shape.** The sums pass easily. The stress test takes the same loads from the sheet, and it doesn't: the stress peaks where the ears meet the base, which no sum had looked at.
+**3. Run the FEA.** The base was 5/16 in thick at first. That passed every hand calculation, but not the stress analysis, which finds a peak in the corner between the ears and the base:
 
-    $ gusset stress bracket
-    FAILS  strength() > 3: 2.20
+```console
+$ gusset stress examples/bracket --set thick=5/16
+FAILS  strength() > 3: 2.20, in "Pulled hardest, off to the side, sums.jerk 2"
+```
 
 ![Stress in the bracket, and a close-up of the peak with its mesh](docs/bracket-stress.png)
 
-**So how thick must the base be?**
+**4. Find a thickness that works.** `need` tries the range that the dimension allows. This takes a few minutes.
 
-    $ gusset need bracket shape.stress thick
-    strength() > 3
-      holds from 0.3994 in to 0.5 in. At 0.25 in: 1.64
+```console
+$ gusset need examples/bracket shape.stress thick
+strength() > 3
+  holds from 0.3994 in to 0.5 in. At 0.25 in: 1.64
+```
 
-It's 7/16 now. That one line changed, and the sums, the stress, the review and the drawing follow.
+So `thick` became 7/16. The calculations, the analysis and the drawing all read it from the same line, so nothing else had to change.
 
-    $ gusset drawing bracket bracket.pdf
+**5. Review it, and make the drawing.**
+
+```console
+$ gusset review examples/bracket
+Hoist pulley bracket: 1 part, 0.24 lb, 2026-12-26, design b89706e
+Nothing fails. 2 questions still open.
+  ...
+$ gusset drawing examples/bracket bracket.pdf
+```
 
 ![The bracket's drawing](docs/bracket-drawing.png)
 
-## Start
+There are four more designs to read in [`examples/`](examples): the [crane](examples/crane), the [workbench](examples/workbench), the [lander leg](examples/lander-leg), and a [gear reducer](examples/reducer).
 
-You need Node 22.18 or later. In this folder, once:
+## How it works
 
-    npm install && npm link
+A design is a folder with one file for each part, assembly, calculation or analysis:
 
-Then, anywhere:
+| File | What's in it |
+|---|---|
+| `.part` `.weld` `.asm` | a part, a weldment, an assembly |
+| `.brief` | the requirements, open questions, and decisions made |
+| `.calc` | hand calculations |
+| `.fem` | the structural model: supports, loads, and how parts are joined |
+| `.stress` | the loads on one part, for solid FEA |
+| `.handbook` | your own materials, bought parts and formulas |
 
-    gusset new shelf               a small design to change
-    gusset review shelf            run everything on it: what fails, and what's still open
-    gusset view shelf shelf.html   a page to look it over on
-    gusset guide                   how to write the files
-    gusset help                    every command
+- **Each number is written once.** The other files refer to it, so a change carries through to every result.
+- **Everything else is generated from these files,** so you can keep a design in git and see what changed in a diff. When you release a drawing, add a `revision` line to the part's file. The sheet shows it,
+  along with a short code for the exact version of the design that it was made from.
+- **[OpenCascade](https://dev.opencascade.org) builds the geometry,** and [Gmsh](https://gmsh.info) makes the first mesh for solid FEA.
+- **The solvers are gusset's own,** in Rust and compiled to WebAssembly. Their readmes explain how they work: [structural analysis](src/fem/README.md), [solid FEA](src/solid/README.md), and [the Rust code](solver/README.md).
+- **Scripts can use it too.** The commands are thin, and a TypeScript script can import the same functions. [AGENTS.md](AGENTS.md) is a map of the code.
 
-To have an agent use it, open a session in this folder, or in any folder once it's linked, and say: *run `gusset guide`, then design me a ...*
+## Validation
 
-`examples/` has five designs to read: the [bracket](examples/bracket), the [crane](examples/crane), the [bench](examples/workbench), the [lander's leg](examples/lander-leg), and a
-[gear reducer](examples/reducer) that began as a page of sums.
+- **Textbook cases:** `npm test` checks beams, plates, buckling, bolts, gears, stress concentrations and a NAFEMS benchmark against known answers. It takes a few minutes.
+- **Solid FEA against CalculiX:** 119 parts were solved by both on the same mesh. The stresses differ by at most 0.2% of the peak.
+- **Mesh convergence:** 117 parts were each solved from two starting meshes. 104 reported a settled answer both times, and all of those agree within 5%.
+- **Structural analysis against solid FEA:** most members agree within 5%, and the worst within 11%.
 
-## What's in it
+The solid FEA results, and the parts that it couldn't solve, are in [validation/](validation/README.md). Nothing has been compared with a physical test yet.
 
-- **Parts, welded frames and assemblies** in one small language, with joints, linkages and springs.
-- **Hand sums** with units that must agree and free bodies that must balance, and a small handbook of formulas, materials, bolts and bearings, each with its source.
-- **The whole structure** as beams, plates and joints, with its bolts and welds judged where the design puts them. A few seconds.
-- **The stress in one part's own shape,** on a mesh that gets finer where it matters, until the answer holds still. If it doesn't, it says so.
-- **Fit:** what clashes, along a joint's whole travel too, and whether every bolt suits its hole.
-- **What if:** `--set` tries another size or guess with any command, and `need` asks how big, or how good, it must be.
-- **Review:** a brief says what the design has to do. One command checks everything, and lists what a person still has to answer.
-- **For the shop:** drawings, cut lists, flat patterns, STEP, STL and DXF.
+## Limitations
 
-## Why it's like this
+**gusset isn't for safety-critical use.** Its results are estimates. They rest on loads, joints and materials that someone assumed, on simplified models, and on code that may have mistakes. Don't rely on it alone
+for anything that could hurt someone or cost a lot if it failed. Have a qualified engineer check the design, and test the real thing.
 
-- **Text is the only source.** Solids, meshes and drawings are made from it and thrown away. So nothing goes stale, a change shows in a diff, and an agent can write it.
-- **A number lives in one file,** with its reason, and the others read it from there. A figure that's typed twice is one that will disagree with itself.
-- **Files, and not a program.** Someone who didn't write a file can still read it, line by line. For what the files can't say, a script can call the same functions that the commands do.
-- **What nobody knows is a range.** Both ends are tried, and a check that hangs on a guess says so, where it might have just passed.
-- **Its own solvers,** in a little Rust. They start at once, and they know the design's joints, bolts and guesses. [The structure's](src/fem/README.md) and [the solid part's](src/solid/README.md) each say how they work.
-- **[OpenCascade](https://dev.opencascade.org) for the shapes.** Exact solids are too much to write again. It makes and measures them, and [Gmsh](https://gmsh.info) makes a solid part's first mesh from them.
-- **It stays small.** A formula goes in the handbook, not in the code, and what only one design has needed stays in that design's folder. [What was left out, and what may come next](PLAN.md).
+- The analysis is linear: no large movement, yielding, impact or heat.
+- Fatigue covers beams, shafts and welds.
+- Bolted joints are checked by code rules (AISC, and NDS for wood). Preload, prying and slip aren't solved.
+- Solid FEA is for metal and plastic. Wood can only go in the structural model.
+- Drawings show tolerances where you write them. There's no GD&T and no tolerance stack-up.
+- `review` can only check what's written down. It won't notice a load case that nobody thought of.
+- STEP files can be exported but not imported, so bought parts are modeled by hand.
 
-## How it was checked
-
-- **Against books:** beams, plates, buckling, bolts, gears and stress raisers, in the 160 or so tests that `npm test` runs.
-- **Against CalculiX:** 119 real parts, on the same mesh. The worst stresses differ by 0.2%. And since a rough mesh can fool both, [each part from two starting meshes](validation/README.md).
-- **By use:** agents that had never seen it designed lifts, racks and chests with it. What tripped them was fixed, or is in [the plan](PLAN.md).
-
-## Not for safety-critical use
-
-gusset is for working out ideas, and for finding what's wrong with them early. Its results are estimates. They rest on loads, joints and materials that someone guessed or looked up, on
-simplified models, and on code that may have mistakes. **Don't rely on it alone for anything that could hurt someone or cost a lot if it failed.** Have a
-qualified engineer check it, and test the real thing. As the license says, it comes with no warranty of any kind.
-
-**What it doesn't do:** large movements, yielding, impact, heat, or fatigue beyond beams, shafts and welds. Bolted joints are judged by the usual rules, and not solved with their preload and prying.
-Stress in one part's own shape is for metal and plastic, not wood. And nothing here has been checked against a real part in a test rig.
+[PLAN.md](PLAN.md) has what may come next.
 
 ## License
 
-MIT, for the code here. `npm install` gets two packages with licenses of their own:
+MIT. `npm install` also fetches two packages with licenses of their own:
 
-- OpenCascade, in [`occt-wasm`](https://www.npmjs.com/package/occt-wasm), under the LGPL 2.1 with an exception.
-- Gmsh, in [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm), under the GPL. It runs as a program of its own, and it's optional:
-  `npm install --omit=optional` leaves it out, and everything but `gusset stress` still works.
+- OpenCascade, as [`occt-wasm`](https://www.npmjs.com/package/occt-wasm): LGPL 2.1 with an exception.
+- Gmsh, as [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm): GPL. It runs as a separate program and is optional. `npm install --omit=optional` leaves it out, and
+  everything but `gusset stress` still works.

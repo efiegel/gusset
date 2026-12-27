@@ -1,7 +1,7 @@
 // Draws a solved test as a PNG: the whole part, and a close-up of where the stress peaks, colored from none to the peak.
 import { add, cross, dot, size, times, unit, type Point } from "../language/shapes.ts";
 import type { Look } from "../solid/look.ts";
-import { png } from "./png.js";
+import { png } from "./png.ts";
 
 const RAMP = [
     [44, 72, 140],

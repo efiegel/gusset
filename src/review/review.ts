@@ -7,10 +7,10 @@ import { build, openDesign, sizes, type Built, type Design } from "../design.ts"
 import { inner } from "../files.ts";
 import { calc, calcs } from "../calc/calc.ts";
 import { solids, solve } from "../fem/solid.ts";
-import { aside } from "../fem/aside.js";
+import { aside } from "../fem/aside.ts";
 import { everywhere } from "../fem/answers.ts";
 import { grouped, measured, merged } from "../fem/report.ts";
-import { models } from "../fem/stress.js";
+import { models, type Verdict } from "../fem/stress.ts";
 import { briefs, judge } from "./brief.ts";
 
 /** `asks` is for a person: nothing here can answer it. */
@@ -142,7 +142,9 @@ export async function review(design: Design, files = (_: string) => true): Promi
   const judged = new Set<string>(),
     /** And their shapes: one of a pair, or of several copies, speaks for the rest. An assembly inside this one brings its own. */ shapes =
       new Set<string>();
-  const verdict = (c: Record<string, any>): Item => {
+  const verdict = (
+    c: Pick<Verdict, "kind" | "text" | "scale" | "turns" | "from" | "limit" | "worst" | "on"> & { verdict: string },
+  ): Item => {
     const { where } = c.worst;
     const more = !["moves", "weight", "hold"].includes(c.kind);
     return {

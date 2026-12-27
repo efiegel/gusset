@@ -1,7 +1,7 @@
 // What's looked up by its name: materials, sections, bolts, bought parts, and how much joints give.
-import { fastener, preload, torque } from "../handbook/bolts.js";
-import { shelf } from "../handbook/shelf.js";
-import { figures, filled } from "../fem/measure.js";
+import { fastener, preload, torque } from "../handbook/bolts.ts";
+import { shelf } from "../handbook/shelf.ts";
+import { figures, filled, type Shape } from "../fem/measure.ts";
 import type { Tree } from "../language/parse.ts";
 import { section } from "../language/sections.ts";
 import { edgesOf } from "../language/shapes.ts";
@@ -32,7 +32,7 @@ export function table(t: Call, folder: string, name?: string, own?: Record<strin
       yield: mpa(m.yield),
       ultimate: mpa(m.ultimate),
       endurance: mpa(m.endurance),
-      density: m.density && of(m.density * 1e6, "kg/m3"),
+      density: m.density ? of(m.density * 1e6, "kg/m3") : undefined,
     });
   }
   if (f === "component" || f === "screw") {
@@ -58,15 +58,14 @@ export function table(t: Call, folder: string, name?: string, own?: Record<strin
     return several({ turns: range(row.turns), breaks: range(row.breaks) });
   }
   if (f === "bolt") {
-    const b: any =
-      fastener(word) ?? no(t.line, `I don't know the bolt "${word}". Write it as in bolt("M10 10.9") or bolt("1/2-13 grade 5").`);
+    const b = fastener(word) ?? no(t.line, `I don't know the bolt "${word}". Write it as in bolt("M10 10.9") or bolt("1/2-13 grade 5").`);
     return several({
       d: of(b.d, "mm"),
       area: of(b.pull, "mm2"),
       ultimate: of(b.strength, "MPa"),
-      proof: b.proof && of(b.proof, "MPa"),
-      tight: b.proof && of(preload(b), "N"),
-      torque: b.proof && of(torque(b) / 1000, "N m"),
+      proof: b.proof ? of(b.proof, "MPa") : undefined,
+      tight: b.proof ? of(preload(b), "N") : undefined,
+      torque: b.proof ? of(torque(b) / 1000, "N m") : undefined,
     });
   }
   if (f === "section") {
@@ -76,15 +75,15 @@ export function table(t: Call, folder: string, name?: string, own?: Record<strin
   return undefined;
 }
 /** A cut's figures, as a table of sections gives them. */
-export function sized(c: any): Several {
+export function sized(c: Shape | null | undefined): Several {
   if (!c) return several({});
   const s = figures(c),
     mm = (n: number, k: number): Quantity => ({ is: "amount", n: n * MM ** k, dim: [k, 0, 0, 0] });
-  let [I, I_weak, high, wide] = [s.Iz, s.Iy, ...[0, 1].map((k) => Math.max(...s.rim.map((p: number[]) => Math.abs(p[k]))))];
+  let [I, I_weak, high, wide] = [s.Iz, s.Iy, ...[0, 1].map((k) => Math.max(...s.rim.map((p) => Math.abs(p[k]))))];
   if (Math.abs(c.uv) > 0.01 * Math.max(c.uu, c.vv)) {
     // An angle's figures are about its legs, as every table has them, and not from corner to corner
     const own = filled(c.edges)!,
-      reach = (k: number) => Math.max(...c.edges.flat().map((p: number[]) => Math.abs(p[k] - own.middle[k])));
+      reach = (k: number) => Math.max(...c.edges.flat().map((p) => Math.abs(p[k] - own.middle[k])));
     [I, I_weak, high, wide] = [c.vv, c.uu, reach(1), reach(0)];
   }
   return several({

@@ -1,7 +1,7 @@
 {
   "name": "gusset",
   "version": "1.0.0",
-  "description": "Mechanical engineering in plain text: hand calculations, 3D parts and assemblies, stress analysis and shop drawings",
+  "description": "A command-line toolkit for mechanical engineering: 3D models, hand calculations, stress analysis, design reviews and drawings, all from text files",
   "type": "module",
   "license": "MIT",
   "bin": {

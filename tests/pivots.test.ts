@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stress } from "../src/fem/stress.js";
+import { stress } from "../src/fem/stress.ts";
 
 const near = (got: number, want: number, by: number, what: string) =>
   assert.ok(Math.abs(got - want) <= by * Math.abs(want), `${what}: ${got}, expected ${want}`);
@@ -34,10 +34,10 @@ check bolts() > 2${more}`;
 test("A drawn pin through a fork is found, and judged in shear and bending", async () => {
   const r = await solve({ ...ARM, "a.fem": model("joint swing", "10 kN right") }),
     [bolts] = r.checks(),
-    { joints, held } = r.cases[0];
+    { joints, held } = r.stood();
   // The handbook's own example for its pin rule: 191.6 MPa, and the pin breaks at 625
   near(bolts.value, 625 / 191.6, 0.01, "bending, as the handbook has it");
-  assert.equal(joints.filter((j: { spot: string }) => j.spot === "joint swing").length, 2, "both cheeks carry it");
+  assert.equal(joints.filter((j) => j.spot === "joint swing").length, 2, "both cheeks carry it");
   assert.deepEqual([held[0].name, held[0].says], ["swing", "FREE"]);
 });
 
@@ -68,13 +68,13 @@ test("A slide is held by a force, unless something else holds it", async () => {
   };
   const fem = (prop: string) =>
       `fem "Lift"\nidealize post, sleeve as beam\n${prop}\ngravity off\nconnect sleeve to post at sleeve.high, sleeve.low: joint lift\nsupport post at bottom: fixed\ncase "Hung"\n  load sleeve at sleeve.hook: 1 kN down`,
-    alone = (await solve({ ...files, "a.fem": fem("ignore prop") })).cases[0],
+    alone = (await solve({ ...files, "a.fem": fem("ignore prop") })).stood(),
     propped = (
       await solve({
         ...files,
         "a.fem": fem("idealize prop as beam\nsupport prop at bottom: fixed\nconnect prop to sleeve at sleeve.hook: pinned"),
       })
-    ).cases[0];
+    ).stood();
   assert.equal(alone.held[0].says, "HOLD");
   near(alone.held[0].by, 1000, 0.001, "what a screw would have to give, N");
   // The load hangs 40 mm out, and the two pads are 160 mm apart

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, openDesign } from "../src/design.ts";
 import { solve } from "../src/fem/solid.ts";
-import { stress } from "../src/fem/stress.js";
+import { stress } from "../src/fem/stress.ts";
 
 const folderOf = (files: Record<string, string>) => {
   const folder = mkdtempSync(join(tmpdir(), "gusset-"));
@@ -25,7 +25,7 @@ async function both(shape: string, at: string, [left, right]: string[], from = 1
     { points, stress: all } = look!.skin;
   let most = 0;
   for (let n = 0; n < points.length / 3; n++) if (points[n * 3] > from && points[n * 3] < to) most = Math.max(most, all[0]![n]);
-  return { beam: [beam.cases[0].parts.main.stress, beam.checks()[1].value], solid: [most, look!.found[0].moves] };
+  return { beam: [beam.stood().parts.main.stress, beam.checks()[1].value], solid: [most, look!.found[0].moves] };
 }
 
 test("Tubes, bars and open shapes bend and twist as the solid solver says", async () => {
@@ -63,6 +63,18 @@ test("Beside a long slot, what's left bends by itself", async () => {
   assert.ok(Math.abs(beam[1] / solid[1] - 1) < 0.06, `${beam[1]} mm, and ${solid[1]} as a solid`);
 });
 
+test("Flatwise, the two sides of a slot bend together, as one bar with less in it", async () => {
+  const folder = folderOf({
+      "main.part": `part "S"\nmaterial "A36"\nb = extrude(rect(300, 40) on xy, 10)\ns = cut(extrude(rect(120, 20) on xy, 0..10))\nframe tip = [150, 0, 5]`,
+      "a.fem": `fem "S"\ngravity off\nidealize main as beam\nsupport main at left: fixed\ncase "Down"\n  load main at main.tip: 100 N down\ncheck strength() > 1`,
+    }),
+    I = (40 * 10 ** 3) / 12,
+    // Half of its I is gone from 90 to 210 mm behind the load
+    want = (100 / (200000 * I)) * (300 ** 3 / 3 + (210 ** 3 - 90 ** 3) / 3),
+    { moves } = (await stress(folder)).solve().stood().parts.main;
+  assert.ok(Math.abs(moves / want - 1) < 0.005, `${moves} mm, and ${want} by hand`);
+});
+
 test("A beam that's welded up from three plates, however it's modeled", async () => {
   // V Q / I along each flange, on two fillets, but for the last bit at either end
   const I = (60 * 116 ** 3 - 54 * 100 ** 3) / 12,
@@ -72,8 +84,8 @@ test("A beam that's welded up from three plates, however it's modeled", async ()
         "main.weld": `weldment "I"\nmaterial "A36"\nweld 4 mm "E70"\nweb = extrude(rect(6, 100) on yz, 800)\ntop = extrude(rect(60, 8, center: [0, 54]) on yz, 800)\nlow = extrude(rect(60, 8, center: [0, -54]) on yz, 800)`,
         "a.fem": `fem "I"\ngravity off\n${how}\nconnect top, low to web: welded\nsupport web, top, low at left: fixed\ncase "Tip"\n  load web at right: 5000 N down\ncheck strength() > 1`,
       }),
-      [r] = (await stress(folder)).solve().cases,
-      along = r.joints.filter((j: any) => j.at[0] > 200 && j.at[0] < 600).flatMap((j: any) => j.holds.map((h: any) => h.factor));
+      r = (await stress(folder)).solve().stood(),
+      along = r.joints.filter((j) => j.at[0] > 200 && j.at[0] < 600).flatMap((j) => j.holds.map((h) => h.factor));
     const least = Math.min(...along) / want;
     assert.ok(least > 0.7 && least < 1.1, `${how}: ${Math.min(...along)}, by hand ${want}`); // a plate's stretches aren't all as long, so it's a little careful
     assert.ok(Math.abs(r.parts.web.moves / 1.37 - 1) < 0.05, `${how}: ${r.parts.web.moves} mm, and 1.37 as a solid`);

@@ -27,7 +27,7 @@ export type Rule = {
 const OWN = fileURLToPath(new URL("../../handbook/", import.meta.url));
 
 export function readRules(text: string, file: string): Rule[] {
-  // Its rows, such as materials, are read in handbook/shelf.js
+  // Its rows, such as materials, are read in handbook/shelf.ts
   const f = parse(text.replace(/^[ \t]*(?:material|component|joint|screw)\b.*$/gm, "")),
     lines = text.split("\n"),
     out: Rule[] = [];

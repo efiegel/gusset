@@ -1,4 +1,4 @@
-// One of four legs. Out is +X, up is +Z. The origin is on the craft's centerline, at the ground, before anything crushes.
+// One of four legs, after those of Apollo's lunar module: see README.md. Out is +X, up is +Z. The origin is on the craft's centerline, at the ground, before anything crushes.
 assembly "Lander main leg"
 units mm show in
 size main_d = 180 within 150..220 "Main strut, outside: bending at the knee sets it, 19 kN m in the worst landing"

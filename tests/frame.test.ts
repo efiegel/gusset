@@ -12,7 +12,7 @@ import { readWeldment } from "../src/language/weldment.ts";
 import { briefs } from "../src/review/brief.ts";
 import { against } from "../src/review/against.ts";
 import { review } from "../src/review/review.ts";
-import { stress } from "../src/fem/stress.js";
+import { stress } from "../src/fem/stress.ts";
 
 const near = (got: number, want: number, within: number, what: string) =>
   assert.ok(Math.abs(got - want) <= within, `${what}: ${got}, expected ${want}`);
@@ -177,8 +177,8 @@ support rail at [0, -200, 0], [0, 200, 0]: fixed\ncase "Twist"\n  load lug_a at 
         "",
       ),
   });
-  const r = (await stress(folder)).solve().cases[0];
-  assert.deepEqual(r.joints.map((j: { a: string; b: string }) => [j.a, j.b].sort().join()).sort(), ["arm,lug_a", "arm,rail"]);
+  const r = (await stress(folder)).solve().stood();
+  assert.deepEqual(r.joints.map((j) => [j.a, j.b].sort().join()).sort(), ["arm,lug_a", "arm,rail"]);
   assert.ok(r.gap < 1e-3, `the supports balance it: ${r.gap}`);
 });
 
@@ -272,7 +272,7 @@ test("Beside a design in inches, a bare number is in the design's unit", async (
   );
   // In a structural model it's in the design's unit too
   const said = folderOf({ ...files, "a.fem": files["a.fem"].replace("-0.5]:", "-0.5] in:") }),
-    [one, two] = await Promise.all([folder, said].map(async (f) => (await stress(f)).solve().cases[0].parts.bed.factor));
+    [one, two] = await Promise.all([folder, said].map(async (f) => (await stress(f)).solve().stood().parts.bed.factor));
   assert.ok(one > 1);
   assert.equal(one, two);
 });
@@ -307,7 +307,7 @@ test("Every example passes its own review", async () => {
 });
 
 test("The review page has the loads on the structure, and the stress in a part that was solved as a solid", async () => {
-  const { default: view } = await import("../src/view/view.js"),
+  const { default: view } = await import("../src/view/view.ts"),
     page = join(mkdtempSync(join(tmpdir(), "gusset-")), "leg.html");
   await view(["examples/lander-leg", page]);
   const { fem, solids } = JSON.parse(/const DESIGN = (.*);\n/.exec(readFileSync(page, "utf8"))![1]);

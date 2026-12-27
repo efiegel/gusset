@@ -6,9 +6,10 @@ A rule for sorting new ideas: **if it needs the geometry, it goes in the code. I
 
 1. **Anchors in concrete.** A support says what each must hold, and nothing judges it.
 2. **STEP files in,** for bought parts. They're drawn by hand from data sheets now, which is where a layout is most likely to be wrong. The faces would have no names, so mostly for fit.
-3. **Fatigue at a solid part's peak,** for a shaft's shoulder or a lug. The handbook does shafts by hand.
-4. **Ratings for what's bought again and again:** Acme screws and nuts, thrust and flange bearings, chain, belts and pulleys, hubs. Every designer in the benchmark went looking for them, and typed them from memory. Only from makers' sheets.
-5. **3MF out,** for printing.
+3. **Tolerances that add up.** A drawing shows the ones that a note gives, and nothing works out what a chain of parts comes to at its worst.
+4. **Fatigue at a solid part's peak,** for a shaft's shoulder or a lug. The handbook does shafts by hand.
+5. **Ratings for what's bought again and again:** Acme screws and nuts, thrust and flange bearings, chain, belts and pulleys, hubs. Every designer in the benchmark went looking for them, and typed them from memory. Only from makers' sheets.
+6. **3MF out,** for printing.
 
 Then, for things that go in water: pressure on a face in a solid test, shells that buckle under it, and what a design displaces and where that lifts it.
 
@@ -16,7 +17,7 @@ Then, for things that go in water: pressure on a face in a solid test, shells th
 
 **Asked for once so far,** by designers in the trials:
 - `weight()` and `center()` of all that a joint moves, so that something new on a lid can't be left out of its sums
-- a strap that only pulls, as X bracing has. One was built to see whether a newcomer could, in about 135 lines, starting at `bears` in `src/fem/joints.js`
+- a strap that only pulls, as X bracing has. One was built to see whether a newcomer could, in about 135 lines, starting at `bears` in `src/fem/joints.ts`
 - `section("L", leg, leg, thick)` from sizes, so that `need` can try a thicker one
 - lengths to buy, from the stick or sheet that stock comes in
 - figures from a sheet, filled in where an `open` line or a report quotes them
@@ -26,8 +27,7 @@ Then, for things that go in water: pressure on a face in a solid test, shells th
 
 **Smaller things:** a solid of several pieces is judged by the weakest one's strength, wherever its peak is. A structural model can't `use` another, so an assembly that's in two models says how it's joined twice.
 
-**First to do when the code itself needs work:** types for the `.js` files in `src/fem`. They came from an earlier version, and pass plain objects from one to the next, so a field that's misspelled is a quiet
-wrong answer. Then break up `run` in `src/drawing/drawing.js`: it's long.
+**First to do when the code itself needs work:** break up the two longest functions, `run` in `src/drawing/drawing.ts` and in `src/commands/fem.ts`.
 
 Not planned: a search over several sizes at once, or for the lightest design. `need` answers for one, and `--set` makes the loop round the rest a few lines of anyone's own script. Nor modeled threads, lofts, text, gear teeth, plugins, settings, a library of standards. A bolted joint solved as it really is, with preload, prying and slip, isn't either: the
 guesses would be larger than what it told you.

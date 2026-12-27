@@ -10,8 +10,8 @@ import { section } from "../src/language/sections.ts";
 import { edgesOf } from "../src/language/shapes.ts";
 import { review } from "../src/review/review.ts";
 import { openDesign } from "../src/design.ts";
-import { figures, filled } from "../src/fem/measure.js";
-import { stress } from "../src/fem/stress.js";
+import { figures, filled } from "../src/fem/measure.ts";
+import { stress } from "../src/fem/stress.ts";
 
 const near = (got: number, want: number, by: number, what: string) =>
   assert.ok(Math.abs(got / want - 1) <= by, `${what}: ${got.toPrecision(4)}, expected ${want.toPrecision(4)}`);
@@ -180,8 +180,8 @@ test("Two bolts through the same parts each carry a force, and the pair the twis
     "arm.part": `part "Arm"\nmaterial "A36"\nbar = extrude(rect(500, 60, center: [230, 0]) on xy, 10)\nbores = hole(bar.top, at: [[0, -20], [0, 20]], d: 9)\nframe holes = axis(bores, bar.top)\nframe at = [0, 0, 0]\nframe tip = [480, 0, 5]`,
     "a.fem": `fem "Arm"\ngravity off\nidealize arm as beam\nidealize post as block\nconnect arm to post: bolted\nsupport post at bottom: fixed\ncase "Pushed"\n  load arm at tip: 100 N toward y\ncheck bolts() > 1`,
   });
-  const [{ joints }] = (await stress(folder)).study().runs[0].result.cases,
-    forces = joints.map((j: { F: number[] }) => Math.hypot(...j.F)).sort((a: number, b: number) => a - b);
+  const { joints } = (await stress(folder)).study().runs[0].result.stood(),
+    forces = joints.map((j) => Math.hypot(...j.F)).sort((a: number, b: number) => a - b);
   // 100 N x 480 mm over 40 mm is 1200 N along the arm in each, and half of the push across
   for (const f of forces) near(f, Math.hypot(1200, 50), 0.05, "each bolt");
 });
@@ -193,7 +193,7 @@ test("An angle that's cut away at its ends is that much weaker there, wherever i
       "rail.part": `part "Rail"\nmaterial "A36"\nb = bar([[0, 0, 0], [900, 0, 0]], section("L 60x60x6"), up: z)\nleft = cut(extrude(rect(40, 70, center: [20, 41]) on xy, 0..6))\nright = cut(extrude(rect(40, 70, center: [880, 41]) on xy, 0..6))\nframe at = [0, 0, 0]\nframe tip = [900, 0, 30]`,
       "a.fem": `fem "Rails"\ngravity off\nidealize rails as beam\nsupport rails at rails.at: fixed "By the leg that's left"\ncase "Down"\n  load rails at rails.tip: 100 N down\ncheck strength() > 1`,
     }),
-    [r] = (await stress(folder)).solve().cases,
+    r = (await stress(folder)).solve().stood(),
     want = 250 / ((100 * 900) / ((6 * 60 ** 2) / 6)); // all of the leg that stands is left
   for (const i of [0, 1, 2]) {
     const { factor } = r.parts[`rails[${i}]`];

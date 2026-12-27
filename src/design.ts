@@ -4,7 +4,7 @@ import { deserialize, serialize } from "node:v8";
 import { ENTRIES, place, type Files, type Joint, type Pivot, type Placed, type Sprung } from "./assembly/place.ts";
 import { hash, load, save } from "./cache.ts";
 import { entryOf, folderOf, text } from "./files.ts";
-import { shelf } from "./handbook/shelf.js";
+import { shelf } from "./handbook/shelf.ts";
 import { engine } from "./geometry/engine.ts";
 import { facts, welded, type Mesh, type SolidFacts } from "./geometry/solid.ts";
 import type { Frame } from "./language/evaluate.ts";
@@ -51,6 +51,16 @@ export type Built = {
   /** Whether its reports are in inches. */ inches: boolean;
   /** What a bare number in its files is. */ units: string;
 };
+
+/** Which text a drawing or a review was made from, in seven letters: any change to a part, a weldment or an assembly gives another. */
+export const stamp = ({ entry, files }: Design) =>
+  hash([
+    entry,
+    ...Object.keys(files)
+      .sort()
+      .map((f) => [f, files[f]]),
+  ]).slice(0, 7);
+export const today = () => new Date().toLocaleDateString("en-CA");
 
 export function openDesign(folder: string): Design {
   if (!existsSync(folder)) throw Error(`There's no ${folderOf(folder) === folder ? "folder" : "file"} called ${folder}.`);

@@ -80,6 +80,7 @@ export type File = {
   units: string;
   /** Whether it says its units, or leaves them to the design that it goes with. */ says: boolean;
   /** What reports are written in: "in" also means pounds. */ show: string;
+  /** Each time that its drawing was given out, the latest last. */ revisions: { name: string; why: string }[];
   statements: Statement[];
 };
 type Line = (r: Reader, line: number) => Statement;
@@ -531,7 +532,7 @@ export function parse(text: string): File {
   const { line } = r.here,
     kind = r.name(`"part", "weldment" or "assembly"`) as File["kind"];
   if (!KINDS.includes(kind)) throw new Fault(line, `A file starts with what it is, and its title in quotes: ${KINDS.join(", ")}.`);
-  const file: File = { kind, title: r.quoted() ?? "", units: "mm", says: false, show: "", statements: [] },
+  const file: File = { kind, title: r.quoted() ?? "", units: "mm", says: false, show: "", revisions: [], statements: [] },
     known = LINES[kind];
   r.sums = known !== DESIGN;
   while (!r.done) {
@@ -554,6 +555,10 @@ export function parse(text: string): File {
       file.units = unit();
       file.says = true;
       if (r.take("show")) file.show = unit();
+    } else if (word === "revision" && known === DESIGN) {
+      const name = r.quoted();
+      if (!name) throw new Fault(line, 'Write a revision with its name, and what changed: revision "B" "Base thickened to 7/16"');
+      file.revisions.push({ name, why: why(r) });
     } else if (known[word]) file.statements.push(known[word](r, line));
     else {
       const other = KINDS.find((k) => LINES[k][word]);

@@ -4,7 +4,11 @@ import { closest, reach } from "../geometry/pick.ts";
 import type { Mesh } from "../geometry/solid.ts";
 import { add, cross, dot, size, times, type Point } from "../language/shapes.ts";
 import type { Load } from "../solid/loads.ts";
-import { touch } from "./measure.js";
+import type { Holds } from "./hold.ts";
+import { touch } from "./measure.ts";
+import type { Part } from "./model.ts";
+import type { Stood } from "./results.ts";
+import type { Study } from "./stress.ts";
 
 /** One thing's force on the part, and its moment about `at`: N and N mm, in the design's axes. */
 export type Touch = {
@@ -27,48 +31,52 @@ export type Handing = {
   cases: { case: string; label: string; factors: Record<string, number>; touches: Record<string, Touch[]> }[];
   limits: { limit: number; part?: string }[];
 };
-export function handing(study: any): Handing {
+export function handing(study: Study): Handing {
   const m = study.runs[0].result.model.ready,
     parts = [...m.parts.values()];
   return {
     parts: Object.fromEntries(
       parts.map((p) => [p.name, { keep: p.keep, cuts: p.cuts, volume: p.real.volume, matrix: [...p.body.matrix] }]),
     ),
-    cases: study.runs.flatMap(({ label, result }: any) =>
-      result.cases
-        .filter((r: any) => !r.tips)
-        .map((r: any) => ({
-          case: r.case,
-          label,
-          factors: Object.fromEntries(parts.map((p) => [p.name, r.parts[p.name].factor])),
-          touches: Object.fromEntries(parts.map((p) => [p.name, touches(r, p.name)])),
-        })),
+    cases: study.runs.flatMap(({ label, result }) =>
+      result.cases.flatMap((r) =>
+        r.tips
+          ? []
+          : [
+              {
+                case: r.case,
+                label,
+                factors: Object.fromEntries(parts.map((p) => [p.name, r.parts[p.name].factor])),
+                touches: Object.fromEntries(parts.map((p) => [p.name, touches(r, p)])),
+              },
+            ],
+      ),
     ),
-    limits: m.spec.checks.filter((c: any) => c.kind === "strength").map(({ limit, part }: any) => ({ limit, part })),
+    limits: m.spec.checks.filter((c) => c.kind === "strength").map(({ limit, part }) => ({ limit, part })),
   };
 }
 
-const least = (holds: any[] = []) => {
+const least = (holds: Holds[]) => {
   const [h] = [...holds].filter((h) => h.kind !== "clamped").sort((a, b) => a.factor - b.factor);
   return h && { factor: h.factor, text: h.text, along: h.along };
 };
 /** Everything that touches a part in a solved case. */
-function touches(r: any, name: string): Touch[] {
-  const out: Touch[] = [];
+function touches(r: Stood, p: Part): Touch[] {
+  const { name } = p,
+    out: Touch[] = [];
   for (const j of r.joints)
     if (!j.open)
-      for (const [a, b, s] of [
-        [j.a, j.b, 1],
-        [j.b, j.a, -1],
+      for (const { a, b, s } of [
+        { a: j.a, b: j.b, s: 1 },
+        { a: j.b, b: j.a, s: -1 },
       ])
         if (a === name)
           out.push({ from: b, at: j.at, way: j.way, clamps: j.clamps, holds: least(j.holds), F: times(j.F, s), M: times(j.M, s) });
   for (const f of r.feet) if (f.part === name && !f.open) out.push({ from: "support", at: f.at, way: f.way, F: f.F, M: f.M });
-  const p = r.m.parts.get(name),
-    mine = new Set(p.ids),
-    all = r.m.cases[r.k].loads.filter(([n, , own]: any) => mine.has(n) && own !== true);
+  const mine = new Set(p.ids),
+    all = r.m.cases[r.k].loads.filter(([n, , own]) => mine.has(n) && own !== true);
   // What the case puts on it, and what each spring does
-  for (const from of new Set<string>(all.map(([, , own]: any) => own ?? "load"))) {
+  for (const from of new Set(all.map(([, , own]) => (typeof own === "string" ? own : "load")))) {
     const at = p.real.center;
     let F: Point = [0, 0, 0],
       M: Point = [0, 0, 0];
@@ -77,9 +85,9 @@ function touches(r: any, name: string): Touch[] {
       F = add(F, f.slice(0, 3));
       M = add(add(M, f.slice(3)), cross(add(r.m.nodes[n], at, -1), f));
     }
-    const spring = r.m.springs.find((s: any) => from === `the spring ${s.name}`),
-      end = spring && [spring.a, spring.b].find((e: any) => e?.p.name === name);
-    out.push(end ? { from: spring.name, at: end.at, F, M: add(M, cross(add(end.at, at, -1), F), -1) } : { from, at, F, M });
+    const spring = r.m.springs.find((s) => from === `the spring ${s.name}`),
+      end = spring && [spring.a, spring.b].find((e) => e?.p.name === name);
+    out.push(spring && end ? { from: spring.name, at: end.at, F, M: add(M, cross(add(end.at, at, -1), F), -1) } : { from, at, F, M });
   }
   return out;
 }

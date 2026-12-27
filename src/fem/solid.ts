@@ -10,7 +10,7 @@ import { show, unit } from "../language/units.ts";
 import { handbook } from "../calc/rules.ts";
 import { LENGTH, Sums, no } from "../calc/sums.ts";
 import { table } from "../calc/table.ts";
-import { shelf } from "../handbook/shelf.js";
+import { shelf, type Row } from "../handbook/shelf.ts";
 import { exact, weldedOf, type Body, type Built, type Design } from "../design.ts";
 import { fileOf, named as own, text } from "../files.ts";
 import { engine } from "../geometry/engine.ts";
@@ -21,7 +21,7 @@ import { like, parse, type File, type Tree } from "../language/parse.ts";
 import { add, size, times, type Point } from "../language/shapes.ts";
 import { look, type Look } from "../solid/look.ts";
 import { handed, type Handed } from "./handed.ts";
-import { WOOD } from "./model.js";
+import { WOOD } from "./model.ts";
 import { pushed } from "./read.ts";
 
 export type Limit = { kind: "strength" | "breaking" | "moves"; limit: number; line: number; text: string };
@@ -292,7 +292,7 @@ async function fromModel(
   chosen: (from: string) => { faces: number[]; at?: Point; within?: number } | undefined,
   line: number,
 ) {
-  const { models } = await import("./stress.js"),
+  const { models } = await import("./stress.ts"),
     { everywhere } = await import("./answers.ts");
   if (!models(folder).includes(model))
     no(line, `There's no ${model}.fem.${like(model, models(folder))} It has: ${models(folder).join(", ") || "none yet"}.`);
@@ -445,7 +445,7 @@ function metal(design: Design, { material: name = "", file, part: { about } }: B
     throw Error(
       `${file} is ${name}. Wood is far weaker across its grain, and this solver takes a material as the same in every direction, so its answer would look safe where it isn't. Model it in a .fem file.`,
     );
-  const usual = shelf(design.folder).materials.get(name.toLowerCase()) ?? {},
+  const usual: Partial<Row> = shelf(design.folder).materials.get(name.toLowerCase()) ?? {},
     own = about.properties as Record<string, number | undefined>,
     E = own.modulus ?? usual.modulus,
     yields = own.yield ?? usual.yield;
@@ -453,5 +453,5 @@ function metal(design: Design, { material: name = "", file, part: { about } }: B
     throw Error(
       `I need the stiffness and strength of "${name}" (${file}). Put them on its material line, as in (density: 7850 kg/m3, modulus: 200 GPa, yield: 250 MPa).`,
     );
-  return { E: E as number, nu: 0.3, yields: yields as number, breaks: (own.ultimate ?? usual.ultimate) as number | undefined };
+  return { E, nu: 0.3, yields, breaks: own.ultimate ?? usual.ultimate };
 }

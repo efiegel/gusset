@@ -128,10 +128,10 @@ A block, a lug or a hole's edge isn't judged here, and `fem` lists what it left 
 
 ## From a script
 
-Each command is a thin layer over `src/fem/stress.js`. Use it for what the commands don't do:
+Each command is a thin layer over `src/fem/stress.ts`. Use it for what the commands don't do:
 
 ```js
-import { stress } from "./src/fem/stress.js";
+import { stress } from "./src/fem/stress.ts";
 import { altered } from "./src/altered.ts";
 for (const barrel_wall of ["0.125 in", "0.156 in"]) {
   const m = await stress(altered("designs/gear", { barrel_wall }));     // a copy with that size. The design is unchanged

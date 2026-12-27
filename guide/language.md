@@ -77,6 +77,7 @@ A frame is a point with directions. Parts meet at frames.
 `material "6061-T6"` from the handbook, or with its own figures: `material "ash" (density: 0.00067 g/mm3, modulus: 12000 MPa)`. `color "#c08a52"`.
 `made by saw then weld`. `bought "608 bearing"`. `mass 1.2 kg`, or a size, for something bought or left hollow in the model. `stands for "a driver"`: it only leaves room, and isn't built.
 `note bore.sides "H7, reamed"` puts words beside those faces on the part's drawing. `note body.sides.near([0, 0, 12.5]) "k6"` picks one step of a shaft.
+`revision "B" "Base thickened to 7/16"` is for once a drawing has gone out. One line for each, and the drawings of that file show them.
 
 ## Weldments
 

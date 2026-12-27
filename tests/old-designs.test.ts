@@ -9,7 +9,7 @@ import { engine } from "../src/geometry/engine.ts";
 import { Builder } from "../src/geometry/build.ts";
 import { readPart } from "../src/language/part.ts";
 import { measures } from "../src/assembly/measures.ts";
-import { stress } from "../src/fem/stress.js";
+import { stress } from "../src/fem/stress.ts";
 
 const here = new URL(".", import.meta.url),
   text = (f: string) => readFileSync(new URL(f, here), "utf8"),

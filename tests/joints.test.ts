@@ -8,7 +8,7 @@ import { boltsOf, empties, troubles } from "../src/assembly/bolts.ts";
 import { clashes } from "../src/assembly/clash.ts";
 import { partsOf } from "../src/assembly/parts.ts";
 import { build, fromFiles } from "../src/design.ts";
-import { stress } from "../src/fem/stress.js";
+import { stress } from "../src/fem/stress.ts";
 
 const near = (got: number, want: number, what: string, by = 0.01) =>
   assert.ok(Math.abs(got / want - 1) < by, `${what}: ${got}, expected ${want}`);
@@ -111,7 +111,7 @@ test("An I-beam rolls over where the book says", async () => {
     });
   const { calc } = await import("../src/calc/calc.ts"),
     limit = ((await calc(folder, "b")).values.get("limit") as any).n / 1e3,
-    r = (await stress(folder, "a")).solve().cases[0];
+    r = (await stress(folder, "a")).solve().stood();
   near(r.bows.factor, limit, "times 1 kN m", 0.03);
   assert.ok(r.bows.rolls);
 });
