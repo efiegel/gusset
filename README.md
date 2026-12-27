@@ -1,6 +1,6 @@
 # gusset
 
-A command-line toolkit for mechanical engineering. A design is represented as folder of text files, and gusset builds the 3D model, runs the hand calculations and the stress analysis, checks it all
+A command-line toolkit for mechanical engineering. A design is represented as a folder of text files, and gusset builds the 3D model, runs the hand calculations and the stress analysis, checks it all
 against the requirements, and makes the drawings. It's written for engineers, and for AI agents that work at a command line.
 
 | | | |
