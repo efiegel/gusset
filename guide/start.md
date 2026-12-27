@@ -20,7 +20,7 @@ and draw it. The text is the only source: change it, and everything else follows
 | `.calc` | `calc "..."` | hand sums: loads, free bodies, formulas |
 | `.fem` | `fem "..."` | the whole structure as beams, plates and joints |
 | `.stress` | `stress "..."` | one part's own shape, under the loads that the `.fem` found |
-| `.handbook` | `handbook "..."` | your own materials, bought parts and formulas |
+| `.handbook` | `handbook "..."` | what you add to the built-in handbook: materials, bought parts and formulas |
 
 Read a guide when you need it, with `gusset guide NAME`: `language` before you write a part, and `review` first for anything with many parts, since it says how to lay one out. Then `calc`, `fem`, `stress`,
 and `fatigue` for welds, bought parts' ratings and fatigue.

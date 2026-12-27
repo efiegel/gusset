@@ -47,6 +47,14 @@ Change the files in `shelf/` and run them again. `gusset guide` explains how to 
 
 **To use it with an AI agent,** start a session in this folder, or anywhere once it's linked, and say: *"Run `gusset guide`, then design me a ..."*
 
+**For colors in VS Code,** build the small extension in [`editor/vscode`](editor/vscode) and install it:
+
+```sh
+cd editor/vscode
+npx @vscode/vsce package --allow-missing-repository --skip-license
+code --install-extension gusset-1.0.0.vsix
+```
+
 ## Example
 
 [`examples/bracket`](examples/bracket) is an aluminum bracket that hangs a pulley from a beam. Run these commands from the repository's folder.
@@ -120,7 +128,7 @@ A design is a folder with one file for each part, assembly, calculation or analy
 | `.calc` | hand calculations |
 | `.fem` | the structural model: supports, loads, and how parts are joined |
 | `.stress` | the loads on one part, for solid FEA |
-| `.handbook` | your own materials, bought parts and formulas |
+| `.handbook` | what you add to the built-in handbook: materials, bought parts and formulas |
 
 - **Each number is written once.** The other files refer to it, so a change carries through to every result.
 - **Everything else is generated from these files,** so you can keep a design in git and see what changed in a diff. When you release a drawing, add a `revision` line to the part's file. The sheet shows it,
