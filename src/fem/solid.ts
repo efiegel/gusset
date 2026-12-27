@@ -238,7 +238,7 @@ export async function ready(design: Design, built: Built, name: string): Promise
       if (lost.length)
         no(
           s.line,
-          `${lost.map((l) => (l === "load" ? `A load in ${s.from}.fem` : l)).join(" and ")} ${lost.length > 1 ? "push" : "pushes"} on ${body.name}, and I found no hole or face there. Say which one, as in: load from ${lost[0]} on ${known(body.mesh)[0]}`,
+          `${lost.map((l) => (l === "load" ? `A load in ${s.from}.fem` : l)).join(" and ")} ${lost.length > 1 ? "push" : "pushes"} on ${body.name}, and I found no hole or face there. ${lost[0] === "load" ? `Give it here by itself, under a case, as in: load ${known(body.mesh)[0]}: 200 lb down` : `Say which one, as in: load from ${lost[0]} on ${known(body.mesh)[0]}`}`,
         );
     }
   if (!cases.some((c) => c.loads.length))

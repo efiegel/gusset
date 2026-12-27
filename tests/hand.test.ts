@@ -190,13 +190,13 @@ test("A square inch is a square inch, however it's written", async () => {
 });
 
 test("What passes between two parts, from the structural model, and a part's own material", async () => {
-  const v = await got(`let f = solved(arm, post).force\nlet y = material(arm).yield`, {
+  const v = await got(`let f = solved(arm, post).force\nlet gives = material(arm).yield`, {
     "main.asm": `assembly "T"\npose up(swing: 5 deg)\nuse post "It stands first"\nuse arm\njoint swing = revolute(post.pin, arm.root, -10..10 deg, at: 0 deg)`,
     "post.part": `part "Post"\nmaterial "mild steel"\nb = extrude(rect(20, 20, center: [-10, 0]) on xy, -20..10)\nframe pin = [0, 0, 0] along -y`,
     "arm.part": `part "Arm"\nmaterial "special" (density: 7850 kg/m3, modulus: 200 GPa, yield: 777 MPa)\nbar = extrude(rect(10, 20) on yz, 400)\nframe root = [0, 0, 0] along -y\nframe tip = [400, 0, 0]`,
     "a.fem": `fem "T"\nidealize arm as beam\nidealize post as block\ngravity off\nsupport post at bottom: fixed\nconnect arm to post at arm.root: rigid\ncase "Push"\n  load arm at arm.tip: 100 N down`,
   });
-  assert.deepEqual([v.f, v.y], ["100 N", "777 MPa"]);
+  assert.deepEqual([v.f, v.gives], ["100 N", "777 MPa"]);
 });
 
 test("An angle's figures are about its legs, as the tables have them, and 0 is nothing in any unit", async () => {

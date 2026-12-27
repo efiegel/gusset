@@ -158,10 +158,11 @@ export function setSize(design: Design, file: string, name: string, value: strin
 
 /** A size as someone typed it at a command, in mm or degrees: "3 in", "80 mm", or a bare number, which is read as in the file that the size is in. */
 export function amount(design: Design, size: Size & { file: string }, text: string): number {
-  const [, n, unit] = /^\s*(-?[\d.]+)\s*(mm|cm|m|in|ft|deg)?\s*$/.exec(text) ?? [];
-  if (!Number.isFinite(Number(n || NaN)))
-    throw Error(`I can't read "${text}" as a size. Write it as in ${size.name}=${size.kind === "length" ? "3in or 80mm" : "5"}.`);
-  return Number(n) * (size.kind !== "length" ? 1 : LONG[unit ?? parse(design.files[size.file]).units]);
+  const [, whole, over, under, plain, unit] = /^\s*(?:(\d+)\s+)?(?:(\d+)\/(\d+)|(-?[\d.]+))\s*(mm|cm|m|in|ft|deg)?\s*$/.exec(text) ?? [],
+    n = over ? Number(whole ?? 0) + Number(over) / Number(under) : whole ? NaN : Number(plain || NaN);
+  if (!Number.isFinite(n))
+    throw Error(`I can't read "${text}" as a size. Write it as in ${size.name}=${size.kind === "length" ? "3 1/4 in or 80mm" : "5"}.`);
+  return n * (size.kind !== "length" ? 1 : LONG[unit ?? parse(design.files[size.file]).units]);
 }
 
 // ---------- Building ----------

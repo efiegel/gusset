@@ -203,3 +203,21 @@ test("An angle that's cut away at its ends is that much weaker there, wherever i
     assert.ok(Math.abs(factor / r.parts["rails[0]"].factor - 1) < 1e-4);
   }
 });
+
+test("A bar's end welded to a plate: one weld, however fine the plate's grid is", async () => {
+  // 100 N m on a 16 mm bar's 6 mm fillet: M / (pi r^2) is 497 N/mm, and 420 MPa over the throat allows 0.6 x 420 x 6 / sqrt(2)
+  const factor = async (grid: number) => {
+    const folder = folderOf({
+      "main.weld": `weldment "Peg"\nmaterial "A36"\nweld 6 mm "E60"\nplate = extrude(rect(150, 150) on xy, -12)\nbar = extrude(circle(d: 16) on xy, 200)\nholes = hole(plate.top, at: [[-60, 0], [60, 0]], d: 9)\nframe holes_at = axis(holes, plate.bottom)\nframe tip = [0, 0, 200]\nnote bar.sides "Knurled"`,
+      "a.fem": `fem "Peg"\ngravity off\nidealize bar as beam\nidealize plate as plate (size: ${grid} mm)\nconnect bar to plate: welded\nsupport plate at [-70, -70, 0], [70, -70, 0], [-70, 70, 0], [70, 70, 0]: fixed\ncase "Bent"\n  load bar at main.tip: 0.5 kN toward x\ncheck welds() > 1`,
+    });
+    return (await stress(folder)).study().verdicts()[0].worst.value as number;
+  };
+  const all = [await factor(4), await factor(7), await factor(12), await factor(20)];
+  for (const f of all) assert.ok(Math.abs(f / all[0] - 1) < 0.02, all.join(", "));
+  const line = Math.hypot(100000 / (Math.PI * 8 ** 2), 500 / (Math.PI * 16));
+  assert.ok(
+    Math.abs(all[0] / ((0.6 * 415 * 6 * Math.SQRT1_2) / line) - 1) < 0.1,
+    `${all[0]}, by hand ${(0.6 * 415 * 6 * Math.SQRT1_2) / line}`,
+  );
+});

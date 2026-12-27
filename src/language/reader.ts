@@ -26,7 +26,7 @@ export function* trees(from: unknown): Generator<Tree> {
   for (const v of Object.values(from)) yield* trees(v);
 }
 
-/** Goes through a file's words, one at a time. `sums` is for files that work things out, such as a sheet or a structural model: they have powers, and places after `at`. */
+/** Goes through a file's words, one at a time. `sums` is for files that work things out, such as a sheet or a structural model: they have places after `at`. */
 export class Reader {
   all: Word[];
   lines: string[];
@@ -111,12 +111,12 @@ export class Reader {
   private power = (): Tree => {
     const { line } = this.here,
       a = this.one();
-    return this.sums && this.take("^") ? { line, is: "sum", sign: "^", a, b: this.power() } : a;
+    return this.take("^") ? { line, is: "sum", sign: "^", a, b: this.power() } : a;
   };
   one = (): Tree => {
     const w = this.here,
       { line } = w;
-    if (this.take("-")) return { line, is: "minus", a: this.sums ? this.power() : this.one() };
+    if (this.take("-")) return { line, is: "minus", a: this.power() };
     let a: Tree;
     if (this.take("(")) {
       a = this.whole();

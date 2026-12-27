@@ -12,10 +12,10 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
   it, and only `geometry` and `assembly/clash.ts` talk to OpenCascade.
 - **Commands hold no engineering.** They read words, call a function and print. A command ends by returning 0 (fine) or 2 (something fails), or by `quit()` (couldn't run).
 - **A mistake in someone's design is a `Fault`** with its line, what's wrong, and what was probably meant.
-- **Add only what a real design needed.** For the language, change `guide/language.md` too, and keep it to two pages. The tests run its examples.
+- **Add only what a real design needed.** A new word goes in the guide for its kind of file, and stays short. The tests run the guides' examples.
 - **A formula goes in `handbook/`, not in the code,** unless it needs the geometry. And only once more than one design has needed it: until then it lives in the design's own folder.
 - **Keep it quick.** A build that's been done before takes milliseconds: shapes, meshes, clashes and gaps are cached by what made them (`src/cache.ts`). If you change how
-  something is worked out, make sure that its file is in the list there.
+  something is worked out, make sure that its file is in the list there. Solved models have a list of their own, in `src/fem/answers.ts`.
 - **Say what a result rests on, beside the result.** People quote the headline and lose the footnote.
 
 | | |
@@ -24,15 +24,15 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
 | `src/geometry/` | a recipe to a solid, its mesh, and where each face came from |
 | `src/assembly/` | where every part sits, what clashes, and what to buy and cut |
 | `src/design.ts` | opens a folder and builds it: start here |
-| `src/fem/` | a structural model: `read` the text, `model` it (`places`, `joints`, `loads` and `pieces` are its steps), `solve`, then `stress` for the answers and `report` for what `fem` prints. `solid` takes one part's loads from it (`handed`) to `src/solid`. `tests/limits.test.ts` holds the cases where a quick model gives a clean answer that's wrong: add to it |
-| `src/solid/` | the solver for solid parts. It knows nothing of designs or files, only a shape and its loads, so it could stand alone: `look.ts` is its front door, and `validation/README.md` says how it works |
+| `src/fem/` | a structural model: `read` the text, `model` it (`places`, `joints`, `loads` and `pieces` are its steps), `solve`, then `stress` for the answers and `report` for what `fem` prints. `solid` takes one part's loads from it (`handed`) to `src/solid`. Its readme says how, and why |
+| `src/solid/` | the solver for solid parts. It knows nothing of designs or files, only a shape and its loads, so it could stand alone. Its readme says how it works |
 | `src/calc/` | sums with units, for every kind of file: `sums` works them out, `guess` has their ends, `balance` free bodies, `rules` the handbook's formulas, `ride` springs, and `calc` a whole sheet or brief |
 | `handbook/` | formulas, tables, materials and bought parts. A new one needs a source, and a formula also where it holds, and an example that was worked out another way |
 | `src/review/` | the brief, and everything else run at once |
 | `src/handbook/` `drawing/` `view/` `commands/` | as they sound. `view/page.html`, `panel.js`, `scene.js` and `real.js` run in the browser |
-| `solver/` | Rust: numbers in, numbers out. `sh solver/build.sh` makes `solver.wasm` for frames and `solid.wasm` for solid parts, which are kept here so that nobody needs Rust |
+| `solver/` | Rust: numbers in, numbers out. Its readme says how to build it |
 | `validation/` | how the solid solver was checked: classic cases, 124 real parts, and CalculiX. If you change `src/solid`, run `node validation/known.ts` |
-| `tests/` | textbook answers, published tests, and real designs against what an earlier, separate program said about them |
+| `tests/` | textbook answers, published tests, and real designs against what an earlier, separate program said about them. A new case goes in the file whose first line fits it |
 
 Run `npm test` (a few minutes, most of it on solid parts) and `npm run types`. There's no build step: Node runs the TypeScript as it is, so a change works at once.
 Publishing to npm would need one, as Node won't run TypeScript from an installed package.

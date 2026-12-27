@@ -1,5 +1,5 @@
 // Turns a solver's answers into stresses, joint loads and margins.
-import { cross, dot, length, sub, unit } from "./measure.js";
+import { add, cross, dot, length, sub, unit } from "./measure.js";
 import { holding } from "./loads.js";
 import { numbers } from "./model.js";
 import { bolt, clamped, component, weld } from "./hold.js";
@@ -333,10 +333,20 @@ function judge(m, c, r) {
       own.set(part, { F: F.map((v, d) => (had?.F[d] ?? 0) + sign * v), shared: !!had });
     }
   });
+  const twisted = (j, f) => [0, 1, 2].map((d) => j.axes.reduce((s, a, n) => s + a[d] * f[3 + n], 0));
+  // A weld round the end of a tube is held at several of a plate's points, and judged on what they add up to
+  const rings = new Map();
+  m.joints.forEach((j, i) => {
+    const { whole } = j.joint;
+    if (!whole) return;
+    const F = through(j, r.joints[i]),
+      had = rings.get(whole) ?? { first: i, F: [0, 0, 0], M: [0, 0, 0] };
+    rings.set(whole, { ...had, F: add(had.F, F), M: add(add(had.M, twisted(j, r.joints[i])), cross(sub(j.at, whole.at), F)) });
+  });
   const joints = m.joints.map((j, i) => {
     const f = r.joints[i],
       F = through(j, f),
-      M = [0, 1, 2].map((d) => j.axes.reduce((s, a, n) => s + a[d] * f[3 + n], 0)),
+      M = twisted(j, f),
       { a, b } = j.joint;
     let x =
       a.kind === "beam"
@@ -346,10 +356,11 @@ function judge(m, c, r) {
     const pull = dot(F, x),
       twist = dot(M, x);
     const { bolt: b1, component: c1, weld: w1 } = j.joint,
+      all = rings.get(j.joint.whole),
       holds = [
         b1 && bolt(b1, j.joint, F, (part) => bolts.get(called(j)).get(part)),
         c1 && component(c1, F),
-        w1 && weld(w1, j.joint, j.at, F, M),
+        w1 && (all ? all.first === i && weld(w1, j.joint, j.joint.whole.at, all.F, all.M) : weld(w1, j.joint, j.at, F, M)),
         b1?.proof && clamped(b1, j.joint, F),
       ].filter(Boolean);
     return {

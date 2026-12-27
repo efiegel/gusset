@@ -281,6 +281,11 @@ export class Scope {
   }
 
   private face(t: Extract<Tree, { is: "part" }>): Value {
+    if (t.of.is === "name" && !this.names.has(t.of.value))
+      throw new Fault(
+        t.line,
+        `Nothing in this file is called ${t.of.value}.${like(t.of.value, [...this.names.keys()])} A sum here can use only what this file names on an earlier line. To share a size, keep it in the assembly and pass it down.`,
+      );
     const of = this.value(t.of);
     if (!is(of, "feature")) throw new Fault(t.line, `Only a feature has faces, and this is ${kindOf(of)}.`);
     if (!FACES.includes(t.name))

@@ -97,7 +97,7 @@ async function one([verb = "help", ...rest]: string[]): Promise<[code: number, e
       throw new Fault(0, `There's no command called ${verb}.${like(verb, Object.keys(FILES))} See them all with: gusset help`);
     // A file of a design is as good as the design and the file's name: calc lift/sizing.calc
     const file = rest[0] ?? "",
-      [, name] = /^(.+)\.(?:calc|fem|solid|brief)$/.exec(basename(file)) ?? [];
+      [, name] = /^(.+)\.(?:calc|fem|stress|brief)$/.exec(basename(file)) ?? [];
     if (name && existsSync(file)) rest = [dirname(file), ...(name && !file.endsWith(".brief") ? [name] : []), ...rest.slice(1)];
     rest = changed(rest);
     const { default: command } = await import(FILES[verb]);

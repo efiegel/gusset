@@ -346,7 +346,7 @@ See gusset guide fem.`;
       const huge = all.flatMap((r) => r.joints.map((j) => ({ r, j, f: Math.hypot(...j.F) }))).sort((a, b) => b.f - a.f)[0];
       if (huge?.r.applied && huge.f > 4 * huge.r.applied)
         console.log(
-          `  WARNING ${huge.j.a} to ${huge.j.b} carries ${u.force(huge.f)}, ${(huge.f / huge.r.applied).toFixed(0)} times everything that's applied${of(huge.r)}. That can be real leverage, but often two supports pry against each other. Look with: ask FOLDER ${huge.j.a}`,
+          `  WARNING ${huge.j.a} to ${huge.j.b} carries ${u.force(huge.f)}, ${(huge.f / huge.r.applied).toFixed(0)} times everything that's applied${of(huge.r)}. That can be real leverage, but often two supports pry against each other. Look with: --on "${huge.j.a} to ${huge.j.b}"`,
         );
       // Loads through the joints: the worst of each pair, over every run.
       const pairs = new Map();

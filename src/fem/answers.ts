@@ -22,10 +22,12 @@ export type Answer = {
 
 const OWN = new URL("./", import.meta.url);
 let code: string | undefined;
-/** Changes with the solver, so that no answer of an older one is used. */
+/** Changes with anything that an answer comes out of, a formula or a material too, so that no older one is used. */
 const solver = () =>
   (code ??= hash([
-    ...["./", "../assembly/"].flatMap((d) => readdirSync(new URL(d, OWN)).map((f) => readFileSync(new URL(d + f, OWN), "utf8"))),
+    ...["./", "../assembly/", "../calc/", "../geometry/", "../language/", "../../handbook/"].flatMap((d) =>
+      readdirSync(new URL(d, OWN)).map((f) => readFileSync(new URL(d + f, OWN), "utf8")),
+    ),
     readFileSync(new URL("../solid/direct.ts", OWN), "utf8"),
     ...["solver", "solid"].map((n) => readFileSync(new URL(`../../solver/${n}.wasm`, OWN), "base64")),
   ]));

@@ -47,7 +47,8 @@ export type Sheet = {
   /** Everything with a name on it. What hangs on a guess is a range. */ values: Map<string, Value>;
 };
 
-const MM = 1e-3;
+const MM = 1e-3,
+  WAYS = /^[xyz]$/;
 /** The names of a folder's calc sheets. */
 export const calcs = (folder: string) => named(folder, ".calc");
 
@@ -377,6 +378,7 @@ function worked(
       sums.names.set(s.name, v);
       out.rows.push({ is: "sum", name: s.name, got: shown(v), why: "" });
     } else if (s.is === "let") {
+      if (WAYS.test(s.name)) no(s.line, `${s.name} is a direction here, as in along ${s.name}. Call this something else.`);
       const all = sums.value(s.value);
       if (s.guess && !is(all, "range"))
         no(s.line, `A guess is a range, and both of its ends are tried: let ${s.name} = guess 30..150 lb "Why"`);

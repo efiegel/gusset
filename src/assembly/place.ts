@@ -119,8 +119,8 @@ export function place(
               return find(part, k).map((o) => ({ ...o, at: add(o.at, by) }));
             }),
           made: Built = { ...empty(), frames: new Map(Object.entries(w.frames).map(([k, f]) => [k, places(f, k)])) },
-          // Its own points stand on a skeleton with the weldment's name
-          own = Object.fromEntries(Object.entries(w.frames).flatMap(([k, l]) => (l.some((f) => "piece" in f) ? [] : [[k, l as Frame[]]])));
+          // Its points stand on a skeleton with the weldment's name, so that hook.bolts is a place, whichever piece they're in
+          own = Object.fromEntries(made.frames);
         if (Object.keys(own).length)
           made.parts.push({
             name: "",

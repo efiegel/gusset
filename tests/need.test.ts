@@ -89,5 +89,10 @@ test("How good a guess must be, and which of them matter", async () => {
   // Where it is now is tried too, though no step lands on it
   assert.match((await said("need", folder, "arm.calc", "wall=1..7.7")).text, /now 3 mm/);
   assert.match((await said("need", folder, "nosuch.fem", "wall")).text, /There's no nosuch.fem/);
+  // A part's stress is slow, so its file is only run by name
+  assert.match(
+    (await said("need", "examples/bracket", "shape.stress", "thick=0.3125,0.4375")).text,
+    /strength\(\) > 3\n    holds at 0.4375 in/,
+  );
   assert.match((await said("need", folder)).text, /wall, 1 mm to 8 mm\n[^]*arm\.push, 500 N to 1000 N/);
 });

@@ -544,6 +544,7 @@ export default async function run(input) {
       true,
     );
     const full = m.edges.filter((e) => e.kind === "circle" && e.length > 6.2 * e.radius),
+      told = new Set(),
       given = noted(g.rows ? [] : b.part.notes, m);
     // A bore whose ends aren't true circles, as through a sloping face, is still round if its wall goes all the way around.
     const goesRound = (f) => {
@@ -710,6 +711,7 @@ export default async function run(input) {
         };
         const far = !f.outer && !through && probe > hi - 1e-3;
         const its = given.holes.get(number);
+        told.add(number);
         const thread = f.outer
             ? undefined
             : b.part.steps.find((s) => s.tap && Math.abs(s.d / 2 - f.radius) < 1e-3 && f.from.some((t) => t.of === s.name))?.tap,
@@ -789,10 +791,15 @@ export default async function run(input) {
           .filter((f) => ["front", "right", "top"].every((n) => Math.abs(dot(f.axis, VIEWS[n][2])) < 0.9995))
           .map((f) => {
             const its = given.holes.get(m.faces.indexOf(f));
+            told.add(m.faces.indexOf(f));
             return `${f.outer ? "outside" : "inside"} Ø${size(f.radius * 2)}${its ? ` (${its.join(". ")})` : ""}`;
           }),
       ),
     ];
+    // A note on a round face that has no size of its own here, such as a bent bar's, mustn't get lost
+    const untold = [...given.holes]
+      .filter(([f]) => !told.has(f))
+      .flatMap(([, its]) => its.filter((t) => !given.faces.some((o) => o.says === t)));
     const curvy = m.faces.some((f) => !["plane", "cylinder", "cone", "torus"].includes(f.kind));
     if (tube) ends2(b.part, V, put, slant);
     notes([
@@ -805,6 +812,7 @@ export default async function run(input) {
       ...(rounds.length ? [`Radii on this part: ${rounds.join(", ")}.`] : []),
       ...(curvy ? ["Some curves here aren't fully dimensioned. Use the STEP file or a full-size template for them."] : []),
       ...given.faces.filter((f) => f.says).map((f) => `${f.flag}: ${f.says}.`),
+      ...new Set(untold.map((t) => `${t}.`)),
       b.part.notes.length
         ? "Fits and tolerances are given only where they're shown. Set the rest to suit the job."
         : "No tolerances are given. Add what the job needs.",
@@ -1232,20 +1240,24 @@ export default async function run(input) {
         yy -= b.torque || b.pivot || b.crushes ? 24 : 12;
       }
     }
-    if (bought.length) {
+    const lines = [
+      ...bought.map((g) => {
+        const { designation, bought } = g.bodies[0].part.about;
+        return `${g.bodies.length} x ${g.bodies[0].title}${designation || bought ? `, ${designation || bought}` : ""}`;
+      }),
+      ...built.buys.map((b) => `${b.count} x ${b.what}`),
+    ];
+    if (lines.length) {
       yy -= 8;
       text("Bought, not drawn", 912, yy, 9, { bold: true });
       yy -= 14;
-      const step = Math.min(12, (yy - 170) / bought.length);
-      for (const g of bought) {
-        const { designation, bought } = g.bodies[0].part.about;
-        text(
-          `${g.bodies.length} x ${g.bodies[0].title}${designation || bought ? `, ${designation || bought}` : ""}`.slice(0, 70),
-          930,
-          yy,
-          7,
-        );
+      const rows = lines.map((l) => wrap(l, 7, 260)),
+        step = Math.min(9, (yy - 170) / rows.flat().length);
+      for (const [first, ...rest] of rows) {
+        text(first, 930, yy, 7);
         yy -= step;
+        for (const l of rest) (text(l, 938, yy, 7), (yy -= step));
+        yy -= 2;
       }
     }
     if (unseen.length) wrap(`Not visible from here: ${spans(unseen)}`, 7, 278).forEach((l, i) => text(l, 912, yy - 4 - i * 9, 7));

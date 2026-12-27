@@ -1,3 +1,4 @@
+// Parts, assemblies and weldments: from text to exact shapes and places.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPart } from "../src/language/part.ts";

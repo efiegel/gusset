@@ -1,7 +1,7 @@
-# The solid solver: how it works, and how it was checked
+# How the solid solver was checked
 
 `gusset stress` says how high the stress peaks in a solid part. This is why we think it can be believed, and where it can't. Nearly all of it can be run again,
-with the command beside it.
+with the command beside it. How it works is in [src/solid](../src/solid/README.md).
 
 **It isn't for safety-critical use.** These checks say that the solver works out the problem it's given. They say nothing of whether the loads, the material or the way a part is held
 are right, and that's where most wrong answers come from.
@@ -15,39 +15,6 @@ An answer can be wrong in three places, so each was checked by itself:
 | **The mesh** | Each of 121 real parts is solved from two different starting meshes, and a quarter of them from a third, twice as fine | 117 could be. 104 called themselves settled both times, and all of those agree within 5%, 98 within 2%. Against the fine start, 26 of 28 are within 3%, and the worst reads 6% low |
 
 CalculiX can't check the third. On a mesh that's too rough, both are wrong together.
-
-## How it works
-
-Most of the time in a test like this goes into making meshes and solving each from scratch, round after round. So this makes one rough mesh, and then only ever changes it.
-
-1. **Gmsh meshes the part once, roughly.** That mesh is solved directly.
-2. **Tets are cut in two where the stress is high or might be,** each across its longest side, and new points go on the part's true surface (`grow.ts`).
-3. **The next solve starts from the last answer.** What's still wrong is smoothed only where the mesh changed, level by level, down to the rough mesh, which was solved directly and is kept (`levels.ts`).
-   Where thin walls hold that up, it solves the mesh as it is directly, and builds on from there.
-4. **Before it calls a peak settled, it asks what the peak leans on** (`lean.ts`). A second solve, with a push at the peak alone, shows where else in the part a rough mesh could still change it, and those places get cut too.
-5. **Where a cut can't follow the surface,** it asks Gmsh for a fresh mesh, finer there, up to five times.
-
-### What's new, and what isn't
-
-**The method isn't new.** Its pieces are well known, and some have been used together before:
-
-| | Known from |
-|---|---|
-| Cutting tets across their longest side | Rivara, 1984 |
-| Cut tets, estimated errors and multigrid, all in one solver | [Arnold and Mukherjee](https://www-users.cse.umn.edu/~arnold/papers/bistetima.pdf), late 1990s |
-| Smoothing only where the mesh changed | Brandt, 1977. On cut meshes like these: [Chen and others](https://arxiv.org/abs/1006.3277), 2010 |
-| Judging a mesh by how stress jumps between tets | Zienkiewicz and Zhu, 1987 |
-| Weighing that by what the answer leans on | Becker and Rannacher, 2001 |
-| That, with new points put on the CAD surface | [Larson](https://www.sintef.no/globalassets/project/evitameeting/2004/geilosubmodeling.pdf), in a talk in 2004, who warned of false stress peaks without it |
-
-**What's ours is how it's put together, and what it does when something goes wrong,** so that one command gives a peak stress with nothing to set:
-
-- It keeps track of every place that could still be the peak, not only the one that is.
-- A point that can't reach the true surface makes the answer unsure, and leads to a fresh mesh there.
-- If the quick solve drags, it solves directly and builds on from there.
-- It would rather say "not settled" than guess.
-
-We looked for others that do all of this together and didn't find one, but it was a short look. Commercial solvers mostly don't say how they work.
 
 The quick ones of these run in `npm test` as well, in `tests/elements.test.ts` and `tests/solid.test.ts`: that a part moved without being bent has no stress, that an even pull gives an even one, NAFEMS's plate, Peterson's
 charts, and CalculiX's answers on one mesh, kept as numbers so that nobody needs the program.

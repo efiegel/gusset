@@ -1,18 +1,5 @@
 # What's next
 
-## Before 1.0
-
-No new engineering: only wrong answers, and what stops somebody.
-
-1. Five examples at most, each a real design with a reason to be here, and passing its own review: a bracket, the crane, the gear reducer, a workbench and the lander leg. Done.
-   No drawings or pictures beside them: one command makes those.
-2. The README as the front door: what this is, pictures of designs that aren't kept here, one short example from text to drawing, how it was checked, and what it can't do.
-3. The whys, where somebody will meet them: a few lines in the README on the choices that shape everything, and a short readme beside each solver.
-4. Two tests with fresh agents, each given only this folder. One follows the README from install to a finished part. One makes a change to the code.
-5. Licenses, leftovers, every test. Then the tag.
-
-## After it
-
 In this order, and only when a design asks for it. What was missing so far showed up in whole builds.
 
 A rule for sorting new ideas: **if it needs the geometry, it goes in the code. If it's a formula, it goes in the handbook,** once more than one design has needed it.
@@ -29,16 +16,18 @@ Then, for things that go in water: pressure on a face in a solid test, shells th
 
 **Asked for once so far,** by designers in the trials:
 - `weight()` and `center()` of all that a joint moves, so that something new on a lid can't be left out of its sums
-- a strap that only pulls, as X bracing has. It would go in `src/fem/joints.js`, beside `bears`
+- a strap that only pulls, as X bracing has. One was built to see whether a newcomer could, in about 135 lines, starting at `bears` in `src/fem/joints.js`
 - `section("L", leg, leg, thick)` from sizes, so that `need` can try a thicker one
 - lengths to buy, from the stick or sheet that stock comes in
 - figures from a sheet, filled in where an `open` line or a report quotes them
 - a piano hinge as a line in the structural model, and not one point
+- spruce as a material, and what a lag screw holds sideways: the handbook has only its pull
+- `solved().support` as a range over the guesses, and not only the worst
 
 **Smaller things:** a solid of several pieces is judged by the weakest one's strength, wherever its peak is. A structural model can't `use` another, so an assembly that's in two models says how it's joined twice.
 
-Break up `run` in `src/drawing/drawing.js` when it next needs real work: it's long. The `.js` files came from an earlier
-version and have no types yet.
+**First to do when the code itself needs work:** types for the `.js` files in `src/fem`. They came from an earlier version, and pass plain objects from one to the next, so a field that's misspelled is a quiet
+wrong answer. Then break up `run` in `src/drawing/drawing.js`: it's long.
 
 Not planned: a search over several sizes at once, or for the lightest design. `need` answers for one, and `--set` makes the loop round the rest a few lines of anyone's own script. Nor modeled threads, lofts, text, gear teeth, plugins, settings, a library of standards. A bolted joint solved as it really is, with preload, prying and slip, isn't either: the
 guesses would be larger than what it told you.

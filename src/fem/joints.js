@@ -383,9 +383,15 @@ export function joined(found, connects, parts, ignored, { find, things, point, n
       far = all.reduce((o, e) => (reach(e) > reach(o) ? e : o)),
       way = all.length > 1 && unit(sub(far.x, all[0].x)),
       straight = way && all.every((o) => length(cross(sub(o.x, all[0].x), way)) < 1);
+    // Round the end of a tube or a bar, the end is stiff and shares its load out along the whole weld. The plate's grid only says where it's felt, so there it's judged as one
+    const beam = p.kind === "beam" ? p : q.kind === "beam" ? q : undefined,
+      line = all.flatMap((o) => o.own),
+      total = line.reduce((v, l) => v + l.long, 0),
+      middle = line.reduce((v, l) => add(v, l.at, l.long / total), [0, 0, 0]),
+      whole = beam && line.every((l) => length(sub(l.at, middle)) < 0.8 * Math.max(...beam.size)) ? { line, at: middle } : undefined;
     for (const { own, x } of all) {
-      join(x, nearOn(p, x), nearOn(q, x), "along their weld", undefined, own);
-      if (way) joints.at(-1).stretch = { way, straight };
+      join(x, nearOn(p, x), nearOn(q, x), "along their weld", undefined, whole ? line : own);
+      if (way) Object.assign(joints.at(-1), { stretch: { way, straight }, whole });
     }
     return true;
   };

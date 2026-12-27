@@ -31,7 +31,7 @@ export default async function run(args: string[]) {
       words: [folder, ...rest],
     } = split(args, [], USE),
     design = openDesign(folder),
-    named = rest.filter((w) => /\.(calc|brief|fem|solid|asm)$/.test(w) && !w.includes("=")),
+    named = rest.filter((w) => /\.(calc|brief|fem|stress|asm)$/.test(w) && !w.includes("=")),
     asked = rest.filter((w) => !named.includes(w)),
     files = (f: string) => (named.length ? named.includes(f) : !f.endsWith(".stress"));
   const missing = named.find((f) => !existsSync(fileOf(folder, f)));

@@ -16,7 +16,7 @@ import { within } from "./language/words.ts";
 /** One number that can be tried otherwise: a size of a part or an assembly, or a guess or a plain amount in a sheet, a brief or a model. */
 export type Knob = { name: string; file: string } & ({ is: "size"; size: Size & { file: string } } | { is: "let"; param: Param });
 
-const SUMS = /\.(calc|brief|fem|solid)$/;
+const SUMS = /\.(calc|brief|fem|stress)$/;
 export function knobs(design: Design): Knob[] {
   const folder = folderOf(design.folder),
     start = () => {

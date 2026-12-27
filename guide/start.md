@@ -30,6 +30,7 @@ and `fatigue` for welds, bought parts' ratings and fatigue.
 - **One statement to a line.** It runs on while a bracket is open. Indented lines belong to the line above. `//` starts a comment. Any line can end with its reason in quotes.
 - **Names.** `frame.rail` is a piece of `frame`, and `frame` is everything in it. `legs` is every copy, `legs[2]` one, `legs[0..3]` four. `rail_*` is all that start so. Commas list, and `except` leaves out all that follows it: `rail, screws except
   screws[2], screws[6]`. The same goes for `--only` and other options.
+- **A design that's one file goes by `main`:** `idealize main as beam`, `main.tip`.
 - **A group's point is each one's own.** `connect stops to dials at stops.tail` joins each stop at its own tail.
 - **Units** follow a number: `3/4 in`, `15 deg`, `200 lb`, `36 ksi`. A bare number is a length in the file's units where a length is wanted, and a plain number anywhere else. A file without a `units` line counts as `main` does.
   Where a force is wanted, a mass means its weight.
