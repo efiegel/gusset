@@ -2,8 +2,6 @@
 
 Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. It has its own plain-text design language and its own finite element solvers, which match [CalculiX](https://www.calculix.de) within 0.2% on part stresses. One command reruns every check and lists what's still open.
 
-A gusset braces a joint. This one strengthens an agent's design, from the first layout to the last fit check.
-
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-dark.jpg"><img width="32%" src="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/frame-dark.jpg"><img width="32%" src="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/frame-light.jpg" alt="The kart's bare frame, bent under load, yellow where it works hardest"></picture>
@@ -11,6 +9,16 @@ A gusset braces a joint. This one strengthens an agent's design, from the first 
 </p>
 
 An AI agent built this 71-part kart with a person directing the design. The three views come from the same folder of text files. In the middle, the frame deflects under a curb-landing load case. On the right, a front spindle's solid stress analysis uses loads taken from the kart's structural model. [Browse the kart files.](examples/kart)
+
+Sizes, guesses and checks are all written in the same language, each with its reason:
+
+```
+size od = 32 within 28..34 "Main tubes. 30 wasn't enough for a 4 g landing"
+let bump = guess 2..4 "Landing off a curb, as a multiple of rest. Nobody measured it"
+check gap(driver, engine) > 25 mm "It gets hot"
+```
+
+A gusset braces a joint. This one strengthens an agent's design, from the first layout to the last fit check.
 
 ## Install
 
