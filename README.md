@@ -20,7 +20,7 @@ You need [Node.js](https://nodejs.org) 22.18 or later.
 npm install -g gusset
 ```
 
-To work on gusset itself, clone this repository and run `npm install && npm link` in its folder. The command then runs the TypeScript there as it is, with nothing to compile.
+To work on Gusset itself, clone this repository and run `npm install && npm link` in its folder. The command then runs the TypeScript there as it is, with nothing to compile.
 
 ## Quick start
 
@@ -66,7 +66,7 @@ FAILS  strength() > 3: 2.20, in "Pulled hardest, off to the side, sums.jerk 2"
 
 ![Stress in the bracket, and a close-up of the peak with its mesh](docs/bracket-stress.png)
 
-**4. Find a thickness that works.** `need` tries the range that the dimension allows. It takes a few minutes.
+**4. Find a thickness that works.** `need` tries the range that the dimension allows. It solves the part again at each size, so give it a minute.
 
 ```console
 $ gusset need examples/bracket shape.stress thick
@@ -100,12 +100,12 @@ A line can carry the reason behind a dimension, load or check. If a load is stil
 
 ### The two solvers
 
-We built both finite element solvers for Gusset, with numerical kernels in Rust compiled to WebAssembly. [Rust implementation](solver/README.md)
+Both do their heavy arithmetic in [Rust](solver/README.md), compiled to WebAssembly, so there's no other solver to install.
 
-- **At the assembly scale**, you choose which parts act as beams or plates and how they're joined. Gusset measures the lengths and sections of the beams and the thicknesses of the plates from the CAD geometry. The structural solver finds the load paths and supports checks for buckling, vibration, fatigue, bolts and welds. [Structural solver](src/fem/README.md)
-- **At the part scale**, the solid solver can take forces and moments straight from that assembly analysis. It refines the tetrahedral mesh where it could still change the peak stress, reuses the previous solution as it goes, and reports whether the peak settled. [Solid solver](src/solid/README.md)
+- **At the assembly scale**, with the [structural solver](src/fem/README.md), you choose which parts act as beams or plates and how they're joined. Gusset measures the lengths and sections of the beams and the thicknesses of the plates from the CAD geometry. The structural solver finds the load paths and supports checks for buckling, vibration, fatigue, bolts and welds.
+- **At the part scale**, the [solid solver](src/solid/README.md) can take forces and moments straight from that assembly analysis. It refines the tetrahedral mesh where it could still change the peak stress, reuses the previous solution as it goes, and reports whether the peak settled.
 
-OpenCascade builds the CAD solids. Gmsh supplies the starting mesh for solid FEA. [OpenCascade](https://dev.opencascade.org) · [Gmsh](https://gmsh.info)
+[OpenCascade](https://dev.opencascade.org) builds the CAD solids, and [Gmsh](https://gmsh.info) supplies the starting mesh for solid FEA.
 
 ## Reviewing and sharing a design
 
@@ -117,20 +117,20 @@ OpenCascade builds the CAD solids. Gmsh supplies the starting mesh for solid FEA
 
 Gusset generates PDF drawings, cut lists, bills of materials and STEP, STL and DXF exports. A drawing carries the part's revision and a short code for the design version it came from. Use `gusset report` to fill figures in a Markdown report directly from the design.
 
-For automation, the CLI, design files and JSON outputs are the public interface. Commands such as `review`, `fit` and `fem` support `--json out.json`. [Repository map](AGENTS.md)
+For automation, the CLI, design files and JSON outputs are the public interface. Commands such as `review`, `fit` and `fem` support `--json out.json`. The code in `src/` can change in any version, and [AGENTS.md](AGENTS.md) is a map of it.
 
 ## Validation
 
-- **Test suite.** `npm test` covers textbook problems, a NAFEMS benchmark and structural checks against published steel-tube compression tests. [Tube tests](tests/strength.test.ts#L271)
+- **Test suite.** `npm test` covers textbook problems, a NAFEMS benchmark and structural checks against published [compression tests of steel tubes](tests/strength.test.ts).
 - **Solid FEA against CalculiX.** Both solvers ran on the same meshes for 119 parts. The largest stress difference at any node was 0.2% of the peak.
 - **Mesh convergence.** 117 parts were each solved from two starting meshes. Of those, 104 reported a settled answer both times, and their peak stresses agreed within 5%.
 - **Structural analysis against solid FEA.** In the member tests, most results agree within 5%, with the largest difference at 11%.
 
-Comparison of the solid solver against physical tests is still outstanding. The validation write-up includes the cases that failed to mesh or settle and the commands to reproduce the checks. [Validation results](validation/README.md)
+The solid solver hasn't been compared with a physical test yet. The [validation write-up](validation/README.md) includes the parts that failed to mesh or settle, and the commands to reproduce the checks.
 
 ## Agent design studies
 
-We compared Gusset with text-to-cad on a drill-powered motorcycle lift. A fresh agent picked up the files at each stage, from proposing layouts to detailing the chosen design to adding a removable panel under the rear wheel. Gusset completed the three stages in **62 minutes** and scored **88/100** in a blind review. Text-to-cad took **107 minutes** and scored **79/100**.
+We compared Gusset with [text-to-cad](https://github.com/earthtojake/text-to-cad), an open-source toolkit for agents that works in Python, on a drill-powered motorcycle lift. A fresh agent picked up the files at each stage, from proposing layouts to detailing the chosen design to adding a removable panel under the rear wheel. Gusset completed the three stages in **62 minutes** and scored **88/100** in a blind review. Text-to-cad took **107 minutes** and scored **79/100**.
 
 The agents chose how the lift worked, what loads to model, and what to check. Gusset gave them commands to build the geometry, check fit and solve the structure, so the next agent could revise the design and rerun the checks from the same files. In a follow-up, an agent that had used text-to-cad rebuilt its lift's structural model in Gusset in about a minute. The built-in solver matched the results of the solver that agent had written for the job.
 
@@ -156,4 +156,4 @@ for anything that could hurt someone or cost a lot if it failed. Have a qualifie
 MIT. Installing it also fetches two packages with licenses of their own:
 
 - OpenCascade, as [`occt-wasm`](https://www.npmjs.com/package/occt-wasm): LGPL 2.1 with an exception.
-- Gmsh, as [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm): GPL. It runs as a separate program and is required for solid FEA. To leave it out, install gusset in a folder with `npm install gusset --omit=optional` and run it there with `npx gusset`: npm ignores that option with `-g`.
+- Gmsh, as [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm): GPL. It runs as a separate program and is required for solid FEA. To leave it out, install Gusset in a folder with `npm install gusset --omit=optional` and run it there with `npx gusset`: npm ignores that option with `-g`.
