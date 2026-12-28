@@ -1,7 +1,6 @@
 # gusset
 
-A command-line toolkit for mechanical engineering. Gusset builds and maintains designs as a folder of text files. Designs are built as a folder of text files; from them, gusset renders 3D models, hand A design is represented as a folder of text files, and gusset builds the 3D model, runs the hand calculations and the stress analysis, checks it all
-against the requirements, and makes the drawings. It's written for engineers, and for AI agents that work at a command line.
+Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. It has its own plain-text language for describing the build and two finite element solvers we wrote to analyze it. Change a tube's wall thickness in one line and `gusset review` rebuilds the assembly and runs the fit and strength checks again.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/design-dark.jpg"><img width="32%" src="docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
@@ -9,30 +8,7 @@ against the requirements, and makes the drawings. It's written for engineers, an
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/spindle-dark.jpg"><img width="32%" src="docs/kart/spindle-light.jpg" alt="The front spindle, red where the stress peaks beside its shoulder"></picture>
 </p>
 
-This is one design, a go-kart of 71 parts, in one folder of text files. In the middle, its frame lands off a curb. On the right is one of its front spindles, with loads that come from the frame's analysis. An AI agent made it with gusset, with a person directing, and its files
-are in [`examples/kart`](examples/kart).
-
-## Why it's built this way
-
-- **Each number is written once.** One small language covers the shapes, the hand calculations, the structural model and the requirements, and they all use each other's numbers. Change a size, and one command checks everything again.
-- **It can answer "it depends",** because early on you don't know every number. One that you don't know goes in as a range. Each check then holds, fails, or depends on that guess, and names it: `DEPENDS ON jerk`.
-- **The structural model is measured from the real parts,** so that it can't drift away from them. You say which parts act as beams or plates, and gusset takes their sections and lengths from the 3D geometry. The forces it finds
-  at the joints can go straight into the solid FEA of one part.
-
-## Comparing to text-to-cad
-Gusset is purposefully built as a toolkit that agents can iterate on[text-to-cad](https://github.com/earthtojake/text-to-cad)
-
-> I work on motorcycles in my garage, and my knees are done with the floor. I want a lift table: I roll a bike on, raise it, and work on it standing up. [...] I raise it with a screw that I turn with my cordless drill. [...]
-> It's steel, and I make it at home.
-
-| With gusset | With text-to-cad |
-|---|---|
-| ![A blue platform held between four posts, with a screw at each](docs/studies/lift-gusset.jpg) | ![A platform on swinging arms, held up by two red props](docs/studies/lift-text-to-cad.jpg) |
-| **88 out of 100.** 62 minutes, $20 | **79 out of 100.** 107 minutes, $28 |
-
-The same model designed both (Opus 5.6, high). A new agent took over at each stage with nothing but the files, and a judge scored them without knowing which was which. They came out as different machines, and most of the gap in the scores is one weak beam in the swinging arms.
-
-gusset is made for that kind of job: real engineering work is iterative and collaborative, not one-shot. [The study](docs/studies/README.md) and another earlier comparison are written up, with their caveats and what gusset got wrong.
+An AI agent built this 71-part kart with a person directing the design. The three views come from the same folder of text files. In the middle, the frame deflects under a curb-landing load case. On the right, a front spindle's solid stress analysis uses loads taken from the kart's structural model. [Browse the kart files.](examples/kart)
 
 ## Install
 
@@ -48,40 +24,15 @@ There's nothing to compile.
 ## Quick start
 
 ```sh
-gusset new shelf               # make a small design to start from
-gusset review shelf            # run every check on it
-gusset view shelf shelf.html   # make a 3D page of it, to open in a browser
-gusset drawing shelf shelf.pdf # make its drawings
+gusset new shelf                # start with a small bracket assembly
+gusset review shelf             # run the checks and see what's still open
+gusset view shelf shelf.html    # open this 3D review page in a browser
+gusset drawing shelf shelf.pdf  # generate the drawings
 ```
 
-Change the files in `shelf/` and run them again. `gusset guide` explains how to write each kind of file, and `gusset help` lists every command.
+Try changing `reach` in `shelf/main.asm` and rerunning the review. `gusset guide` explains how to write each design file, and `gusset help` lists the commands.
 
-**To use it with an AI agent,** start a session in this folder, or anywhere once it's linked, and say: *"Run `gusset guide`, then design me a ..."*
-
-**For colors in VS Code,** build the small extension in [`editor/vscode`](editor/vscode) and install it:
-
-```sh
-cd editor/vscode
-npx @vscode/vsce package --allow-missing-repository --skip-license
-code --install-extension gusset-1.0.0.vsix
-```
-
-## Features
-
-- **3D modeling:** parts, weldments and assemblies, with joints, linkages and springs that move. Clash and bolt fit checks, over the whole travel of a joint.
-- **Hand calculations:** calculations with units, free bodies that must balance, and a handbook of formulas, materials, bolts and bearings with their sources.
-- **Structural analysis:** the whole design as beams, plates and joints, with contact, buckling, natural frequencies, fatigue, bolts and welds.
-- **Solid FEA:** the stress in a single part, on a mesh that's refined until the peak settles. If it doesn't, it says so.
-- **Its own solvers,** in Rust, for both: nothing else to install, quick enough to run after each change, and [checked against CalculiX and textbook answers](#validation).
-- **What-if:** rerun anything with another size, or ask what size is needed to pass.
-- **What changed:** compare a design with an earlier copy: which limits got looser, what now fails, and which hand checks didn't move but maybe should have.
-- **Design review:** every check against the requirements in one report, with what was assumed and what's still open. A size, a guess, a check or a decision can carry the reason for it.
-- **Output:** reports whose figures are worked out from the design, PDF drawings, cut lists, bills of materials, pictures, STEP, STL and DXF.
-
-![The crane on its review page: colored by how much of its strength a load uses, with the checks beside it](docs/view.jpg)
-
-`gusset view` puts a whole design on one page, as a single HTML file that opens in any browser. You can turn it, cut through it, move its joints and see it bend under each load. The review is beside it, and a click on a check shows
-the part and the load that it's about. You can also leave notes on parts, and copy them back to the agent. It has a light and a dark theme.
+**Working with an agent?** Start a session where `gusset` is on the path and give it a brief. *“Run `gusset guide`, then design me a …”* is enough to get started. To pick up an existing design, point the agent at its folder and ask it to run `gusset review`.
 
 ## Example
 
@@ -131,37 +82,62 @@ requirements to see [how close it would come to the real one](examples/lander-le
 
 ## How it works
 
-A design is a folder with one file for each part, assembly, calculation or analysis:
+Gusset's design language uses the same named dimensions, faces and reference frames across geometry, calculations and analysis. A hole can locate a pin in the assembly, and the structural model can apply a load at that same pin. A calculation can read a dimension from a part file, and a drawing is generated from the resulting solid.
 
 | File | What's in it |
 |---|---|
-| `.part` `.weld` `.asm` | a part, a weldment, an assembly |
-| `.brief` | the requirements, open questions, and decisions made |
-| `.calc` | hand calculations |
-| `.fem` | the structural model: supports, loads, and how parts are joined |
-| `.stress` | the loads on one part, for solid FEA |
-| `.handbook` | what you add to the built-in handbook: materials, bought parts and formulas |
+| `.part` | The shape, dimensions and material of a single part |
+| `.weld` | The pieces of a weldment and how they're joined |
+| `.asm` | How parts and subassemblies fit together and move |
+| `.brief` | Requirements, open questions and design decisions |
+| `.calc` | Hand calculations with units, free bodies and checks |
+| `.fem` | Structural idealizations, connections, supports and load cases |
+| `.stress` | A solid stress analysis with its own loads or loads from a `.fem` file |
+| `.handbook` | Additions to the built-in handbook of materials, hardware and formulas |
 
-- **Each number is written once.** The other files refer to it, so a change carries through to every result.
-- **Everything else is generated from these files,** so you can keep a design in git and see what changed in a diff. When you release a drawing, add a `revision` line to the part's file. The sheet shows it,
-  along with a short code for the exact version of the design that it was made from.
-- **[OpenCascade](https://dev.opencascade.org) builds the geometry,** and [Gmsh](https://gmsh.info) makes the first mesh for solid FEA.
-- **The solvers are gusset's own,** in Rust and compiled to WebAssembly. Their readmes explain how they work: [structural analysis](src/fem/README.md), [solid FEA](src/solid/README.md), and [the Rust code](solver/README.md).
-- **Scripts can use it too:** most commands can write what they found with `--json out.json`. The commands, the files and the JSON are what's kept steady. The code in `src/` can change in any version, and
-  [AGENTS.md](AGENTS.md) is a map of it.
+A line can carry the reason behind a dimension, load or check. If a load is still a guess, give it a range. Gusset runs the cases and can report which checks depend on that assumption. The folder goes in Git, so a diff can show a wall getting thinner, a load case being added, or a requirement changing.
+
+### The two solvers
+
+We built both finite element solvers for Gusset, with numerical kernels in Rust compiled to WebAssembly. [Rust implementation](solver/README.md)
+
+- **At the assembly scale**, you choose which parts act as beams or plates and how they're joined. Gusset measures the lengths and sections of the beams and the thicknesses of the plates from the CAD geometry. The structural solver finds the load paths and supports checks for buckling, vibration, fatigue, bolts and welds. [Structural solver](src/fem/README.md)
+- **At the part scale**, the solid solver can take forces and moments straight from that assembly analysis. It refines the tetrahedral mesh where it could still change the peak stress, reuses the previous solution as it goes, and reports whether the peak settled. [Solid solver](src/solid/README.md)
+
+OpenCascade builds the CAD solids. Gmsh supplies the starting mesh for solid FEA. [OpenCascade](https://dev.opencascade.org) · [Gmsh](https://gmsh.info)
+
+## Reviewing and sharing a design
+
+`gusset review` gathers fit checks, calculations and analysis into one report with the requirements, assumptions and open questions. It checks for clashes and bolt fit and can check clearances through a joint's travel. With `--against OLDER`, it also shows new failures, relaxed limits and hand checks that may have gone stale.
+
+![The crane's review page shows the loaded structure alongside its checks](docs/view.jpg)
+
+`gusset view` saves the review as a single interactive HTML file. Move a joint, take a section through the assembly, or select a check to see the part and load it refers to. Leave notes on parts and copy them back to the agent for the next pass.
+
+Gusset generates PDF drawings, cut lists, bills of materials and STEP, STL and DXF exports. A drawing carries the part's revision and a short code for the design version it came from. Use `gusset report` to fill figures in a Markdown report directly from the design.
+
+For automation, the CLI, design files and JSON outputs are the public interface. Commands such as `review`, `fit` and `fem` support `--json out.json`. [Repository map](AGENTS.md)
 
 ## Validation
 
-- **Textbook cases:** `npm test` checks beams, plates, buckling, bolts, gears, stress concentrations and a NAFEMS benchmark against known answers. It takes a few minutes.
-- **Solid FEA against CalculiX:** 119 parts were solved by both on the same mesh. The stresses differ by at most 0.2% of the peak.
-- **Mesh convergence:** 117 parts were each solved from two starting meshes. 104 reported a settled answer both times, and all of those agree within 5%.
-- **Structural analysis against solid FEA:** most members agree within 5%, and the worst within 11%.
+- **Test suite.** `npm test` covers textbook problems, a NAFEMS benchmark and structural checks against published steel-tube compression tests. [Tube tests](tests/strength.test.ts#L271)
+- **Solid FEA against CalculiX.** Both solvers ran on the same meshes for 119 parts. The largest stress difference at any node was 0.2% of the peak.
+- **Mesh convergence.** 117 parts were each solved from two starting meshes. Of those, 104 reported a settled answer both times, and their peak stresses agreed within 5%.
+- **Structural analysis against solid FEA.** In the member tests, most results agree within 5%, with the largest difference at 11%.
 
-The solid FEA results, and the parts that it couldn't solve, are in [validation/](validation/README.md). Nothing has been compared with a physical test yet.
+Comparison of the solid solver against physical tests is still outstanding. The validation write-up includes the cases that failed to mesh or settle and the commands to reproduce the checks. [Validation results](validation/README.md)
+
+## Agent design studies
+
+We compared Gusset with text-to-cad on a drill-powered motorcycle lift. A fresh agent picked up the files at each stage, from proposing layouts to detailing the chosen design to adding a removable panel under the rear wheel. Gusset completed the three stages in **62 minutes** and scored **88/100** in a blind review. Text-to-cad took **107 minutes** and scored **79/100**.
+
+The agents chose how the lift worked, what loads to model, and what to check. Gusset gave them commands to build the geometry, check fit and solve the structure, so the next agent could revise the design and rerun the checks from the same files. In a follow-up, an agent that had used text-to-cad rebuilt its lift's structural model in Gusset in about a minute. The built-in solver matched the results of the solver that agent had written for the job.
+
+Most of the score gap came from a single beam in the text-to-cad lift. The write-up covers the designs, the time each agent spent waiting on commands, and the earlier cargo-carrier study where text-to-cad came out ahead. [Read both studies.](docs/studies/README.md)
 
 ## Limitations
 
-**gusset isn't for safety-critical use.** Its results are estimates. They rest on loads, joints and materials that someone assumed, on simplified models, and on code that may have mistakes. Don't rely on it alone
+**Gusset isn't for safety-critical use.** Its results are estimates. They rest on loads, joints and materials that someone assumed, on simplified models, and on code that may have mistakes. Don't rely on it alone
 for anything that could hurt someone or cost a lot if it failed. Have a qualified engineer check the design, and test the real thing.
 
 - The analysis is linear: no large movement, yielding, impact or heat.
@@ -179,5 +155,4 @@ for anything that could hurt someone or cost a lot if it failed. Have a qualifie
 MIT. `npm install` also fetches two packages with licenses of their own:
 
 - OpenCascade, as [`occt-wasm`](https://www.npmjs.com/package/occt-wasm): LGPL 2.1 with an exception.
-- Gmsh, as [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm): GPL. It runs as a separate program and is optional. `npm install --omit=optional` leaves it out, and
-  everything but `gusset stress` still works.
+- Gmsh, as [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm): GPL. It runs as a separate program and is required for solid FEA. `npm install --omit=optional` skips it.
