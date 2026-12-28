@@ -1,6 +1,6 @@
 {
   "name": "gusset",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A command-line toolkit for mechanical engineering: 3D models, hand calculations, stress analysis, design reviews and drawings, all from text files",
   "type": "module",
   "license": "MIT",
