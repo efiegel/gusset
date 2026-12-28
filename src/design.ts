@@ -52,13 +52,13 @@ export type Built = {
   /** What a bare number in its files is. */ units: string;
 };
 
-/** Which text a drawing or a review was made from, in seven letters: any change to a part, a weldment or an assembly gives another. */
+/** Which text a drawing or a review was made from, in seven letters: any change to a part, a weldment or an assembly gives another. Windows' line endings don't count. */
 export const stamp = ({ entry, files }: Design) =>
   hash([
     entry,
     ...Object.keys(files)
       .sort()
-      .map((f) => [f, files[f]]),
+      .map((f) => [f, files[f].replaceAll("\r\n", "\n")]),
   ]).slice(0, 7);
 export const today = () => new Date().toLocaleDateString("en-CA");
 

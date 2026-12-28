@@ -198,14 +198,15 @@ side = hole(right.right, at: [30, 25], d: 8, depth: 5)`;
 });
 
 test("A drawing says which revision it is, and which text it was made from", () => {
-  const said = (more: string) => {
+  const said = (more: string, end = "\n") => {
       const plate = `part "Plate"\nmaterial "A36"\n${more}b = extrude(rect(80, 50) on xy, 10)`;
-      return printed(join(run({ "main.part": plate }, "drawing", ["OUT/a.pdf"]).folder, "a.pdf"));
+      return printed(join(run({ "main.part": plate.replaceAll("\n", end) }, "drawing", ["OUT/a.pdf"]).folder, "a.pdf"));
     },
-    [none, second] = ["", 'revision "A" "First issue"\nrevision "B" "Thicker"\n'].map(said),
+    [none, second] = ["", 'revision "A" "First issue"\nrevision "B" "Thicker"\n'].map((more) => said(more)),
     stamp = (t: string) => /Design (\w{7})/.exec(t)?.[1];
   assert.ok(!/^Rev /m.test(none));
   assert.match(second, /^Rev B$/m);
   assert.match(second, /Rev A: First issue/);
   assert.ok(stamp(none) && stamp(second) && stamp(none) !== stamp(second));
+  assert.equal(stamp(said("", "\r\n")), stamp(none), "the same on Windows");
 });
