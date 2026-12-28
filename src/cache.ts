@@ -2,13 +2,13 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 
 /** Changes whenever the code that makes solids or measures them does, so that nothing out of date is read. */
 const VERSION = createHash("sha1")
   .update(
-    ["geometry/build.ts", "geometry/solid.ts", "geometry/flat.ts", "geometry/engine.ts", "assembly/clash.ts", "fem/measure.ts"]
-      .map((f) => readFileSync(new URL(f, import.meta.url)))
+    ["geometry/build", "geometry/solid", "geometry/flat", "geometry/engine", "assembly/clash", "fem/measure"]
+      .map((f) => readFileSync(new URL(f + extname(import.meta.url), import.meta.url)))
       .join(),
   )
   .digest("hex")

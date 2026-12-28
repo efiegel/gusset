@@ -1,5 +1,6 @@
 // Meshes a part, in a separate process with a time limit. If one way of doing it fails, it tries another.
 import { fork, type ChildProcess } from "node:child_process";
+import { extname } from "node:path";
 import { bend, covers, flattest, straighten, tidied, type Mesh, type Part } from "./shape.ts";
 
 /** A size at each corner of each tet of an earlier mesh: x of all four corners, then y, then z, then the four sizes. */
@@ -54,7 +55,7 @@ export async function mesher({ name, brep, faces }: Part): Promise<Mesher> {
     child = undefined;
   };
   const open = async () => {
-    child = fork(new URL("mesher.ts", import.meta.url), {
+    child = fork(new URL(`mesher${extname(import.meta.url)}`, import.meta.url), {
       serialization: "advanced",
       stdio: ["ignore", "ignore", "ignore", "ipc"],
     });
@@ -66,7 +67,7 @@ export async function mesher({ name, brep, faces }: Part): Promise<Mesher> {
       child!.once("exit", () =>
         fail(
           Error(
-            "Testing a solid part needs Gmsh, to make its mesh. Run npm install in gusset's own folder, without --omit=optional. Everything else works without it.",
+            "Testing a solid part needs Gmsh, to make its mesh. Install gusset again, without --omit=optional. Everything else works without it.",
           ),
         ),
       );

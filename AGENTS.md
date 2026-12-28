@@ -3,7 +3,7 @@
 **Asked to design something?** Run `gusset guide` and follow it. Put each design in a folder of its own under `designs/`, unless you're told where. You don't need to read or
 change the code here.
 
-If `gusset` isn't found, run `npm install && npm link` in this folder, once. If linking isn't allowed, `node src/cli.ts` does the same job from here.
+If `gusset` isn't found, run `npm install && npm link` in this folder, once. (`npm install -g gusset` gets the published version, not the code here.) If linking isn't allowed, `node src/cli.ts` does the same job from here.
 
 # Working on this code
 
@@ -35,5 +35,6 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
 | `validation/` | how the solid solver was checked: classic cases, 124 real parts, and CalculiX. If you change `src/solid`, run `node validation/known.ts` |
 | `tests/` | textbook answers, published tests, and real designs against what an earlier, separate program said about them. A new case goes in the file whose first line fits it |
 
-Run `npm test` (a few minutes, most of it on solid parts) and `npm run types`. There's no build step: Node runs the TypeScript as it is, so a change works at once.
-Publishing to npm would need one, as Node won't run TypeScript from an installed package.
+Run `npm test` (a few minutes, most of it on solid parts) and `npm run types`. There's nothing to compile here: Node runs the TypeScript as it is, so a change works at once.
+It won't run TypeScript from an installed package, so `npm pack` and `npm publish` first compile `src/` to `dist/` (`prepack`), and `bin/gusset.js` runs whichever is there. The compiler changes `.ts` to `.js`
+only in imports, so a path to a source file in a string takes its ending from `import.meta.url`.

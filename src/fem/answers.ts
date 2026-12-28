@@ -1,5 +1,6 @@
 // What a structural model found, for a calc sheet to use: solved(beam).bend. Kept until something in the model changes, so that a sheet can be worked out again at once.
 import { readFileSync, readdirSync } from "node:fs";
+import { extname } from "node:path";
 import { hash, load, save } from "../cache.ts";
 import { openDesign } from "../design.ts";
 import { fileOf, folderOf, text } from "../files.ts";
@@ -28,7 +29,7 @@ const solver = () =>
     ...["./", "../assembly/", "../calc/", "../geometry/", "../language/", "../../handbook/"].flatMap((d) =>
       readdirSync(new URL(d, OWN)).map((f) => readFileSync(new URL(d + f, OWN), "utf8")),
     ),
-    readFileSync(new URL("../solid/direct.ts", OWN), "utf8"),
+    readFileSync(new URL(`../solid/direct${extname(import.meta.url)}`, OWN), "utf8"),
     ...["solver", "solid"].map((n) => readFileSync(new URL(`../../solver/${n}.wasm`, OWN), "base64")),
   ]));
 

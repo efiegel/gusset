@@ -5,23 +5,22 @@ Gusset is a command-line toolkit for mechanical design that you can hand to an A
 A gusset braces a joint. This one strengthens an agent's design as it takes shape, from the first layout to the last fit check.
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/design-dark.jpg"><img width="32%" src="docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/frame-dark.jpg"><img width="32%" src="docs/kart/frame-light.jpg" alt="The kart's bare frame, bent under load, yellow where it works hardest"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/spindle-dark.jpg"><img width="32%" src="docs/kart/spindle-light.jpg" alt="The front spindle, red where the stress peaks beside its shoulder"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-dark.jpg"><img width="32%" src="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/frame-dark.jpg"><img width="32%" src="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/frame-light.jpg" alt="The kart's bare frame, bent under load, yellow where it works hardest"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/spindle-dark.jpg"><img width="32%" src="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/spindle-light.jpg" alt="The front spindle, red where the stress peaks beside its shoulder"></picture>
 </p>
 
 An AI agent built this 71-part kart with a person directing the design. The three views come from the same folder of text files. In the middle, the frame deflects under a curb-landing load case. On the right, a front spindle's solid stress analysis uses loads taken from the kart's structural model. [Browse the kart files.](examples/kart)
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22.18 or later. Clone this repository, and in its folder run:
+You need [Node.js](https://nodejs.org) 22.18 or later.
 
 ```sh
-npm install
-npm link      # puts the gusset command on your path
+npm install -g gusset
 ```
 
-There's nothing to compile.
+To work on gusset itself, clone this repository and run `npm install && npm link` in its folder. The command then runs the TypeScript there as it is, with nothing to compile.
 
 ## Quick start
 
@@ -38,7 +37,7 @@ Try changing `reach` in `shelf/main.asm` and rerunning the review. `gusset guide
 
 ## Example
 
-[`examples/bracket`](examples/bracket) is an aluminum bracket that hangs a pulley from a beam. Run these commands from the repository's folder.
+[`examples/bracket`](examples/bracket) is an aluminum bracket that hangs a pulley from a beam. The examples aren't in the npm package, so clone this repository and run these commands from its folder.
 
 **1. Model the part.** Dimensions have names, and can have an allowed range and a reason. This is some of [`main.part`](examples/bracket/main.part):
 
@@ -154,7 +153,7 @@ for anything that could hurt someone or cost a lot if it failed. Have a qualifie
 
 ## License
 
-MIT. `npm install` also fetches two packages with licenses of their own:
+MIT. Installing it also fetches two packages with licenses of their own:
 
 - OpenCascade, as [`occt-wasm`](https://www.npmjs.com/package/occt-wasm): LGPL 2.1 with an exception.
-- Gmsh, as [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm): GPL. It runs as a separate program and is required for solid FEA. `npm install --omit=optional` skips it.
+- Gmsh, as [`@loumalouomega/gmsh-wasm`](https://www.npmjs.com/package/@loumalouomega/gmsh-wasm): GPL. It runs as a separate program and is required for solid FEA. To leave it out, install gusset in a folder with `npm install gusset --omit=optional` and run it there with `npx gusset`: npm ignores that option with `-g`.

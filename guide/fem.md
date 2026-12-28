@@ -135,7 +135,7 @@ A block, a lug or a hole's edge isn't judged here, and `fem` lists what it left 
 for wall in 0.125 0.156; do gusset fem gear --set barrel_wall=$wall --json $wall.json; done
 ```
 
-The code in `src/` can be imported too, but it may change in any version. The commands, the files and the JSON are what's kept steady.
+The commands, the files and the JSON are what's kept steady. Don't import gusset's code: it may change in any version.
 
 ## What it leaves out
 

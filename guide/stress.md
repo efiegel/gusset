@@ -84,4 +84,4 @@ It solves a rough mesh, makes it finer wherever the stress is high or might be, 
 Metal, or plastic that's the same in every direction. Not wood: use a `.fem` file. Small movements, one part at a time, no contact between parts, no buckling (`fem` checks slender ones), no heat, no
 fatigue. A few percent off is normal, before counting what nobody knows about the loads.
 
-It needs [Gmsh](https://gmsh.info) to make its mesh, which `npm install` brings along. How it works, and how it was checked, is in `validation/README.md`.
+It needs [Gmsh](https://gmsh.info) to make its mesh, which is installed with gusset unless it was left out. How it works, and how it was checked, is in [validation](https://github.com/efiegel/gusset/blob/main/validation/README.md).
