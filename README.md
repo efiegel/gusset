@@ -1,8 +1,8 @@
 # gusset
 
-Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. It has its own plain-text language for describing the build and two finite element solvers we wrote to analyze it.
+Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. It has its own plain-text design language and its own finite element solvers, which match [CalculiX](https://www.calculix.de) within 0.2% on part stresses. One command reruns every check and lists what's still open.
 
-A gusset braces a joint. This one strengthens an agent's design as it takes shape, from the first layout to the last fit check.
+A gusset braces a joint. This one strengthens an agent's design, from the first layout to the last fit check.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-dark.jpg"><img width="32%" src="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
