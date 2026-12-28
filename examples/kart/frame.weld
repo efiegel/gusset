@@ -1,0 +1,78 @@
+// The frame, in the kart's own axes. Pieces are cut to fit the ones above them, so the order is the order to fit them up in.
+weldment "Kart frame"
+material "4130 normalized"
+color "#c8372d"
+weld 3 mm "ER70S-2"
+made by saw, cope, bend, then TIG weld
+size od = 32 within 28..34 "Main tubes. 30 wasn't enough for a 4 g landing"
+size wall = 2 within 1.5..2.5 "Main tubes"
+size bend = 90 "Three times the tube's width, which common dies give"
+size height = 62 within 58..75 "Middle of the main tubes. Leaves 47 below"
+size wide = 300 within 280..320 "Rails at the back, from the middle: the axle's bearings stand on them"
+size narrow = 195 within 180..220 "Rails at the front: room for two feet"
+size wheelbase = 1050
+size king_x = 410
+size king_z = 132
+size kpi = 10 deg
+size caster = 14 deg
+size axle_z = 138
+size seat_y = -355 "Hips"
+size engine_y = -340.5
+size cross = 95 within 90..110 "Tube behind the axle. It must clear the sprocket and the brake disc"
+
+let front_y = 15 - wheelbase
+let lean = [0, 0.63, 0.7766]
+let foot = [0, 60 - wheelbase, 112]
+
+frame king_l = [king_x, -wheelbase, king_z] along [-tan(kpi), tan(caster), 1]
+frame king_r = [-king_x, -wheelbase, king_z] along [tan(kpi), tan(caster), 1]
+yoke = extrude(polygon([[-42, -40], [16, -40], [16, -30], [-34, -30], [-34, 30], [16, 30], [16, 40], [-42, 40]]) on king_l along y, 34, both: true)
+king_hole = hole(king_l, at: [0, 0], d: 10)
+yoke_r = copy(yoke, across: x)
+
+front = tube([[-king_x + 30, front_y, king_z - 8], [-268, front_y, height], [268, front_y, height], [king_x - 30, front_y, king_z - 8]], d: od, wall: wall, bend: 70)
+rail = tube([[wide, 118, height], [wide, -400, height], [narrow, -620, height], [narrow, front_y, height]], d: od, wall: wall, bend: bend)
+rail_r = copy(rail, across: x)
+nose = tube([[narrow, front_y, height], [narrow, -240 - wheelbase, height], [-narrow, -240 - wheelbase, height], [-narrow, front_y, height]], d: od, wall: wall, bend: bend)
+back = tube([[-wide, cross, height], [wide, cross, height]], d: od, wall: wall)
+seat_back = tube([[-wide, -132, height], [wide, -132, height]], d: od, wall: wall)
+seat_front = tube([[-wide, seat_y - 205, height], [wide, seat_y - 205, height]], d: od, wall: wall)
+outrigger = tube([[-wide, -135, height], [-405, -205, height], [-405, -470, height], [-245, -515, height]], d: od, wall: wall, bend: 60)
+
+// The axle's bearings bolt to these
+hanger = extrude(rect(114, 140, center: [0, axle_z - 12], corner: 10) on yz(wide), 8, both: true)
+bore = hole(hanger.right, at: [0, axle_z], d: 66)
+bolts = hole(hanger.right, at: [[-41.5, axle_z - 41.5], [41.5, axle_z - 41.5], [-41.5, axle_z + 41.5], [41.5, axle_z + 41.5]], d: 11)
+hanger_r = copy(hanger, across: x)
+
+// The steering column turns on this pin, and in the bush
+pin = tube([[0, front_y + 5, height], foot + lean * 30], d: 15.6)
+bush = tube([foot + lean * 360, foot + lean * 410], d: 30, wall: 4)
+post = tube([[60, front_y, height], foot + lean * 390 + [18, 0, 0]], d: 20, wall: 2)
+post_r = copy(post, across: x)
+
+// Seat: two struts behind, and two tabs in front, notched over their tube so that the two welds stand well apart
+strut_l = tube([[150, cross, height], [150, seat_y + 278, 316]], d: 20, wall: 2)
+strut_r = tube([[-110, cross, height], [-110, seat_y + 278, 316]], d: 20, wall: 2)
+tab_l = extrude(rect(70, 62, center: [150, seat_y - 185], corner: [0, 0, 12, 12]) on xy(height + od / 2 - 2.56), 8)
+tab_r = extrude(rect(70, 62, center: [-80, seat_y - 185], corner: [0, 0, 12, 12]) on xy(height + od / 2 - 2.56), 8)
+
+// The pedals turn on this one
+pedal_tube = tube([[-narrow, -170 - wheelbase, height], [narrow, -170 - wheelbase, height]], d: 20, wall: 2.5)
+brake_tab = extrude(polygon([[78, height], [126, height], [126, 203], [114, 215], [84, 215], [84, 150]]) on yz(252), 6)
+brake_holes = hole(brake_tab.right, at: [[107, 147], [107, 197]], d: 8.4)
+
+// Bumpers keep wheels from locking together
+bumper = tube([[130, -240 - wheelbase, height], [130, -305 - wheelbase, height + 20], [130, -305 - wheelbase, 190], [-130, -305 - wheelbase, 190], [-130, -305 - wheelbase, height + 20], [-130, -240 - wheelbase, height]], d: 20, wall: 2, bend: 45)
+bumper_side = tube([[wide - 5, -300, height], [530, -260, 110], [545, -800, 110], [narrow, -760, height]], d: 20, wall: 2, bend: 60)
+bumper_side_r = tube([[-405, -468, height], [-540, -455, 100], [-545, -800, 110], [-narrow, -760, height]], d: 20, wall: 2, bend: 60)
+bumper_back = tube([[270, cross, height], [270, 215, 120], [-270, 215, 120], [-270, cross, height]], d: 20, wall: 2, bend: 60)
+
+frame hanger_l = [wide, 0, axle_z] along x
+frame hanger_rr = [-wide, 0, axle_z] along -x
+frame engine_seat = [-298, engine_y, height + od / 2]
+frame floor = [0, 0, height - od / 2]
+frame pedal_l = [115, -170 - wheelbase, height] along x
+frame pedal_r = [-115, -170 - wheelbase, height] along x
+frame mount_l = [150, seat_y + 278, 316]
+frame mount_r = [-110, seat_y + 278, 316]

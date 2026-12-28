@@ -7,7 +7,13 @@ import { matches } from "../language/names.ts";
 import { add, dot, type Point } from "../language/shapes.ts";
 
 /** Two parts in one place: how much room they share in mm3, about how deep, and where. */
-export type Clash = { pair: [string, string]; volume: number; deep: number; at: Point };
+export type Clash = {
+  pair: [string, string];
+  volume: number;
+  deep: number;
+  at: Point;
+  /** Why they may meet when something moves. */ stops?: string;
+};
 /** Two parts closer than was asked, and how far apart they are. 0 means that they touch. */
 export type Near = { pair: [string, string]; gap: number };
 
@@ -145,8 +151,11 @@ async function shapes() {
 
 /** Every pair that shares room. Parts that only touch don't. */
 export async function clashes({ bodies, overlaps }: Built): Promise<Clash[]> {
-  const meant = (a: Body, b: Body) =>
-      overlaps.some((o) => (matches(o.a, a.name) && matches(o.b, b.name)) || (matches(o.a, b.name) && matches(o.b, a.name))),
+  const said = (a: Body, b: Body, moving: boolean) =>
+      overlaps.find(
+        (o) => !!o.moving === moving && ((matches(o.a, a.name) && matches(o.b, b.name)) || (matches(o.a, b.name) && matches(o.b, a.name))),
+      ),
+    meant = (a: Body, b: Body) => said(a, b, false),
     pairs = [...close(bodies, 0)].filter(([a, b]) => !meant(a, b));
   for (const [a, b, key] of pairs) if (!seen.has(key) && !meet(a, b)) seen.get(key, () => 0);
   const s = pairs.some(([, , key]) => !seen.has(key)) ? await shapes() : undefined;
@@ -158,7 +167,7 @@ export async function clashes({ bodies, overlaps }: Built): Promise<Clash[]> {
         deep = volume ? (2 * volume) / k.getSurfaceArea(both) : 0;
       return volume > 0.01 && deep > 0.005 ? { volume, deep, at: into(a.matrix, point(k.getCenterOfMass(both))) } : 0;
     });
-    return f ? [{ pair: [a.name, b.name], ...f, at: moved(a.matrix, f.at) }] : [];
+    return f ? [{ pair: [a.name, b.name], ...f, at: moved(a.matrix, f.at), stops: said(a, b, true)?.why }] : [];
   });
 }
 

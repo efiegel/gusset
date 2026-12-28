@@ -54,6 +54,8 @@ leave out `by` and say what you turned down: the review then asks about it.
 It runs everything there is, afresh: the brief, the fit, each joint through its travel, every calc sheet, structural model and solid. Then it lists what a person must
 answer: the open questions, the guesses in the structural models, and the parts that nothing has judged. `gusset view` shows the brief beside the model.
 
+`gusset review DESIGN --against OLDER` puts it beside an earlier copy. It lists each limit that got `LOOSER`, what now fails and what moved. If you loosen one, tell whoever set it.
+
 ## The report
 
 People read the report, not the files, so its figures have to come from the files. Write it as `report.md` in the design's folder, with each figure in curly brackets, and then `gusset report DESIGN out.md` works them all out:
@@ -72,4 +74,5 @@ It can only check what's written down. So before you call a design ready, go thr
 - **What isn't here?** Fasteners, wiring, hoses, guards, stops, and whatever connects two things that are drawn side by side.
 - **Can it be made, put together and taken apart?** In what order, and does a hand or a wrench reach?
 - **What if it's used wrongly,** or one part breaks, or comes loose?
+- **What if it stalls or jams?** Whatever drives it then pushes as hard as it can, and all of that goes into the part that's stuck.
 - **Which bought parts did someone measure,** and which came from a data sheet or a guess?

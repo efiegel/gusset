@@ -10,7 +10,7 @@ const TOWARD: Record<string, Point> = {
   back: [0, 1, 0],
   front: [0, -1, 0],
 };
-const NAME = /^(\w+)(?:\.(\w+)(?:\((\d+)\))?)?(?:\.near\(\[([^\]]+)\]\))?$/;
+const NAME = /^(\w+(?:\[\d+\])?)(?:\.(\w+)(?:\((\d+)\))?)?(?:\.near\(\[([^\]]+)\]\))?$/;
 
 /** The closest point of a triangle. */
 export function closest(p: Point, a: Point, b: Point, c: Point): Point {

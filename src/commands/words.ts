@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { quit } from "./done.ts";
 import type { Design } from "../design.ts";
 
@@ -16,6 +17,16 @@ export function split(args: string[], options: string[], use: string, flags: str
   }
   if (!words.length) quit(use);
   return { words, opt };
+}
+
+const UNITS = { length: "mm", mass: "g", force: "N", stress: "MPa", angle: "deg" };
+/**
+ * What a command found, for a script to read. Every one starts the same way, and has the same units whatever the design's are. `ok` is false when the command ends with 2.
+ * `gusset` is the format's number. It goes up if something in it is renamed or goes away, and not when something is added. */
+export function saveJson(file: string, title: string, ok: boolean, found: object) {
+  const round = (_: string, v: unknown) => (typeof v !== "number" ? v : Number.isFinite(v) ? +v.toPrecision(8) : null);
+  writeFileSync(file, `${JSON.stringify({ gusset: 1, title, units: UNITS, ok, ...found }, round, 1)}\n`);
+  console.log(`Saved ${file}.`);
 }
 
 /** A length in the design's own units. */

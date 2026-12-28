@@ -275,8 +275,7 @@ function peak(m: Mesh, a: Answer, { skin, far, sharp, under }: ReturnType<typeof
   let top = 0,
     node = skin[0],
     at = [0, 0, 0],
-    most = 0,
-    corner: number[] | undefined,
+    /** The most in a sharp corner or beside it. */ left = { at: [0, 0, 0], reads: 0 },
     clamped = 0;
   const P = (n: number) => Array.from(m.xyz.subarray(n * 3, n * 3 + 3)),
     S = (n: number) => mises(a.stress, n * 6);
@@ -289,10 +288,7 @@ function peak(m: Mesh, a: Answer, { skin, far, sharp, under }: ReturnType<typeof
         at = P(n);
       }
     } else if (under[n]) clamped = Math.max(clamped, s);
-    else if (sharp[n] === 1 && s > most) {
-      most = s;
-      corner = P(n);
-    }
+    else if (sharp[n] !== 2 && s > left.reads) left = { at: P(n), reads: s };
   }
   for (const s of m.skins)
     for (let i = 0; i < s.length; i += 6)
@@ -314,5 +310,5 @@ function peak(m: Mesh, a: Answer, { skin, far, sharp, under }: ReturnType<typeof
             at = P(x).map((c, k) => c + t * (P(y)[k] - c));
           }
         }
-  return { top, node, at, corner: corner && most > top * 1.02 ? { at: corner, reads: most } : undefined, clamped };
+  return { top, node, at, corner: left.reads > top * 1.02 ? { ...left, within: keep } : undefined, clamped };
 }

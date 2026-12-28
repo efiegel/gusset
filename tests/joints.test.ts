@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { boltsOf, empties, troubles } from "../src/assembly/bolts.ts";
 import { clashes } from "../src/assembly/clash.ts";
 import { partsOf } from "../src/assembly/parts.ts";
-import { build, fromFiles } from "../src/design.ts";
+import { build, fromFiles, moved, openDesign } from "../src/design.ts";
+import { carried, hardware } from "../src/view/hardware.ts";
+import { review } from "../src/review/review.ts";
 import { stress } from "../src/fem/stress.ts";
 
 const near = (got: number, want: number, what: string, by = 0.01) =>
@@ -71,6 +73,51 @@ test("Parts that share room on purpose", async () => {
   });
   assert.equal((await clashes(await build(fromFiles(files(""))))).length, 1);
   assert.equal((await clashes(await build(fromFiles(files('overlap stud, rod "Screwed in"'))))).length, 0);
+});
+
+test("Parts that meet on purpose, when something moves", async () => {
+  const folder = (line: string) =>
+      folderOf({
+        "main.asm": `assembly "Bolt"\nuse bed\nuse bar\njoint slide = prismatic(bed.way, bar.way, 0..60, at: 0)\n${line}`,
+        "bed.part": `part "Bed"\nmaterial "A36"\nb = extrude(rect(20, 20, center: [90, 0]) on xy, 20)\nframe way = [0, 0, 10] along x`,
+        "bar.part": `part "Bar"\nmaterial "A36"\nb = extrude(rect(40, 10, center: [20, 0]) on xy, 10)\nframe way = [0, 0, 5] along x`,
+      }),
+    travel = async (line: string) => {
+      const { sections } = await review(openDesign(folder(line)));
+      return sections.flatMap((s) => s.items.filter((i) => i.text.startsWith("slide moves"))).map((i) => [i.says, i.got]);
+    };
+  assert.equal((await travel(""))[0][0], "fails");
+  assert.deepEqual(await travel('overlap bar, bed when moving "The end of its travel"'), [
+    ["holds", `only what's meant to stop it is in the way: "The end of its travel"`],
+  ]);
+  // It isn't a way to pass two parts that share room as they're drawn
+  const drawn = openDesign(folder('overlap bar, bed when moving "The end of its travel"'));
+  assert.equal((await clashes(await build(drawn, { pose: { slide: 50 } }))).length, 1);
+});
+
+test("A bolt in a picture: its head on the open side, a nut unless it's tapped, and it goes where its part goes", async () => {
+  // The top plate is 1/2 in thick, over z = 0, and the lower one is under it
+  const ends = async (tap: string) => {
+      const [h] = hardware(await build(fromFiles(lap("3/4-10 grade 5", { tap }))));
+      const z = Array.from(
+        { length: h.shape.positions.length / 3 },
+        (_, i) => moved(h.matrix, [...h.shape.positions.subarray(3 * i, 3 * i + 3)])[2] / 25.4,
+      );
+      return { h, low: Math.min(...z), high: Math.max(...z) };
+    },
+    through = await ends(""),
+    tapped = await ends("3/4-10");
+  assert.match(through.h.more, /nut/);
+  near(through.high, 0.5 + 0.81 * 0.75, "the washer and the head, on top");
+  assert.ok(through.low < -0.5 - 0.875 * 0.75, "past the nut");
+  assert.doesNotMatch(tapped.h.more, /nut/);
+  near(tapped.high, 0.5 + 0.81 * 0.75, "the head is on the side that isn't tapped");
+  // A quarter turn about z, and 10 along x
+  const turned = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1],
+    still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    m = carried([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 3, 1], still, turned);
+  assert.deepEqual(m.slice(12, 15), [10, 5, 3]);
+  assert.deepEqual(m.slice(0, 3), [0, 1, 0]);
 });
 
 test("Tearing out to the edge, as AISC works it", async () => {

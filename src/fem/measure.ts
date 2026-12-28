@@ -399,6 +399,11 @@ function traced(part: Skin): Line {
       areas.push(c.A);
     }
   }
+  // Four of them is the least that gives a line and its ends
+  if (mids.length < 4)
+    throw Error(
+      `only ${mids.length} of ${N} cuts across it gave a whole section, so there's no middle line to follow. Its solid may not be sound: gusset build says`,
+    );
   // A mitered end cuts only part of the section, more with each step in, which would hook the line sideways. Run it straight out instead. An end that's cut
   // away evenly, as a coped angle is, really is that thin, but the line still runs straight on: a step to the middle of what's left would turn bending into twist.
   const usual = [...areas].sort((p, q) => p - q)[areas.length >> 1],

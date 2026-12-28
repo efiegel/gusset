@@ -4,12 +4,13 @@ In this order, and only when a design asks for it. What was missing so far showe
 
 A rule for sorting new ideas: **if it needs the geometry, it goes in the code. If it's a formula, it goes in the handbook,** once more than one design has needed it.
 
-1. **Anchors in concrete.** A support says what each must hold, and nothing judges it.
-2. **STEP files in,** for bought parts. They're drawn by hand from data sheets now, which is where a layout is most likely to be wrong. The faces would have no names, so mostly for fit.
-3. **Tolerances that add up.** A drawing shows the ones that a note gives, and nothing works out what a chain of parts comes to at its worst.
-4. **Fatigue at a solid part's peak,** for a shaft's shoulder or a lug. The handbook does shafts by hand.
-5. **Ratings for what's bought again and again:** Acme screws and nuts, thrust and flange bearings, chain, belts and pulleys, hubs. Every designer in the benchmark went looking for them, and typed them from memory. Only from makers' sheets.
-6. **3MF out,** for printing.
+1. **Drawings that a home builder could work from.** The views and sizes are right, but every designer in the trials ended up drawing their own: an exploded view, what to cut and drill in order, and only the sizes that matter at each step.
+2. **Anchors in concrete.** A support says what each must hold, and nothing judges it.
+3. **STEP files in,** for bought parts. They're drawn by hand from data sheets now, which is where a layout is most likely to be wrong. The faces would have no names, so mostly for fit.
+4. **Tolerances that add up.** A drawing shows the ones that a note gives, and nothing works out what a chain of parts comes to at its worst.
+5. **Fatigue at a solid part's peak,** for a shaft's shoulder or a lug. The handbook does shafts by hand.
+6. **Ratings for what's bought again and again:** Acme screws and nuts, thrust and flange bearings, chain, belts and pulleys, hubs. Every designer in the benchmark went looking for them, and typed them from memory. Only from makers' sheets.
+7. **3MF out,** for printing.
 
 Then, for things that go in water: pressure on a face in a solid test, shells that buckle under it, and what a design displaces and where that lifts it.
 
@@ -20,7 +21,6 @@ Then, for things that go in water: pressure on a face in a solid test, shells th
 - a strap that only pulls, as X bracing has. One was built to see whether a newcomer could, in about 135 lines, starting at `bears` in `src/fem/joints.ts`
 - `section("L", leg, leg, thick)` from sizes, so that `need` can try a thicker one
 - lengths to buy, from the stick or sheet that stock comes in
-- figures from a sheet, filled in where an `open` line or a report quotes them
 - a piano hinge as a line in the structural model, and not one point
 - spruce as a material, and what a lag screw holds sideways: the handbook has only its pull
 - `solved().support` as a range over the guesses, and not only the worst

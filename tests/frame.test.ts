@@ -10,10 +10,13 @@ import { build, fromFiles, moved, openDesign, readPose } from "../src/design.ts"
 import { stock } from "../src/geometry/stock.ts";
 import { readWeldment } from "../src/language/weldment.ts";
 import { briefs } from "../src/review/brief.ts";
-import { against, turned } from "../src/review/against.ts";
+import { against, eased, turned } from "../src/review/against.ts";
 import { filled } from "../src/review/report.ts";
 import { review } from "../src/review/review.ts";
 import { stress } from "../src/fem/stress.ts";
+import { shared } from "../src/fem/report.ts";
+import type { Foot } from "../src/fem/results.ts";
+import { FILES } from "../src/commands/index.ts";
 
 const near = (got: number, want: number, within: number, what: string) =>
   assert.ok(Math.abs(got - want) <= within, `${what}: ${got}, expected ${want}`);
@@ -290,6 +293,93 @@ test("What a change broke, what it moved, and a hand check that a typed number k
   assert.deepEqual(says(r.still), [["200 MPa / (50 N m / (20 mm)^3 * 6)", "holds"]]);
   const none = turned(light, light);
   assert.deepEqual([none.turns, none.moved], [[], []]);
+});
+
+test("A limit that got looser is called that, in any kind of file", async () => {
+  const bar = (calc: string, fem: string) =>
+      openDesign(
+        folderOf({
+          "main.part": `part "Shelf"\nmaterial "mild steel"\nb = extrude(rect(20, 20) on yz, 500)`,
+          "sums.calc": `calc "Loads"\nlet load = 100 N\ncheck 1000 N / load > ${calc}\ncheck load < 300 N`,
+          "a.fem": `fem "Shelf"\nidealize main as beam\nsupport main at [0, 0, 0]: fixed\ncase "Books"\n  load main at [500, 0, 0]: 100 N down\ncheck strength() > ${fem}`,
+        }),
+      ),
+    [was, now] = [bar("1.5", "2"), bar("1.45", "2.5")],
+    { checks } = turned(await review(was), await review(now));
+  assert.deepEqual((await against(now, was)).checks.map(eased), ["looser"]);
+  assert.deepEqual(checks.map(eased), ["tighter"]);
+  const said = (a: string, b: string) => eased({ was: { text: a, got: "", why: "" }, now: { text: b, got: "", why: "" } });
+  assert.deepEqual(
+    [said("x < 5 mm", "x < 6 mm"), said("x < 5 mm", "x < 4 mm"), said("x < 5 mm", "x < 1 in")],
+    ["looser", "tighter", undefined],
+  );
+});
+
+test("Feet on a floor, each by itself and all together", () => {
+  const foot = (F: number[], open = false) => ({ grips: true, open, up: F[2], F }) as Foot;
+  assert.ok(Math.abs(shared([foot([30, 0, 10]), foot([0, 0, 90])]) - 0.3) < 1e-9);
+  assert.equal(shared([foot([30, 0, 50]), foot([-30, 0, 50])]), 0, "two that push apart");
+  assert.ok(Math.abs(shared([foot([30, 0, 50]), foot([0, 40, 50]), foot([99, 0, 0], true)]) - 0.5) < 1e-9);
+});
+
+test("A load typed in beside a structural model is asked about, and one that's read isn't", async () => {
+  const asks = async (load: string) =>
+    (
+      await review(
+        openDesign(
+          folderOf({
+            "main.part": `part "Shelf"\nmaterial "mild steel"\nb = extrude(rect(20, 20) on yz, 100)`,
+            "sums.calc": `calc "Loads"\nlet push = 100 N`,
+            "a.fem": `fem "Shelf"\nidealize main as beam\nsupport main at [0, 0, 0]: fixed\ncase "Books"\n  load main at [100, 0, 0]: sums.push down\ncheck strength() > 1`,
+            "end.stress": `stress "End"\nsupport b.start: fixed\ncase "Books"\n  load b.end: ${load} down\ncheck strength() > 1`,
+          }),
+        ),
+      )
+    ).sections.flatMap((s) => s.items.filter((i) => i.says === "asks" && /typed in/.test(i.text)));
+  assert.equal((await asks("100 N")).length, 1);
+  assert.equal((await asks("sums.push")).length, 0);
+});
+
+test("What a script reads: every command's file starts the same way", async () => {
+  const folder = folderOf({
+      "main.asm": `assembly "Slide"\nunits in\nuse bed\nuse table\njoint slide = prismatic(bed.way, table.way, -4..4, at: 0)`,
+      "bed.part": `part "Bed"\nunits in\nmaterial "mild steel"\nb = extrude(rect(20, 4) on xy, -1)\nframe way = [0, 0, 0] along x`,
+      "table.part": `part "Table"\nunits in\nmaterial "mild steel"\nb = extrude(rect(4, 4) on xy, 1)\nframe way = [0, 0, 0] along x`,
+      "sums.calc": `calc "Loads"\nlet push = guess 10..20 lb "By hand"\nlet twice = 2 * 10 lb\ncheck push < 15 lb`,
+      "a.fem": `fem "Bed"\nidealize bed as beam\nidealize table as block\nconnect table to bed: rigid\ncase "Push"\n  support bed at [-9, 0, -0.5]: fixed\n  load table: 10 lb down\ncheck strength() > 1`,
+    }),
+    out = join(folder, "out.json"),
+    said = console.log;
+  const run = async (verb: string, ...args: string[]) => {
+    console.log = () => {};
+    let code: number;
+    try {
+      code = await (
+        await import(new URL(FILES[verb], new URL("../src/commands/", import.meta.url)).href)
+      ).default([folder, ...args, "--json", out]);
+    } catch (e) {
+      if (typeof (e as { code?: unknown }).code !== "number") throw e;
+      ({ code } = e as { code: number });
+    } finally {
+      console.log = said;
+    }
+    const got = JSON.parse(readFileSync(out, "utf8"));
+    assert.deepEqual(Object.keys(got).slice(0, 4), ["gusset", "title", "units", "ok"], verb);
+    assert.deepEqual([got.gusset, got.units.length, got.ok], [1, "mm", code === 0], verb);
+    return got;
+  };
+  const [bed] = (await run("measure", "bed")).parts;
+  assert.deepEqual([bed.name, bed.faces.length, bed.center.map((v: number) => Math.round(v) + 0)], ["bed", 6, [0, 0, -13]]);
+  assert.deepEqual((await run("measure", "bed", "table")).gaps, [{ parts: ["bed", "table"], gap: 0 }]);
+  assert.deepEqual((await run("parts")).cut.length, 2);
+  const [{ sums, checks }] = (await run("calc")).sheets;
+  near(sums[1].si, 88.964, 0.001, "20 lb, in N");
+  near(sums[0].si[1], 88.964, 0.001, "a guess's other end");
+  assert.deepEqual([checks[0].says, checks[0].on], ["depends", ["push"]]);
+  assert.deepEqual((await run("fit", "--through", "slide", "--steps", "2")).through[0].joint, "slide");
+  assert.equal((await run("fem")).checks[0].says, "holds");
+  const all = await run("review");
+  assert.ok(all.unsure >= 1 && all.checks.some((c: { file: string }) => c.file === "a.fem"));
 });
 
 test("A report's figures come from the design, over a guess too, and a mistake says which line it's on", async () => {

@@ -1,0 +1,7 @@
+// The pieces of the right front spindle, welded into one. It's the harder worked of the two when turning left.
+// The model holds the kart up where the tire meets the ground, so that push comes in through the axle.
+stress "Front spindle"
+part spindle_r.boss, spindle_r.shaft, spindle_r.axle
+loads from kart
+load from support on axle.sides
+check strength() > 1.5

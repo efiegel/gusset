@@ -3,7 +3,8 @@ import { writeFileSync } from "node:fs";
 import { openDesign, stamp, today } from "../design.ts";
 import { review, type Item } from "../review/review.ts";
 import { beside } from "./against.ts";
-import { split, weight } from "./words.ts";
+import { quit } from "./done.ts";
+import { saveJson, split, weight } from "./words.ts";
 
 export default async function run(args: string[]) {
   const {
@@ -11,12 +12,14 @@ export default async function run(args: string[]) {
       opt,
     } = split(
       args,
-      ["against"],
+      ["against", "json"],
       `Use: gusset review DESIGN [out.md] [--full]      the file has everything in it. --full prints that here too
+     gusset review DESIGN --json out.json        the same, for a script
      gusset review DESIGN --against OLDER        beside an earlier copy: what now fails, what moved, and which hand checks didn't`,
       ["full"],
     ),
     design = openDesign(folder);
+  if (opt.against && opt.json) quit("--json goes with a review by itself, and not with --against.");
   if (opt.against) return (await beside(design, openDesign(opt.against)), 0);
   const r = await review(design),
     real = r.built.bodies.filter((b) => b.part.about.stands === undefined);
@@ -31,7 +34,7 @@ export default async function run(args: string[]) {
       `${r.fails ? `${r.fails} FAIL` : `Nothing ${r.unseen.length ? "that was checked " : ""}fails`}${r.unsure ? `, ${r.unsure} UNSURE` : ""}. ${r.unseen.length ? `NOT CHECKED: ${r.unseen.join(" and ")}. ` : ""}${r.asks ? `${plural(r.asks, "question")} still open` : "Nothing is left open"}.`,
     ];
   console.log(`${r.title}: ${head.join("\n")}`);
-  const all = r.sections.flatMap((s) => s.items.map((i) => ({ ...i, of: s.title }))),
+  const all = r.sections.flatMap((s) => s.items.map((i) => ({ ...i, of: s.title, file: s.file }))),
     list = (title: string, items: Item[], show = line) => {
       if (items.length) console.log(`\n${title}\n${items.map((i) => `  ${show(i)}`).join("\n")}`);
     };
@@ -76,5 +79,16 @@ export default async function run(args: string[]) {
     );
     console.log(`Saved ${out}.`);
   }
-  return r.fails || r.unsure ? 2 : 0;
+  const ok = !r.fails && !r.unsure;
+  if (opt.json)
+    saveJson(opt.json, r.title, ok, {
+      design: stamp(design),
+      weight: real.reduce((s, b) => s + b.grams, 0),
+      fails: r.fails,
+      unsure: r.unsure,
+      open: r.asks,
+      not_checked: r.unseen,
+      checks: all.map(({ of: _, text, file, says, ...rest }) => ({ file, says, check: text, ...rest })),
+    });
+  return ok ? 0 : 2;
 }

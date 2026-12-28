@@ -64,20 +64,35 @@ async function side(design: Design): Promise<Side> {
 /** What a check is about, whatever its limit. */
 const about = (c: Check) => c.text.split(/\s*(?:[<>]=?|\bwithin\b)/)[0];
 
+/** Which checks changed their limit, went away or are new. */
+function changes(was: Check[], now: Check[]): Change[] {
+  // The same words first, so that a check that didn't change is never taken for another one's new limit
+  const left = now.filter((n) => !was.some((w) => w.text === n.text)),
+    out = was
+      .filter((w) => !now.some((n) => n.text === w.text))
+      .map((c): Change => {
+        const k = [(o: Check) => bare(o) === bare(c), (o: Check) => about(o) === about(c)]
+          .map((f) => left.findIndex(f))
+          .find((i) => i >= 0);
+        return { was: c, ...(k !== undefined && { now: left.splice(k, 1)[0] }) };
+      });
+  return [...out, ...left.map((c) => ({ now: c }))].sort((a, b) => Number(eased(b) === "looser") - Number(eased(a) === "looser"));
+}
+const LIMIT = /([<>]=?)\s*(-?[\d.]+)/,
+  bare = (c: Check) => c.text.replace(LIMIT, "$1");
+/** Whether a limit asks for less than it did, or for more. Neither, if it isn't one number against another in the same units. */
+export function eased({ was, now }: Change): "looser" | "tighter" | undefined {
+  const [a, b] = [was, now].map((c) => c && LIMIT.exec(c.text));
+  if (!a || !b || bare(was!) !== bare(now!)) return undefined;
+  return Number(b[2]) < Number(a[2]) === a[1].startsWith(">") ? "looser" : "tighter";
+}
+
 export async function against(design: Design, older: Design): Promise<Against> {
-  const [was, now] = [await side(older), await side(design)],
-    left = [...now.checks],
-    checks: Change[] = [];
-  for (const c of was.checks) {
-    const k = [(o: Check) => o.text === c.text, (o: Check) => about(o) === about(c)].map((f) => left.findIndex(f)).find((i) => i >= 0),
-      [found] = k === undefined ? [] : left.splice(k, 1);
-    if (found?.text !== c.text) checks.push({ was: c, ...(found && { now: found }) });
-  }
-  checks.push(...left.map((c) => ({ now: c })));
+  const [was, now] = [await side(older), await side(design)];
   return {
     was,
     now,
-    checks,
+    checks: changes(was.checks, now.checks),
     gone: was.open.filter((q) => !now.open.includes(q)),
     asked: now.open.filter((q) => !was.open.includes(q)),
     decided: now.decided.filter((d) => !was.decided.some((o) => o.what === d.what && o.by === d.by)),
@@ -102,7 +117,15 @@ export function turned(was: Review, now: Review) {
     }),
     same = both.filter((m) => m.was.says === m.now.says),
     moved = same.filter((m) => m.was.got !== m.now.got);
+  /** The checks in the structural models and the solids. `against` has the rest. */
+  const limits = (r: Review) =>
+    r.sections
+      .filter((s) => /\.(fem|stress)$/.test(s.file))
+      .flatMap((s) =>
+        s.items.flatMap((i) => (LIMIT.test(i.text) ? [{ text: `${s.file}: ${i.text}`, got: i.got ?? "", why: i.why ?? "" }] : [])),
+      );
   return {
+    checks: changes(limits(was), limits(now)),
     turns: both.filter((m) => m.was.says !== m.now.says),
     moved: moved.sort((a, b) => (a.now.room ?? Infinity) - (b.now.room ?? Infinity)),
     /** Worth a look when others moved: a number typed in from an earlier answer never will. */

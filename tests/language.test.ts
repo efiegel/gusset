@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPart } from "../src/language/part.ts";
 import { readAssembly } from "../src/language/assembly.ts";
-import { Fault } from "../src/language/words.ts";
+import { Fault, faultIn } from "../src/language/words.ts";
 import { engine } from "../src/geometry/engine.ts";
 import { Builder } from "../src/geometry/build.ts";
 
@@ -125,4 +125,15 @@ test("A size has to be the kind of thing that it's used as", () => {
     ),
   );
   assert.equal(readPart(`part "T"\nsize weighs = 1 kg\nmass weighs`).about.mass, 1000);
+});
+
+test("When gusset itself breaks, it says that it's gusset's own fault, and a design's mistake stays the design's", () => {
+  let e: unknown;
+  try {
+    (undefined as unknown as number[])[0].toFixed();
+  } catch (x) {
+    e = x;
+  }
+  assert.match(faultIn("a.fem", e).message, /^In a\.fem: gusset itself broke here, at language\.test\.ts:\d+/);
+  assert.equal(faultIn("a.fem", new Fault(3, "Not a number")).message, "In a.fem, line 3: Not a number");
 });

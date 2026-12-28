@@ -19,9 +19,10 @@ export type Found = {
   /** How the peak moved from round to round. */ rounds: number[];
   /** Whether it stopped moving, and if not, how high it might really be. */ settled: boolean;
   upTo: number;
-  /** A sharp inner corner that reads higher than the peak. It has no true answer: a finer mesh always gives more. */ corner?: {
+  /** The most in a sharp inner corner or right beside it, if that's higher than the peak. It isn't counted: right in the corner, a finer mesh always gives more. */ corner?: {
     at: number[];
     reads: number;
+    /** How near to a corner nothing is counted, mm. */ within: number;
   };
   /** The most under a bolt's washer, which isn't counted. */ clamped: number;
   /** How far the loads move, mm, along the way that they push: against the supports, or against each other. */ moves: number;

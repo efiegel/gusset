@@ -120,7 +120,14 @@ export async function survey(design: Design, pose?: Record<string, number>) {
   };
   const real = once((n) => solid(body(n).mesh, body(n).matrix)),
     // Copies are measured once, so that they're the same to the last digit
-    measure = once((_, b: Body) => ({ b, beam: beam(real(b.name), bent(b)) })),
+    measure = once((_, b: Body) => {
+      try {
+        return { b, beam: beam(real(b.name), bent(b)) };
+      } catch (e) {
+        if (e instanceof TypeError) throw e;
+        throw Error(`${b.name} can't be a beam here: ${(e as Error).message}.`);
+      }
+    }),
     line = once((n) => {
       const own = body(n),
         { b, beam: first } = measure(`${own.key} ${own.mirrored}`, own);

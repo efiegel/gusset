@@ -114,7 +114,7 @@ function print(d: Design, name: string, { title, body, look, verdicts, yields, b
     if (f.moves) console.log(`  ${"".padEnd(wide)}  its loads move ${tiny(d, f.moves)}`);
     if (f.corner)
       console.log(
-        `  ${"".padEnd(wide)}  and ${stress(f.corner.reads)} right in a sharp corner at ${where(f.corner.at)}, which only grows with a finer mesh`,
+        `  ${"".padEnd(wide)}  and ${stress(f.corner.reads)} by a sharp corner at ${where(f.corner.at)}. Nothing within ${tiny(d, f.corner.within)} of one is counted: in it, a finer mesh always reads more`,
       );
   }
   const under = Math.max(...look.found.map((f) => f.clamped));

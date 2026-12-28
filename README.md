@@ -3,36 +3,37 @@
 A command-line toolkit for mechanical engineering. A design is represented as a folder of text files, and gusset builds the 3D model, runs the hand calculations and the stress analysis, checks it all
 against the requirements, and makes the drawings. It's written for engineers, and for AI agents that work at a command line.
 
-| | | |
-|---|---|---|
-| ![A bandsaw mill with a log on it](docs/sawmill.jpg) | ![A go-kart, with a figure where the driver sits](docs/kart.jpg) | ![A blanket chest, half open on its gas struts](docs/chest.jpg) |
-| Bandsaw mill, 389 parts | Go-kart with a bent tube frame and working steering | Blanket chest with a lid on gas struts |
-| ![A woodworking bench with a leg vise](docs/workbench.jpg) | ![A jib crane](docs/crane.jpg) | ![One leg of a lunar lander](docs/lander.jpg) |
-| [Workbench](examples/workbench) with a leg vise | [Half-ton jib crane](examples/crane) | [Lunar lander leg](examples/lander-leg), after Apollo's |
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/design-dark.jpg"><img width="32%" src="docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/frame-dark.jpg"><img width="32%" src="docs/kart/frame-light.jpg" alt="The kart's bare frame, bent under load, yellow where it works hardest"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/spindle-dark.jpg"><img width="32%" src="docs/kart/spindle-light.jpg" alt="The front spindle, red where the stress peaks beside its shoulder"></picture>
+</p>
 
-AI agents designed all six with gusset, with a person directing them. The lander leg isn't an original design: it was made from NASA's requirements for the Apollo lunar module, to see
-[how close it would come to the real one](examples/lander-leg/README.md). The bottom three are in `examples/`. The top three aren't in this repository.
+This is one design, a go-kart of 71 parts, in one folder of text files. In the middle, its frame lands off a curb. On the right is one of its front spindles, with loads that come from the frame's analysis. An AI agent made it with gusset, with a person directing, and its files
+are in [`examples/kart`](examples/kart).
 
-## What's different
+## Why it's built this way
 
-- **One small language covers the whole design.** Shapes, hand calculations, the structural model and the requirements are all written in it, and can use each other's numbers. No scripts are needed to tie a CAD library to a
-  solver.
-- **It can answer "it depends".** A number that you don't know goes in as a range. Each check then holds, fails, or depends on that guess, and names it: `DEPENDS ON jerk`. `gusset need` works out how good the guess has to be.
-- **The structural model is measured from the real parts.** You say which parts act as beams or plates, and gusset takes their sections and lengths from the 3D geometry. The forces it finds at the joints can go straight into the
-  solid FEA of one part.
-- **It has its own solvers,** for whole structures and for solid parts. They're written in Rust, come with gusset, and are [checked against CalculiX and textbook answers](#validation).
-- **Reasons stay beside the numbers.** A size, a guess, a check or a decision can carry a note on why, and the design review shows what was assumed and what's still open.
+- **Each number is written once.** One small language covers the shapes, the hand calculations, the structural model and the requirements, and they all use each other's numbers. Change a size, and one command checks everything again.
+- **It can answer "it depends",** because early on you don't know every number. One that you don't know goes in as a range. Each check then holds, fails, or depends on that guess, and names it: `DEPENDS ON jerk`.
+- **The structural model is measured from the real parts,** so that it can't drift away from them. You say which parts act as beams or plates, and gusset takes their sections and lengths from the 3D geometry. The forces it finds
+  at the joints can go straight into the solid FEA of one part.
 
-## Features
+## The same request, with two toolkits
 
-- **3D modeling:** parts, weldments and assemblies, with joints, linkages and springs that move. Clash and bolt fit checks, over the whole travel of a joint.
-- **Hand calculations:** calculations with units, free bodies that must balance, and a handbook of formulas, materials, bolts and bearings with their sources.
-- **Structural analysis:** the whole design as beams, plates and joints, with contact, buckling, natural frequencies, fatigue, bolts and welds.
-- **Solid FEA:** the stress in a single part, on a mesh that's refined until the peak settles. If it doesn't, it says so.
-- **What-if:** rerun anything with another size, or ask what size is needed to pass.
-- **What changed:** compare a design with an earlier copy: what now fails, what moved, and which hand checks didn't move but maybe should have.
-- **Design review:** every check against the requirements in one report, with what was assumed and what's still open.
-- **Output:** reports whose figures are worked out from the design, PDF drawings, cut lists, bills of materials, renders, an interactive 3D page, STEP, STL and DXF.
+> I work on motorcycles in my garage, and my knees are done with the floor. I want a lift table: I roll a bike on, raise it, and work on it standing up. [...] I raise it with a screw that I turn with my cordless drill. [...]
+> It's steel, and I make it at home.
+
+| With gusset | With [text-to-cad](https://github.com/earthtojake/text-to-cad), another open-source toolkit |
+|---|---|
+| ![A blue platform held between four posts, with a screw at each](docs/studies/lift-gusset.jpg) | ![A platform on swinging arms, held up by two red props](docs/studies/lift-text-to-cad.jpg) |
+| **88 out of 100.** 62 minutes, $20 | **79 out of 100.** 107 minutes, $28 |
+
+The same AI model designed both, a new agent took over at each stage with nothing but the files, and a judge scored them without knowing which was which. They came out as different machines, and most of the gap in the scores is one weak
+beam in the swinging arms.
+
+gusset is made for that kind of job: one that changes, and that someone else has to pick up. On a smaller job, done in one go, text-to-cad scored 95 to gusset's 91, in about half the time. Each was one run.
+[Both comparisons](docs/studies/README.md) are written up, with their caveats and what gusset got wrong.
 
 ## Install
 
@@ -66,6 +67,23 @@ npx @vscode/vsce package --allow-missing-repository --skip-license
 code --install-extension gusset-1.0.0.vsix
 ```
 
+## Features
+
+- **3D modeling:** parts, weldments and assemblies, with joints, linkages and springs that move. Clash and bolt fit checks, over the whole travel of a joint.
+- **Hand calculations:** calculations with units, free bodies that must balance, and a handbook of formulas, materials, bolts and bearings with their sources.
+- **Structural analysis:** the whole design as beams, plates and joints, with contact, buckling, natural frequencies, fatigue, bolts and welds.
+- **Solid FEA:** the stress in a single part, on a mesh that's refined until the peak settles. If it doesn't, it says so.
+- **Its own solvers,** in Rust, for both: nothing else to install, quick enough to run after each change, and [checked against CalculiX and textbook answers](#validation).
+- **What-if:** rerun anything with another size, or ask what size is needed to pass.
+- **What changed:** compare a design with an earlier copy: which limits got looser, what now fails, and which hand checks didn't move but maybe should have.
+- **Design review:** every check against the requirements in one report, with what was assumed and what's still open. A size, a guess, a check or a decision can carry the reason for it.
+- **Output:** reports whose figures are worked out from the design, PDF drawings, cut lists, bills of materials, pictures, STEP, STL and DXF.
+
+![The crane on its review page: colored by how much of its strength a load uses, with the checks beside it](docs/view.jpg)
+
+`gusset view` puts a whole design on one page, as a single HTML file that opens in any browser. You can turn it, cut through it, move its joints and see it bend under each load. The review is beside it, and a click on a check shows
+the part and the load that it's about. You can also leave notes on parts, and copy them back to the agent. It has a light and a dark theme.
+
 ## Example
 
 [`examples/bracket`](examples/bracket) is an aluminum bracket that hangs a pulley from a beam. Run these commands from the repository's folder.
@@ -80,8 +98,7 @@ base = extrude(rect(apart + 1, 2 * ear + slot, corner: 1/8) on xy, -thick)
 bore = hole(ears.front, at: [0, -drop], d: bolt_d + 0.0035)
 ```
 
-**2. Check it by hand.** [`sums.calc`](examples/bracket/sums.calc) works out the load on the pin, the ears and the bolts. How hard someone jerks the rope isn't known, so it's a range, and every result is worked out
-at both ends of it:
+**2. Check it by hand.** How hard someone jerks the rope isn't known, so [`sums.calc`](examples/bracket/sums.calc) has it as a range, and every result is worked out at both ends:
 
 ```
 let load = 100 lb "A kayak and its straps"
@@ -89,13 +106,7 @@ let jerk = guess 1.5..2 "How much a pull by hand snatches it"
 check ear_safe.shears_out > 4 "It hangs over people's heads"
 ```
 
-```console
-$ gusset calc examples/bracket
-  CHECK ear_safe.shears_out > 4: HOLDS (25.09 to 33.46)   "It hangs over people's heads"
-  ...
-```
-
-**3. Run the FEA.** The base was 5/16 in thick at first. That passed every hand calculation, but not the stress analysis, which finds a peak in the corner between the ears and the base:
+**3. Run the FEA.** At first the base was 5/16 in thick. That passed every hand calculation, but not the stress analysis:
 
 ```console
 $ gusset stress examples/bracket --set thick=5/16
@@ -104,7 +115,7 @@ FAILS  strength() > 3: 2.20, in "Pulled hardest, off to the side, sums.jerk 2"
 
 ![Stress in the bracket, and a close-up of the peak with its mesh](docs/bracket-stress.png)
 
-**4. Find a thickness that works.** `need` tries the range that the dimension allows. This takes a few minutes.
+**4. Find a thickness that works.** `need` tries the range that the dimension allows. It takes a few minutes.
 
 ```console
 $ gusset need examples/bracket shape.stress thick
@@ -112,21 +123,12 @@ strength() > 3
   holds from 0.3994 in to 0.5 in. At 0.25 in: 1.64
 ```
 
-So `thick` became 7/16. The calculations, the analysis and the drawing all read it from the same line, so nothing else had to change.
-
-**5. Review it, and make the drawing.**
-
-```console
-$ gusset review examples/bracket
-Hoist pulley bracket: 1 part, 0.24 lb, 2026-12-26, design b89706e
-Nothing fails. 2 questions still open.
-  ...
-$ gusset drawing examples/bracket bracket.pdf
-```
+So `thick` became 7/16. The calculations, the analysis and the drawing all read it from the same line, so nothing else had to change. `gusset review` then runs every check on it, and `gusset drawing` draws it:
 
 ![The bracket's drawing](docs/bracket-drawing.png)
 
-There are four more designs to read in [`examples/`](examples): the [crane](examples/crane), the [workbench](examples/workbench), the [lander leg](examples/lander-leg), and a [gear reducer](examples/reducer).
+There's more to read in [`examples/`](examples): the [go-kart](examples/kart), a [jib crane](examples/crane), a [workbench](examples/workbench), a [gear reducer](examples/reducer), and a [lunar lander leg](examples/lander-leg), made from NASA's
+requirements to see [how close it would come to the real one](examples/lander-leg/README.md).
 
 ## How it works
 
@@ -146,7 +148,8 @@ A design is a folder with one file for each part, assembly, calculation or analy
   along with a short code for the exact version of the design that it was made from.
 - **[OpenCascade](https://dev.opencascade.org) builds the geometry,** and [Gmsh](https://gmsh.info) makes the first mesh for solid FEA.
 - **The solvers are gusset's own,** in Rust and compiled to WebAssembly. Their readmes explain how they work: [structural analysis](src/fem/README.md), [solid FEA](src/solid/README.md), and [the Rust code](solver/README.md).
-- **Scripts can use it too.** The commands are thin, and a TypeScript script can import the same functions. [AGENTS.md](AGENTS.md) is a map of the code.
+- **Scripts can use it too:** most commands can write what they found with `--json out.json`. The commands, the files and the JSON are what's kept steady. The code in `src/` can change in any version, and
+  [AGENTS.md](AGENTS.md) is a map of it.
 
 ## Validation
 
@@ -156,20 +159,6 @@ A design is a folder with one file for each part, assembly, calculation or analy
 - **Structural analysis against solid FEA:** most members agree within 5%, and the worst within 11%.
 
 The solid FEA results, and the parts that it couldn't solve, are in [validation/](validation/README.md). Nothing has been compared with a physical test yet.
-
-## How it compares
-
-[text-to-cad](https://github.com/earthtojake/text-to-cad) also has AI agents design parts, in Python with build123d. We gave the same job to the same model with each: a folding cargo carrier for a hitch,
-with drawings and a strength report. A third agent scored both without being told which was which.
-
-| | text-to-cad | gusset |
-|---|---|---|
-| Score, out of 100 | 95 | 91 |
-| Cost | $5.76 | $11.59 |
-| Time | 22 min | 38 min |
-
-Both designs held under loads that neither agent had seen. With one run of each, the scores are too close to call, but text-to-cad was cheaper and quicker. Models
-already know Python, and they have to learn gusset's language as they go. What gusset gives in return is a design that a person can read and check.
 
 ## Limitations
 

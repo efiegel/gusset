@@ -1,0 +1,9 @@
+part "Clutch"
+bought "Centrifugal clutch, 3/4 in bore, 12 teeth, number 35 chain"
+mass 1.0 kg
+color "#777b80"
+teeth = extrude(circle(d: 41) on yz(-3), 6)
+drum = extrude(circle(d: 100) on yz(5), 38)
+core = extrude(circle(d: 34) on yz(-14), 60)
+bore = hole(core.right, at: [0, 0], d: 19.05)
+frame middle = [0, 0, 0] along x

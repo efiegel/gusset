@@ -4,41 +4,148 @@ import type { Look } from "../solid/look.ts";
 import { png } from "./png.ts";
 
 const RAMP = [
-    [44, 72, 140],
-    [52, 140, 176],
-    [118, 190, 140],
-    [240, 214, 92],
-    [232, 126, 48],
-    [178, 24, 38],
-  ],
-  PAPER = [250, 250, 248],
-  INK = [40, 44, 52];
+    [214, 227, 232],
+    [128, 189, 191],
+    [240, 196, 84],
+    [222, 120, 51],
+    [150, 28, 43],
+  ], // as on the 3D page
+  PAPER = [246, 248, 249],
+  INK = [40, 48, 56];
 const color = (t: number) => {
   const x = Math.max(0, Math.min(0.99999, t)) * (RAMP.length - 1),
     i = Math.floor(x);
   return RAMP[i].map((v, k) => v + (RAMP[i + 1][k] - v) * (x - i));
 };
 
-/** Just the letters that a scale needs: 5 wide and 7 tall, a row in each number. */
-const LETTERS: Record<string, number[]> = {
-  0: [14, 17, 19, 21, 25, 17, 14],
-  1: [4, 12, 4, 4, 4, 4, 14],
-  2: [14, 17, 1, 2, 4, 8, 31],
-  3: [31, 2, 4, 2, 1, 17, 14],
-  4: [2, 6, 10, 18, 31, 2, 2],
-  5: [31, 16, 30, 1, 1, 17, 14],
-  6: [6, 8, 16, 30, 17, 17, 14],
-  7: [31, 1, 2, 4, 8, 8, 8],
-  8: [14, 17, 17, 14, 17, 17, 14],
-  9: [14, 17, 17, 15, 1, 2, 12],
-  ".": [0, 0, 0, 0, 0, 12, 12],
-  M: [17, 27, 21, 21, 17, 17, 17],
-  P: [30, 17, 17, 30, 16, 16, 16],
-  a: [0, 0, 14, 1, 15, 17, 15],
-  k: [16, 16, 18, 20, 24, 20, 18],
-  s: [0, 0, 15, 16, 14, 1, 30],
-  i: [4, 0, 12, 4, 4, 4, 14],
-  " ": [0, 0, 0, 0, 0, 0, 0],
+/** Part of an ellipse, from one angle to another in degrees. 0 is to the right, and 90 is down. */
+const arc = (x: number, y: number, rx: number, ry: number, from: number, to: number) =>
+  Array.from({ length: 17 }, (_, i) => {
+    const a = ((from + ((to - from) * i) / 16) * Math.PI) / 180;
+    return [x + rx * Math.cos(a), y + ry * Math.sin(a)];
+  });
+/** Just the letters that a scale needs, as lines for a round pen: how wide each is, and its strokes. y goes down from 0 to 10. */
+const LETTERS: Record<string, [wide: number, strokes: number[][][]]> = {
+  0: [6, [arc(3, 5, 3, 5, 0, 360)]],
+  1: [
+    6,
+    [
+      [
+        [1, 2],
+        [3.4, 0],
+        [3.4, 10],
+      ],
+    ],
+  ],
+  2: [6, [[...arc(3, 3, 2.8, 3, -170, 25), [0.2, 10], [6, 10]]]],
+  3: [6, [[...arc(2.9, 2.5, 2.5, 2.5, -160, 90), ...arc(2.9, 7.4, 2.9, 2.6, -90, 160)]]],
+  4: [
+    6,
+    [
+      [
+        [4.6, 10],
+        [4.6, 0],
+        [0, 7],
+        [6.2, 7],
+      ],
+    ],
+  ],
+  5: [6, [[[5.4, 0], [1, 0], [0.6, 4.6], ...arc(2.9, 6.8, 3, 3.2, -130, 150)]]],
+  6: [
+    6,
+    [
+      arc(3, 6.8, 2.9, 3.2, 0, 360),
+      [
+        [4.6, 0],
+        [0.5, 5.4],
+      ],
+    ],
+  ],
+  7: [
+    6,
+    [
+      [
+        [0, 0],
+        [6, 0],
+        [2, 10],
+      ],
+    ],
+  ],
+  8: [6, [arc(3, 2.4, 2.4, 2.4, 0, 360), arc(3, 7.3, 2.9, 2.7, 0, 360)]],
+  9: [
+    6,
+    [
+      arc(3, 3.2, 2.9, 3.2, 0, 360),
+      [
+        [5.5, 4.6],
+        [1.4, 10],
+      ],
+    ],
+  ],
+  ".": [
+    1,
+    [
+      [
+        [0.5, 10],
+        [0.5, 10],
+      ],
+    ],
+  ],
+  M: [
+    8,
+    [
+      [
+        [0, 10],
+        [0, 0],
+        [4, 7],
+        [8, 0],
+        [8, 10],
+      ],
+    ],
+  ],
+  P: [6, [[[0, 10], [0, 0], [3, 0], ...arc(3, 2.8, 2.8, 2.8, -90, 90), [0, 5.6]]]],
+  a: [
+    5,
+    [
+      arc(2.4, 6.9, 2.4, 3.1, 0, 360),
+      [
+        [4.9, 3.8],
+        [4.9, 10],
+      ],
+    ],
+  ],
+  k: [
+    5,
+    [
+      [
+        [0, 0],
+        [0, 10],
+      ],
+      [
+        [4.6, 3.8],
+        [0, 7.4],
+      ],
+      [
+        [1.6, 6.2],
+        [5, 10],
+      ],
+    ],
+  ],
+  s: [4.6, [[...arc(2.3, 5.4, 2, 1.6, -20, -270), ...arc(2.3, 8.5, 2.2, 1.5, -90, 160)]]],
+  i: [
+    0.6,
+    [
+      [
+        [0.3, 3.8],
+        [0.3, 10],
+      ],
+      [
+        [0.3, 1],
+        [0.3, 1],
+      ],
+    ],
+  ],
+  " ": [2, []],
 };
 
 /** `which` is one of the solved cases. `label` writes a stress out. */
@@ -103,6 +210,14 @@ export function picture({ skin, found }: Look, which: number, label: (v: number)
     up = cross(eye, right),
     light = unit(add(add(eye, up, 0.6), right, -0.35));
 
+  // Triangles that hardly turn from one to the next are a curve, and look smooth
+  const around = new Map<string, Point[]>(),
+    corner = (i: number) => `${p[i * 3].toFixed(3)},${p[i * 3 + 1].toFixed(3)},${p[i * 3 + 2].toFixed(3)}`;
+  for (let i = 0; i < t.length; i += 3)
+    for (const j of t.subarray(i, i + 3)) around.set(corner(j), [...(around.get(corner(j)) ?? []), outward(i)]);
+  const smooth = (j: number, n: Point) =>
+    unit((around.get(corner(j)) ?? []).filter((o) => dot(o, n) > 0.8).reduce((s, o) => add(s, o), times(n, 1e-6)));
+
   const panel = (left: number, center: Point, wide: number, lines: number) => {
     const scale = (0.86 * side * S) / wide,
       put = (q: Point) => {
@@ -113,7 +228,7 @@ export function picture({ skin, found }: Look, which: number, label: (v: number)
     for (let y = 0; y < H; y++) depth.fill(-Infinity, y * W + left, y * W + left + side * S);
     for (let i = 0; i < t.length; i += 3) {
       const n = outward(i),
-        bright = 0.62 + 0.42 * Math.max(0, dot(n, light));
+        bright = [...t.subarray(i, i + 3)].map((j) => 0.66 + 0.4 * Math.max(0, dot(smooth(j, n), light)));
       if (dot(n, eye) < -0.2) continue;
       const [a, b, c] = [spots[t[i]], spots[t[i + 1]], spots[t[i + 2]]],
         area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
@@ -132,7 +247,7 @@ export function picture({ skin, found }: Look, which: number, label: (v: number)
           if (z <= depth[o]) continue;
           depth[o] = z;
           const q = color((stress[t[i]] * (1 - v - w) + stress[t[i + 1]] * v + stress[t[i + 2]] * w) / top);
-          for (let k = 0; k < 3; k++) rgb[o * 3 + k] = Math.min(255, q[k] * bright);
+          for (let k = 0; k < 3; k++) rgb[o * 3 + k] = Math.min(255, q[k] * (bright[0] * (1 - v - w) + bright[1] * v + bright[2] * w));
         }
     }
     if (lines)
@@ -184,19 +299,30 @@ export function picture({ skin, found }: Look, which: number, label: (v: number)
   const [x, y] = put(peak);
   ring(x, y, 20 * S);
   ring(side * 1.5 * S, H / 2, 20 * S);
-  for (let v = 0; v < H; v++) for (let w = -1; w < 1; w++) dot1(side * S + w, v, [214, 214, 210]);
+  for (let v = 0; v < H; v++) for (let w = -1; w < 1; w++) dot1(side * S + w, v, [223, 228, 232]);
   // The scale
-  const write = (text: string, x: number, y: number, big: number) => {
+  const write = (text: string, x: number, y: number, tall: number) => {
+    const per = tall / 10,
+      pen = 0.062 * tall;
     for (const c of text) {
-      LETTERS[c]?.forEach((row, j) => {
-        for (let i = 0; i < 5; i++)
-          if (row & (16 >> i)) for (let a = 0; a < big; a++) for (let b = 0; b < big; b++) dot1(x + i * big + a, y + j * big + b, INK);
-      });
-      x += 6 * big;
+      const [wide, strokes] = LETTERS[c] ?? LETTERS[" "];
+      for (const line of strokes)
+        for (const [i, b] of line.entries()) {
+          const [ax, ay, bx, by] = [...(line[i - 1] ?? b), ...b].map((v, k) => (k % 2 ? y : x) + v * per);
+          for (let v = Math.floor(Math.min(ay, by) - pen - 1); v <= Math.max(ay, by) + pen + 1; v++)
+            for (let u = Math.floor(Math.min(ax, bx) - pen - 1); u <= Math.max(ax, bx) + pen + 1; u++) {
+              const f = Math.max(0, Math.min(1, ((u - ax) * (bx - ax) + (v - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1))),
+                away = Math.hypot(u - ax - f * (bx - ax), v - ay - f * (by - ay)),
+                ink = Math.max(0, Math.min(1, pen + 0.5 - away)),
+                o = (v * W + u) * 3;
+              for (let k = 0; k < 3; k++) rgb[o + k] = Math.min(rgb[o + k], PAPER[k] + (INK[k] - PAPER[k]) * ink);
+            }
+        }
+      x += (wide + 2.2) * per;
     }
   };
-  for (let v = 0; v < 260 * S; v++) for (let w = 0; w < 14 * S; w++) dot1(20 * S + w, H - 30 * S - v, color(v / (260 * S)));
-  for (const f of [0, 0.5, 1]) write(label(top * f), 40 * S, H - 30 * S - f * 260 * S - 7, 2 * S);
+  for (let v = 0; v < 260 * S; v++) for (let w = 0; w < 8 * S; w++) dot1(24 * S + w, H - 30 * S - v, color(v / (260 * S)));
+  for (const f of [0, 0.5, 1]) write(label(top * f), 40 * S, H - 30 * S - f * 260 * S - 5 * S, 10.5 * S);
   const small = new Uint8Array(side * 2 * side * 3);
   for (let v = 0; v < side; v++)
     for (let u = 0; u < side * 2; u++)

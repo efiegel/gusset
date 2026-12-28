@@ -10,6 +10,7 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. If 
 - **The text file is the only source of a design.** Solids, meshes and drawings are worked out from it, so change the file and make them again. Only the engine knows where a face is: ask it, and never work it out again.
 - **Arrows go one way:** `language` → `geometry` → `assembly` → `design.ts` → `solid`, `calc`, `fem`, `drawing` → `review` → `view` → `commands`. `language` has no engine in
   it, and only `geometry` and `assembly/clash.ts` talk to OpenCascade.
+- **What others may rely on** is the commands, their exit codes, the kinds of file and the `--json` files. Anything in `src/` can change, so nobody outside should import it.
 - **Commands hold no engineering.** They read words, call a function and print. A command ends by returning 0 (fine) or 2 (something fails), or by `quit()` (couldn't run).
 - **A mistake in someone's design is a `Fault`** with its line, what's wrong, and what was probably meant.
 - **Add only what a real design needed.** A new word goes in the guide for its kind of file, and stays short. The tests run the guides' examples.

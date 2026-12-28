@@ -8,32 +8,13 @@ const real = (() => {
     return;
   }
   const MOODS = {
-    soft: { spread: 0.2, sun: 1.25, tint: [1.02, 1, 0.96], room: 0.62, paper: 0.93, floor: 0.5 },
-    sun: { spread: 0.025, sun: 2.1, tint: [1.1, 0.98, 0.8], room: 0.42, paper: 0.9, floor: 0.5 },
+    soft: { spread: 0.2, sun: 1.02, tint: [1.02, 1, 0.965], room: 0.46, paper: 0.86, floor: 0.63 },
+    sun: { spread: 0.025, sun: 1.6, tint: [1.08, 0.98, 0.84], room: 0.36, paper: 0.86, floor: 0.5 },
     dark: { spread: 0.16, sun: 1.5, tint: [1.03, 1, 0.95], room: 0.26, paper: 0.035, floor: 0.04 },
   };
   const FINISH = { plain: 0, fabric: 1, stone: 2, wood: 3, rubber: 0, plastic: 5, gloss: 6, metal: 7, glass: 8 },
     PASSES = 192,
     MAP = 2048;
-  const make = (vertex, fragment) => {
-    const p = gl.createProgram();
-    for (const [type, source] of [
-      [gl.VERTEX_SHADER, vertex],
-      [gl.FRAGMENT_SHADER, fragment],
-    ]) {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, "#version 300 es\nprecision highp float; precision highp sampler2DShadow;\n" + source);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
-      gl.attachShader(p, s);
-    }
-    gl.bindAttribLocation(p, 0, "point");
-    gl.bindAttribLocation(p, 1, "normal");
-    gl.linkProgram(p);
-    const seen = {};
-    p.at = (n) => (seen[n] ??= gl.getUniformLocation(p, n));
-    return p;
-  };
   const shade = make(
     `in vec3 point; uniform mat4 place, lamp; uniform vec3 shift; out vec3 w;
     void main() { w = (place * vec4(point, 1.0)).xyz; gl_Position = lamp * vec4(w + shift, 1.0); }`,
@@ -168,10 +149,10 @@ const real = (() => {
   const linear = (hex) => {
     const c = rgb(hex).map((v) => v ** 2.2),
       g = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-    return c.map((v) => v * 0.78 + g * 0.22);
+    return c.map((v) => v * 0.88 + g * 0.12);
   };
   const around0 = -0.6,
-    SUN = unit([-0.62 * Math.cos(around0) + 0.45 * Math.sin(around0), -0.62 * Math.sin(around0) - 0.45 * Math.cos(around0), 0.95]);
+    SUN = unit([-0.5 * Math.cos(around0) + 0.75 * Math.sin(around0), -0.5 * Math.sin(around0) - 0.75 * Math.cos(around0), 0.95]);
 
   function pass(i) {
     const c = $("view"),
@@ -233,7 +214,7 @@ const real = (() => {
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindFramebuffer(gl.FRAMEBUFFER, one.f);
     gl.viewport(0, 0, c.width, c.height);
-    gl.clearColor(mood.paper, mood.paper, mood.paper * 0.985, 1);
+    gl.clearColor(mood.paper * 0.975, mood.paper * 0.992, mood.paper, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const P = scene,
       t = camera.turn;
@@ -276,7 +257,7 @@ const real = (() => {
       gl.uniform1i(P.at("ground"), 1);
       gl.uniformMatrix4fv(P.at("place"), false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       gl.uniform3f(P.at("shift"), 0, 0, 0);
-      gl.uniform3f(P.at("color"), mood.floor, mood.floor * 0.99, mood.floor * 0.975);
+      gl.uniform3f(P.at("color"), mood.floor * 0.975, mood.floor * 0.992, mood.floor);
       gl.uniform1i(P.at("finish"), 0);
       gl.uniform1f(P.at("ghost"), 0);
       gl.bindVertexArray(floor);

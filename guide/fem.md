@@ -10,8 +10,7 @@ part to part. It's quick, so change things and run it again. What it can't see i
     gusset need DESIGN lid.fem push  how good must that guess be, before each check holds? Or how big a size: tube_wall=2..6
 
 `--set NAME=VALUE` tries another guess or size, with any command, without changing a file. `--case WORDS` prints the cases with those words in full, and `--full` all of them. `--pose travel=10` solves a mechanism in
-another position. `--picture loads.png` (`--show strength` colors it by strength used), `--deck gear.bdf` (Nastran) and `--json out.json`
-save results. The page that `view` makes shows each load bending the design, and the stress in every part that has a `.stress` file. The exit code is 2 if a check fails or hangs on a guess.
+another position. `--deck gear.bdf` (Nastran) and `--json out.json` save results. The page that `view` makes shows each load bending the design, and the stress in every part that has a `.stress` file. The exit code is 2 if a check fails or hangs on a guess.
 
 ## The file
 
@@ -130,19 +129,13 @@ A block, a lug or a hole's edge isn't judged here, and `fem` lists what it left 
 
 ## From a script
 
-Each command is a thin layer over `src/fem/stress.ts`. Use it for what the commands don't do:
+`--set` tries another size, and `--json` writes everything that was found: the checks, and in each case every part's factor, stress and movement, and what every joint and support carries.
 
-```js
-import { stress } from "./src/fem/stress.ts";
-import { altered } from "./src/altered.ts";
-for (const barrel_wall of ["0.125 in", "0.156 in"]) {
-  const m = await stress(altered("designs/gear", { barrel_wall }));     // a copy with that size. The design is unchanged
-  const checks = m.study().verdicts();                                  // over every guess
-  console.log(barrel_wall, checks.map((c) => c.verdict), m.weight("barrel"));  // N
-}
-const r = (await stress("designs/gear")).with({ glued: "rigid" }).solve();  // one guess, set
-r.moves("legs"); r.factor("barrel"); r.part("crown", "Side");           // mm, factor, and everything that acts on a part
+```sh
+for wall in 0.125 0.156; do gusset fem gear --set barrel_wall=$wall --json $wall.json; done
 ```
+
+The code in `src/` can be imported too, but it may change in any version. The commands, the files and the JSON are what's kept steady.
 
 ## What it leaves out
 

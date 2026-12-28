@@ -4,7 +4,7 @@ import { build, openDesign } from "../design.ts";
 import { partsOf, type BoltLine, type Line, type Make } from "../assembly/parts.ts";
 import type { Spring } from "../language/assembly.ts";
 import type { Stock } from "../geometry/stock.ts";
-import { alike, long, split, weight } from "./words.ts";
+import { alike, long, saveJson, split, weight } from "./words.ts";
 
 const PIVOT = "A pivot: tighten it until the play is gone and no more, with a locknut";
 /** Its usual torque is for solid parts. */
@@ -20,7 +20,8 @@ const wanted = ({
 export default async function run(args: string[]) {
   const {
       words: [folder, out],
-    } = split(args, [], "Use: gusset parts FOLDER [out.csv]"),
+      opt,
+    } = split(args, ["json"], "Use: gusset parts FOLDER [out.csv] [--json out.json]"),
     design = openDesign(folder),
     built = await build(design),
     { cuts, bought, stands, buys, bolts } = partsOf(built),
@@ -119,6 +120,33 @@ export default async function run(args: string[]) {
       rows.map((r) => r.map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : v)).join(",")).join("\n") + "\n",
     );
     console.log(`\nSaved ${out}.`);
+  }
+  if (opt.json) {
+    const each = (l: Line) => ({ names: l.names, title: l.title, count: l.count, weight: l.body.grams });
+    saveJson(opt.json, design.title, true, {
+      cut: cuts.flatMap((c) =>
+        c.pieces.map((p) => ({
+          ...each(p),
+          material: c.material,
+          stock: kind(c.stock),
+          size: size(p.stock),
+          notes: more(p),
+          turned_over: p.mirrored,
+        })),
+      ),
+      buy: [
+        ...bought.map((l) => ({ ...each(l), what: wanted(l) })),
+        ...bolts.map((b) => ({ names: b.names, count: b.count, what: screw(b), length: b.long, torque: b.torque ?? null })),
+        ...springs.map(({ name, count, item: s }) => ({
+          names: [name],
+          count,
+          what: `${s.push ? "gas strut" : "spring"}, ${sprung(s)}`,
+          why: s.why,
+        })),
+        ...buys.map((b) => ({ names: [], count: b.count, what: b.what, why: b.why })),
+      ],
+      not_built: stands.map((l) => ({ ...each(l), stands_for: l.body.part.about.stands })),
+    });
   }
   return 0;
 }

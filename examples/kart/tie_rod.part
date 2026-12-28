@@ -1,0 +1,12 @@
+// Between the two balls. An M8 rod end goes in each end, one with a left-hand thread, so that turning the rod sets the toe
+part "Tie rod"
+material "6061-T6"
+color "#c0c4c8"
+made by saw, then tap
+size long = 350 "Ball to ball"
+rod = tube([[27, 0, 0], [long - 27, 0, 0]], d: 14)
+end_a = hole(rod.start, at: [0, 0], tap: "M8", depth: 25)
+end_b = hole(rod.end, at: [0, 0], tap: "M8", depth: 25)
+note end_b "Left-hand thread"
+frame a = [0, 0, 0]
+frame b = [long, 0, 0]

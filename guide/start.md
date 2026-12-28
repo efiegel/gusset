@@ -48,5 +48,7 @@ and `fatigue` for welds, bought parts' ratings and fatigue.
   has frames and no solid: a skeleton. It's optional.
 - **Meet at named frames,** in every file, not at typed coordinates. And read a figure from the file that worked it out: don't copy it. Then a changed size carries everything with it.
 - **Look at it.** Render it from two sides after each real change. A number won't tell you that a part is upside down.
+- **For a script,** `measure`, `parts`, `fit`, `calc`, `fem` and `review` take `--json out.json`. Each file starts with `gusset` (the format's number), `title`, `units` (mm, g, N, MPa and degrees, whatever the design uses) and `ok`,
+  which is false when the command ends with 2. A sum in `calc` has its value as printed and as `si`: in m, kg, s, N and Pa, or both ends if it hangs on a guess.
 - **Say what a result rests on.** These are estimates, not proof. Report the guesses, what wasn't judged, and what a person should check, beside the headline.
 - If it holds a person's weight, is for a child, or could badly hurt someone, have someone who didn't design it look for how it would.

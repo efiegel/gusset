@@ -28,7 +28,7 @@ export type Statement = { line: number } & (
   | { is: "joint"; name: string; value: Tree; closes: boolean }
   | { is: "pose"; name: string; named: Record<string, Tree> }
   | { is: "bolt"; name: string; size: string; at: Tree[]; /** Its torque. */ tight?: Tree; why: string }
-  | { is: "overlap"; a: string; b: string; why: string }
+  | { is: "overlap"; a: string; b: string; why: string; /** They only meet when something moves, as a stop does. */ moving?: boolean }
   | { is: "weld"; leg: Tree; filler: string }
   | { is: "buy"; count: Tree; what: string; why: string }
   | {
@@ -237,9 +237,14 @@ const DESIGN: Record<string, Line> = {
   overlap: (r, line) => {
     const a = path(r, "a part"),
       b = r.take(",") ? path(r, "a part") : undefined,
+      moving = r.take("when") && (r.need("moving"), true),
       says = why(r);
-    if (!b || !says) throw new Fault(line, 'Two parts that share room on purpose are written: overlap rods, studs "Screwed in"');
-    return { line, is: "overlap", a, b, why: says };
+    if (!b || !says)
+      throw new Fault(
+        line,
+        'Two parts that share room on purpose are written: overlap rods, studs "Screwed in", or overlap stops, arm when moving "The end of its travel"',
+      );
+    return { line, is: "overlap", a, b, why: says, ...(moving && { moving }) };
   },
   weld: (r, line) => ({ line, is: "weld", leg: r.product(), filler: why(r) }),
   buy: (r, line) => {

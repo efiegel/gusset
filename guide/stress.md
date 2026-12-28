@@ -60,7 +60,7 @@ A push on the wrong face is the likeliest way to get this wrong, so look at wher
 
     Hard stop  132 MPa at bore.sides [6.1, 0, 12] mm  settled: 118 > 129 > 131 > 132
                its loads move 0.21 mm
-               and 260 MPa right in a sharp corner at rib.front [40, 3, 8] mm, which only grows with a finer mesh
+               and 260 MPa by a sharp corner at rib.front [40, 3, 8] mm. Nothing within 2.1 mm of one is counted: in it, a finer mesh always reads more
     HOLDS  strength() > 1.5: 1.89
 
 It solves a rough mesh, makes it finer wherever the stress is high or might be, and goes on until the peak stops moving. There's nothing to set. Most parts take a few seconds.
@@ -71,7 +71,7 @@ It solves a rough mesh, makes it finer wherever the stress is high or might be, 
 - **NOT SETTLED** gives the most that it could be. If a check holds even then, it holds. If not, it says `UNSURE`: read why it stopped. If it ran out of time, give it
   longer with `--time 200`. If the stress *grows without end*, two surfaces only just touch there: let them overlap, or leave a gap. Otherwise, make the shape simpler.
 - **A sharp inner corner has no true stress.** Every finer mesh reads higher, forever. So the peak is read a little way from it, 0.4 of the thickness, where weld rules take their first reading too, and
-  the corner is named beside it. Then it's your call:
+  the most beside the corner is named too, if it's higher. The review asks about it if counting it would make a check fail. Then it's your call:
   - *Usually ignore it,* if the metal can stretch, the load is steady, and the corner is only sharp because nobody drew its fillet. It yields a hair and evens out.
   - *It's real,* if the load comes and goes many times (that's where cracks start), if the material is brittle, such as cast iron, or if it's the root of a weld. Draw the fillet that will really
     be there, and test that. A fillet's stress is true, and it settles.

@@ -22,7 +22,15 @@ export function within<T>(file: string, work: () => T): T {
   }
 }
 /** A mistake that knows its file. The first file named is the one it's in. */
-export const faultIn = (file: string, e: unknown) => (e instanceof Fault && !e.file ? new Fault(e.line, e.message, file) : (e as Error));
+export const faultIn = (file: string, e: unknown): Error =>
+  e instanceof Fault && !e.file ? new Fault(e.line, e.message, file) : isOurs(e) ? new Fault(0, told(e), file) : (e as Error);
+/** Whether gusset itself broke, and not something in the design. */
+const isOurs = (e: unknown): e is Error => e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError;
+/** What went wrong, in words for whoever ran it. */
+export const told = (e: unknown) =>
+  isOurs(e)
+    ? `gusset itself broke here, at ${/([\w.-]+\.\w+:\d+):\d+/.exec(e.stack ?? "")?.[1] ?? "an unknown place"}. That's a bug in it, and not in the design: ${e.message}`
+    : (e as Error).message;
 
 export type Word = { line: number } & (
   | { is: "number"; value: number; unit?: string }

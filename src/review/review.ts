@@ -2,6 +2,7 @@
 import { matches } from "../language/names.ts";
 import { boltsOf, empties, troubles } from "../assembly/bolts.ts";
 import { adrift, clashes, loose } from "../assembly/clash.ts";
+import { spot } from "../commands/words.ts";
 import { faultIn } from "../language/words.ts";
 import { build, openDesign, sizes, type Built, type Design } from "../design.ts";
 import { inner } from "../files.ts";
@@ -9,7 +10,7 @@ import { calc, calcs } from "../calc/calc.ts";
 import { solids, solve } from "../fem/solid.ts";
 import { aside } from "../fem/aside.ts";
 import { everywhere } from "../fem/answers.ts";
-import { grouped, measured, merged } from "../fem/report.ts";
+import { grouped, measured, merged, together } from "../fem/report.ts";
 import { models, type Verdict } from "../fem/stress.ts";
 import { briefs, judge } from "./brief.ts";
 
@@ -21,6 +22,7 @@ export type Item = {
   why?: string;
   /** How many times over a limit holds: 1 is right at it. */ room?: number;
   /** What kind of thing a person is asked. */ about?: "decision" | "guess";
+  /** The part that's nearest to its limit, and the load that does it. */ where?: { part: string; case?: string };
 };
 export type Section = { title: string; /** What was checked. */ file: string; items: Item[] };
 export type Review = {
@@ -88,13 +90,15 @@ export async function review(design: Design, files = (_: string) => true): Promi
       items.push({ says: "holds", text: `${built.bodies.length} part${built.bodies.length === 1 ? "" : "s"} fit together, as drawn` });
     for (const j of built.joints) {
       if (j.free || !j.limit || j.limit[0] === j.limit[1]) continue;
-      const met = new Set<string>();
+      const met = new Set<string>(),
+        stops = new Set<string>();
       let stuck = "";
       for (let i = 0; i <= STEPS; i++) {
         const at = j.limit[0] + ((j.limit[1] - j.limit[0]) * i) / STEPS;
         try {
           for (const c of await clashes(await build(design, { pose: { [j.name]: at } })))
-            if (!now.has(c.pair.join(" and "))) met.add(c.pair.join(" and "));
+            if (c.stops) stops.add(c.stops);
+            else if (!now.has(c.pair.join(" and "))) met.add(c.pair.join(" and "));
         } catch (e) {
           stuck ||= (e as Error).message;
         }
@@ -110,7 +114,12 @@ export async function review(design: Design, files = (_: string) => true): Promi
           got: `${first} meet${rest.length ? `, and ${rest.length} more pairs` : ""}${alone ? "" : ". Does another joint move out of the way first?"}`,
         });
       }
-      if (!stuck && !met.size) items.push({ says: "holds", text, got: "nothing in the way" });
+      if (!stuck && !met.size)
+        items.push({
+          says: "holds",
+          text,
+          got: stops.size ? `only what's meant to stop it is in the way: "${[...stops].join('", "')}"` : "nothing in the way",
+        });
     }
     return items;
   });
@@ -151,6 +160,7 @@ export async function review(design: Design, files = (_: string) => true): Promi
       room: c.from !== undefined || !Number.isFinite(c.worst.value) ? undefined : more ? c.worst.value / c.limit : c.limit / c.worst.value,
       says: c.verdict === "holds" ? "holds" : c.verdict === "fails" ? "fails" : "unsure",
       text: c.text,
+      ...(where?.part && { where: { part: where.part, case: where.case } }),
       got: `${measured(c, c.worst.value, design.inches)}${where?.part ? `, in ${where.part}, ${where.case}` : ""}${c.verdict === "depends" ? `. It depends on ${c.on.join(" and ") || "the guesses together"}` : ""}`,
     };
   };
@@ -188,9 +198,9 @@ export async function review(design: Design, files = (_: string) => true): Promi
         all.flatMap((d) => d.rubs),
         (r) => r.why,
       ).values()) {
-        const { need, case: c, why } = list.reduce((a, b) => (b.need > a.need ? b : a)),
+        const { need, all: whole, case: c, why } = list.reduce((a, b) => (b.need > a.need ? b : a)),
           who = grouped([...new Set(list.map((r) => r.who))]),
-          got = `it needs friction of ${need.toFixed(2)}, more than any floor has, in "${c}"`;
+          got = `it needs friction of ${need.toFixed(2)}, more than any floor has, in "${c}"${whole > 0.6 ? "" : `. ${together(whole)}`}`;
         if (why) ask(`${name}.fem says why ${who} won't slide: ${got}. Is that so?`, why);
         else items.push({ says: "unsure", text: `${who} stays put on the floor`, got });
       }
@@ -208,6 +218,21 @@ export async function review(design: Design, files = (_: string) => true): Promi
       await beside.get(name);
       const r = await solve(design, built, name);
       r.judges.forEach((n) => judged.add(n));
+      if (r.typed && !r.modeled && models(folder).length)
+        ask(
+          `${name}.stress has a load that was typed in, and ${models(folder)[0]}.fem works out loads too. Should it come from there? Then write: loads from ${models(folder)[0]}`,
+        );
+      // What's left out beside a sharp corner is only worth a question if it would turn a check
+      for (const c of r.checks) {
+        if (c.kind !== "strength") continue;
+        const f = r.look.found.reduce((a, b) => ((b.corner?.reads ?? 0) > (a.corner?.reads ?? 0) ? b : a)),
+          own = Math.min(...r.verdicts.filter((v) => v.line === c.line).map((v) => v.factor)),
+          factor = f.corner && (r.yields * r.keep) / f.corner.reads;
+        if (factor && factor < c.limit && own > c.limit)
+          ask(
+            `${name}.stress doesn't count the stress beside a sharp corner near ${spot(design, f.corner!.at)}. With it, the strength there would be ${factor.toPrecision(3)}, and not ${own.toPrecision(3)}. Should that corner have a fillet?`,
+          );
+      }
       // Each check by its hardest case
       return [...new Set(r.verdicts.map((v) => v.line))].map((line): Item => {
         const mine = r.verdicts.filter((v) => v.line === line),

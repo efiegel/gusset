@@ -32,7 +32,7 @@ const solver = () =>
     ...["solver", "solid"].map((n) => readFileSync(new URL(`../../solver/${n}.wasm`, OWN), "base64")),
   ]));
 
-/** One pose of a model, solved: all that any command asks of it but its pictures. */
+/** One pose of a model, solved: all that any command asks of it. */
 export type Kept = { digest: Digest; answers: Answer[]; handing: Handing };
 
 /** What the answers hang on, as the name of a file to keep them in. */

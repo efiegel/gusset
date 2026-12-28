@@ -1,3 +1,5 @@
+import { review } from "../src/review/review.ts";
+import { altered } from "../src/altered.ts";
 // Solid parts: against answers that are known, against CalculiX, and that it owns up when it isn't sure. How the rest was checked is in validation/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -86,10 +88,7 @@ test("A sharp corner isn't the answer, and it's named", async () => {
     } = await solve(body, pull(body, 4000));
   assert.ok(f.settled);
   near(f.peak, 13.8, 0.05, "read beside the corner, by a much finer mesh");
-  assert.ok(
-    f.corner!.reads > f.peak * 1.2 && Math.abs(f.corner!.at[0]) < 0.01 && Math.abs(Math.abs(f.corner!.at[1]) - 20) < 0.01,
-    "the corner",
-  );
+  assert.ok(f.corner!.reads > f.peak * 1.2 && Math.hypot(f.corner!.at[0], Math.abs(f.corner!.at[1]) - 20) < 0.5, "the corner");
 });
 
 test("A bar held at one end", async () => {
@@ -178,6 +177,18 @@ test("Of two holes that one cut makes, a load goes on the one that's near", asyn
     [{ faces }] = cases[0].loads;
   assert.deepEqual(faces, pick(body.mesh, "h.sides.near([76.2, 0, 0])"));
   assert.ok(faces.length && faces.length < pick(body.mesh, "h.sides").length);
+});
+
+test("Stress beside a sharp corner isn't counted, but it's always told", async () => {
+  // The bracket with a thin base: its fillet ends at the slot, beside a corner that nobody rounded
+  const design = openDesign(altered(new URL("../examples/bracket", import.meta.url).pathname, { "main.thick": "5/16 in" })),
+    { look: l } = await judge(design, await build(design), "shape"),
+    f = l.found.reduce((a, b) => (b.peak > a.peak ? b : a));
+  assert.ok(f.settled && f.corner, "it's there");
+  assert.ok(f.corner.reads > 1.1 * f.peak, `${f.corner.reads} beside ${f.peak}`);
+  // The review only asks if counting it would turn a check: at the size as drawn it would, by a little
+  const { sections } = await review(openDesign(new URL("../examples/bracket", import.meta.url).pathname));
+  assert.equal(sections.flatMap((s) => s.items.filter((i) => /sharp corner/.test(i.text))).length, 1);
 });
 
 test("Three pinned corners stop every drift and spin", () => {
@@ -385,6 +396,15 @@ test("Every copy's loads, read from the structural model", async () => {
   near(down[0], -250, 0.02, "a quarter on the far one");
   near(down[1], -750, 0.02, "three quarters on the near one");
   assert.equal(t.checks[0].limit, 3, "the model's own limit");
+  // One of several copies, by its whole name or the end of it
+  for (const name of ["posts[1].b.top", "b.top"]) {
+    writeFileSync(
+      join(folder, "one.stress"),
+      `stress "One"\npart posts[1]\nsupport b.bottom: fixed\ncase "Pushed"\n  load ${name}: 100 N down`,
+    );
+    const one = await ready(design, await build(design), "one");
+    assert.deepEqual([one.cases[0].loads.length, one.modeled, one.typed], [1, false, true], name);
+  }
 });
 
 test("Where a neighbor's push lands", async () => {

@@ -1,6 +1,6 @@
 // Each part's finish comes from its material's name: wood, metal, plastic, rubber, glass, stone, fabric or plain.
 // Draws a clean picture of a design, with soft shadows and wood grain. It follows rays of light, on every core.
-// Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 4] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]
+// Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 8] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]
 import { matches } from "../language/names.ts";
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -40,7 +40,7 @@ const isFinish = (word: string | undefined): word is Finish => FINISHES.some((f)
 
 export default async function run(args: string[]): Promise<number> {
   const words: string[] = [],
-    opt: Options = { turn: "35", up: "18", size: "1000x800", samples: "4", light: "soft" };
+    opt: Options = { turn: "35", up: "18", size: "1000x800", samples: "8", light: "soft" };
   for (let i = 0; i < args.length; i++)
     args[i].startsWith("--") ? Object.assign(opt, { [args[i].slice(2)]: args[++i] }) : words.push(args[i]);
   const [folder, out = "render.png"] = words,
@@ -60,14 +60,15 @@ export default async function run(args: string[]): Promise<number> {
     Object.values(chosen).some((f) => !isFinish(f))
   ) {
     console.log(
-      "Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 4] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]\n--turn goes round from the front, to the right. --up is the camera's height, in degrees.\nFinishes: " +
+      "Use: gusset render FOLDER out.png [--turn 35] [--up 18] [--size 1000x800] [--samples 8] [--only a,b] [--pose JOINT=90] [--light soft|sun|dark] [--finish part=glass,part=metal]\n--turn goes round from the front, to the right. --up is the camera's height, in degrees.\nFinishes: " +
         FINISHES.join(" "),
     );
     throw new Done(1);
   }
   const { build, openDesign, readPose } = await import("../design.ts"),
     design = openDesign(folder);
-  const { bodies, problems } = await build(design, { pose: readPose(design, opt.pose) });
+  const built = await build(design, { pose: readPose(design, opt.pose) }),
+    { bodies, problems } = built;
   for (const p of problems) console.log(`WARNING ${p}`);
   const only = opt.only?.split(",");
   const missing = [...(only ?? []), ...Object.keys(chosen)].filter((n) => !bodies.some((b) => matches(n, b.name)));
@@ -82,16 +83,24 @@ export default async function run(args: string[]): Promise<number> {
     L: number[] = [],
     B: number[] = [],
     looks: Coat[] = [];
-  for (const b of bodies) {
-    if (opt.only !== undefined && !matches(opt.only, b.name)) continue;
+  const { hardware, ZINC } = await import("./hardware.ts"),
+    wanted = bodies.filter((b) => opt.only === undefined || matches(opt.only, b.name)),
+    // A bolt comes with the part that its head is on
+    bolts = hardware(built).filter((b) => wanted.includes(bodies[b.rides])),
+    drawn = [
+      ...wanted.map((b) => {
+        const long = [0, 1, 2].map((a) => b.mesh.box[a + 3] - b.mesh.box[a]),
+          given = chosen[b.name];
+        return { ...b, along: long.indexOf(Math.max(...long)), finish: isFinish(given) ? given : finishOf(b.material ?? "") };
+      }),
+      ...bolts.map((b) => ({ matrix: b.matrix, mesh: b.shape, color: ZINC, along: 2, finish: "metal" as const })),
+    ];
+  for (const b of drawn) {
     const m = b.mesh,
       M = b.matrix,
-      k = looks.length;
-    const long = [0, 1, 2].map((a) => m.box[a + 3] - m.box[a]);
-    const along = long.indexOf(Math.max(...long));
-    const given = chosen[b.name],
-      finish = isFinish(given) ? given : finishOf(b.material ?? "");
-    const hex = b.color && /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#b8b8b8";
+      k = looks.length,
+      { along, finish } = b;
+    const hex = b.color && /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#abb2b8";
     looks.push({
       along,
       finish,
@@ -148,7 +157,7 @@ export default async function run(args: string[]): Promise<number> {
   for (let i = 0; i < W * H * 3; i++) {
     const p = Math.floor(i / 3) * 4,
       a = i % 3,
-      e = lit[i] * Math.max(1e-3, own[p + a]) + own[p + 3] * (a === 2 ? 0.985 : 1),
+      e = lit[i] * Math.max(1e-3, own[p + a]) + own[p + 3] * [0.975, 0.992, 1][a],
       soft = e < 0.8 ? e : 0.8 + 0.2 * (1 - Math.exp(-(e - 0.8) / 0.2));
     image[i] = Math.round(255 * soft ** (1 / 2.2));
   }
@@ -160,7 +169,7 @@ export default async function run(args: string[]): Promise<number> {
 // Bounced light deepens colors, so start a little paler.
 function calm(c: Point): Point {
   const gray = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-  return c.map((v) => v * 0.78 + gray * 0.22);
+  return c.map((v) => v * 0.88 + gray * 0.12);
 }
 
 // Sorts the triangles into nested boxes, so that a ray tests only a few.
@@ -386,26 +395,34 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
     right = [Math.cos(T), Math.sin(T), 0];
   const over = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
   const lens = Math.tan((13 * Math.PI) / 180); // a long lens, so that it doesn't look stretched
-  // Stand just far enough back for every corner of the box.
+  // Look at the middle of what will be seen, and stand just far enough back for all of it, and a little of the floor.
+  const across = (i: number, v: Point) => P[i] * v[0] + P[i + 1] * v[1] + P[i + 2] * v[2],
+    ends = [right, over, back].map((v) => {
+      let [least, most] = [Infinity, -Infinity];
+      for (let i = 0; i < P.length; i += 3) {
+        const d = across(i, v);
+        if (d < least) least = d;
+        if (d > most) most = d;
+      }
+      return (least + most) / 2;
+    });
   let D = 0;
-  for (let i = 0; i < 8; i++) {
-    const c = [0, 1, 2].map((a) => ((i >> a) & 1 ? hi[a] : lo[a]) - mid[a]),
-      dot = (v: Point) => c[0] * v[0] + c[1] * v[1] + c[2] * v[2];
-    D = Math.max(D, dot(back) + (Math.abs(dot(over)) * 1.16) / lens, dot(back) + (Math.abs(dot(right)) * 1.16) / (lens * (W / H)));
+  for (let i = 0; i < P.length; i += 3) {
+    const [x, y, z] = [right, over, back].map((v, k) => across(i, v) - ends[k]);
+    D = Math.max(D, z + (Math.abs(y) * 1.2) / lens, z + (Math.abs(x) * 1.14) / (lens * (W / H)));
   }
-  const eye = mid.map((m, a) => m + back[a] * D),
+  const eye = mid.map((_, a) => right[a] * ends[0] + over[a] * ends[1] + back[a] * (ends[2] + D)),
     eps = R * 1e-4;
   // The main light is up on the camera's left, and wide, so that shadows are soft.
-  const sun = [0, 1, 2].map((a) => -right[a] * 0.62 + back[a] * 0.45 + (a === 2 ? 0.95 : 0)),
+  const sun = [0, 1, 2].map((a) => -right[a] * 0.5 + back[a] * 0.75 + (a === 2 ? 0.95 : 0)),
     sl = Math.hypot(...sun);
   for (let a = 0; a < 3; a++) sun[a] /= sl;
   const M = {
-    soft: { spread: 0.2, sun: 1.25, tint: [1.02, 1, 0.96], room: 0.62, paper: 0.93 },
-    sun: { spread: 0.025, sun: 2.1, tint: [1.1, 0.98, 0.8], room: 0.42, paper: 0.9 },
-    dark: { spread: 0.16, sun: 1.5, tint: [1.03, 1, 0.95], room: 0.26, paper: 0.035 },
+    soft: { spread: 0.2, sun: 1.02, tint: [1.02, 1, 0.965], room: 0.46, paper: 0.86, floor: 0.63 },
+    sun: { spread: 0.025, sun: 1.6, tint: [1.08, 0.98, 0.84], room: 0.36, paper: 0.86, floor: 0.5 },
+    dark: { spread: 0.16, sun: 1.5, tint: [1.03, 1, 0.95], room: 0.26, paper: 0.035, floor: 0.04 },
   }[mood];
   const sky = (z: number) => 0.8 + 0.3 * Math.max(0, z),
-    ground = mood === "dark" ? 0.07 : 0.86,
     c = [0, 0, 0];
 
   let seed = 0;
@@ -516,7 +533,7 @@ function work({ P, N, L, B, box, kids, axis, looks, W, H, samples, turn, up, moo
         p = [o[0] + d[0] * t, o[1] + d[1] * t, floor];
       if (t > 0) {
         const gone = Math.hypot(p[0] - mid[0], p[1] - mid[1]) / R;
-        const own = [ground * 0.58, ground * 0.575, ground * 0.565];
+        const own = [M.floor * 0.975, M.floor * 0.992, M.floor];
         if (!deep) met(own, [0, 0, 1], p, -1);
         light(p, [0, 0, 1], own, null, d);
         return Math.min(1, Math.max(0, (gone - 1.5) / 4));

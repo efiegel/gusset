@@ -46,7 +46,7 @@ export type BoltAt = {
   line: number;
 };
 /** Parts that share room on purpose, such as a rod that's screwed or glued into another. */
-export type Overlap = { a: string; b: string; why: string; line: number };
+export type Overlap = { a: string; b: string; why: string; line: number; moving?: boolean };
 /** What pushes two places apart: N/mm, mm and N s/mm. `push` is a gas strut's, in N, when it's fully out. */
 export type Spring = { rate: number; free: number; shortest: number; damper: number; push: number };
 export type SpringAt = Spring & { name: string; a: Ref; b: Ref; why: string; line: number };
@@ -248,7 +248,7 @@ export function readAssembly(file: File | string, given: Record<string, number> 
         free: does === "any" || !!scope.number(t.named.free, 0),
         closes: s.closes,
       });
-    } else if (s.is === "overlap") a.overlaps.push({ a: s.a, b: s.b, why: s.why, line: s.line });
+    } else if (s.is === "overlap") a.overlaps.push({ a: s.a, b: s.b, why: s.why, line: s.line, moving: s.moving });
     else if (s.is === "bolt") {
       if (s.tight && scope.kind(s.tight, true) !== "torque")
         wrong(s.tight, `How tight goes with a unit of torque: bolt ${s.name} = "${s.size}" at ... tight 15 ft lb`);

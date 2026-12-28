@@ -1,0 +1,7 @@
+part "Kingpin bush"
+bought "Bronze bush, 10 x 14 x 25 mm"
+mass 17 g
+color "#b08d57"
+ring = extrude(circle(d: 14) on xy, 25, both: true)
+bore = hole(ring.top, at: [0, 0], d: 10)
+frame middle = [0, 0, 0]

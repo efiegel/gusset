@@ -1,0 +1,9 @@
+part "Engine clamp"
+material "mild steel"
+color "#6b7078"
+made by saw, then drill
+// A bar under both tubes, pulled up to the plate by two M8 bolts between them
+bar = extrude(rect(130, 25) on xy(-42), 10)
+bolts = hole(bar.top, at: [[-25, 0], [25, 0]], d: 9)
+frame top = [0, 0, 0]
+frame holes = axis(bolts, bar.bottom)

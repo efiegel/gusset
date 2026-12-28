@@ -9,15 +9,16 @@ import type { Part, Ready } from "../fem/model.ts";
 import type { Foot, JointFares } from "../fem/results.ts";
 import type { Point } from "../language/shapes.ts";
 import { faultIn } from "../language/words.ts";
+import { saveJson } from "./words.ts";
 import { about, solids } from "../fem/solid.ts";
 import { holding, type Case } from "../fem/loads.ts";
 import { everywhere, solved } from "../fem/answers.ts";
-import { digest, measured, report, type Digest, type Units } from "../fem/report.ts";
+import { digest, measured, report, shared, together, type Digest, type Units } from "../fem/report.ts";
 import { build, openDesign } from "../design.ts";
 import { matches } from "../language/names.ts";
 import { Done, quit } from "./done.ts";
 
-type Opt = { [K in "full" | "look" | "pose" | "case" | "json" | "picture" | "show" | "deck" | "on"]?: string };
+type Opt = { [K in "full" | "look" | "pose" | "case" | "json" | "deck" | "on"]?: string };
 /** Joints of one pair of parts, from one line. */
 type Alike = { q: string; l: number; note: string; list: Made[] };
 /** Keeps the worst row for each name. */
@@ -36,7 +37,7 @@ export default async function run(args: string[]) {
      --on "plate to post"              what passes between them: each bolt, weld or place, in its worst case
      --case WORDS                      only the cases with these words in their names, in full. --full shows them all
      --pose raised, or JOINT=10        with a mechanism somewhere else, in degrees or in the design's units
-     --picture out.png [--show bending|strength], --deck out.bdf (Nastran), --json out.json
+     --deck out.bdf (Nastran), --json out.json
 See gusset guide fem.`;
   let word = "solve";
   const words: string[] = [],
@@ -52,7 +53,7 @@ See gusset guide fem.`;
       continue;
     }
     const v = args[++i],
-      k = (["pose", "case", "json", "picture", "show", "deck", "on"] as const).find((o) => o === a.slice(2));
+      k = (["pose", "case", "json", "deck", "on"] as const).find((o) => o === a.slice(2));
     if (!k || v === undefined) return quit(`I don't know ${a}${v === undefined ? " without a value" : ""}.\n\n${USE}`);
     opt[k] = v;
   }
@@ -335,7 +336,7 @@ See gusset guide fem.`;
         .sort((a, b) => b.need - a.need)[0];
       if (rub?.need > 0.05)
         console.log(
-          `  ${rub.need > 0.6 ? "WARNING" : "FRICTION"} ${rub.f.part} pushes sideways on the floor with ${u.force(rub.f.side)} under ${u.force(rub.f.up)} of weight${of(rub.r)}, so it needs friction of ${rub.need.toFixed(2)}. ${rub.need > 0.6 ? "No ordinary floor grips that hard: it would slide until the push eases. Let one side slide, with rests, and see what changes." : "It slides on anything slicker."}`,
+          `  ${rub.need > 0.6 ? "WARNING" : "FRICTION"} ${rub.f.part} pushes sideways on the floor with ${u.force(rub.f.side)} under ${u.force(rub.f.up)} of weight${of(rub.r)}, so it needs friction of ${rub.need.toFixed(2)}. ${rub.need > 0.6 ? `No ordinary floor grips that hard. ${shared(rub.r.feet) > 0.6 ? "It would slide until the push eases. Let one side slide, with rests, and see what changes" : together(shared(rub.r.feet))}.` : "It slides on anything slicker."}`,
         );
       const tugs = new Map<string, number>();
       for (const r of all)
@@ -461,33 +462,23 @@ See gusset guide fem.`;
           .replace(/^_|_$/g, "")
           .toLowerCase();
     if (opt.json) {
-      writeFileSync(
+      const checks = study.verdicts();
+      saveJson(
         opt.json,
-        JSON.stringify(
-          {
-            title: m0.spec.title,
-            units: "N, mm, MPa",
-            params: m0.spec.params.map(({ name, text, guess }) => ({ name, text, guess })),
-            checks: study.verdicts().map((c) => ({
-              check: c.text,
-              verdict: c.verdict,
-              depends_on: c.on,
-              worst: c.worst.value,
-              best: c.best.value,
-            })),
-            results: study.runs.flatMap((r) =>
-              r.result.cases.map((c) =>
-                c.tips
-                  ? { case: c.case, params: r.values, tips: c.tips }
-                  : { case: c.case, params: r.values, parts: c.parts, joints: c.joints, supports: c.feet },
-              ),
+        m0.spec.title,
+        checks.every((c) => c.verdict === "holds"),
+        {
+          params: m0.spec.params.map(({ name, text, guess }) => ({ name, text, guess })),
+          checks: checks.map((c) => ({ check: c.text, says: c.verdict, on: c.on, worst: c.worst.value, best: c.best.value })),
+          results: study.runs.flatMap((r) =>
+            r.result.cases.map((c) =>
+              c.tips
+                ? { case: c.case, params: r.values, tips: c.tips }
+                : { case: c.case, params: r.values, parts: c.parts, joints: c.joints, supports: c.feet },
             ),
-          },
-          (k, v) => (v === Infinity ? null : typeof v === "number" ? +v.toPrecision(6) : v),
-          1,
-        ),
+          ),
+        },
       );
-      console.log(`Saved ${opt.json}.`);
     }
     if (opt.deck)
       for (const r of good) {
@@ -496,31 +487,6 @@ See gusset guide fem.`;
         writeFileSync(file, deck(r.m, r));
         console.log(`Saved ${file}, a Nastran deck in N, mm and MPa.`);
       }
-    if (opt.picture) {
-      // The worst run of each case, since that's the one to worry about.
-      const { picture } = await import("../fem/picture.ts"),
-        show = opt.show === "strength" ? "strength" : "bending",
-        worst = new Map<number, { d: number; r: (typeof good)[number] }>();
-      for (const r of good) {
-        const d = Math.hypot(...r.moved[r.most].slice(0, 3)),
-          o = worst.get(r.k);
-        if (!o || d > o.d) worst.set(r.k, { d, r });
-      }
-      const runs = [...worst.values()].map((o) => o.r);
-      if (runs.length) {
-        const { file, wide, tops } = picture(m0, runs, show);
-        writeFileSync(opt.picture, file);
-        console.log(
-          `Saved ${opt.picture}: ${show === "bending" ? "bending" : "strength used"}, pale for none to dark red for each panel's most. Panels, ${wide} across:`,
-        );
-        runs.forEach((r, i) =>
-          console.log(
-            `  ${i + 1}. ${r.case}${r.label ? `, ${r.label}, where it moves most` : ""}: ${show === "bending" ? u.turn(tops[i]) : `${Math.round(tops[i] * 100)}%`}`,
-          ),
-        );
-        console.log("  Movement is exaggerated. Green marks touch, and red ones have lifted.");
-      }
-    }
   }
 
   // ---------- look ----------
@@ -735,7 +701,7 @@ See gusset guide fem.`;
         continue;
       }
       const at: Scene[] = opt.pose ? [{ pose: opt.pose }] : await scenes(folder, n),
-        files = !!(opt.json || opt.deck || opt.picture), // these need more than what's kept
+        files = !!(opt.json || opt.deck), // these need more than what's kept
         all: Digest[] = [];
       let first: Study | undefined;
       if (!files) all.push(...(opt.pose ? [await solved(folder, n, at[0])] : await everywhere(folder, n)).map((k) => k.digest));

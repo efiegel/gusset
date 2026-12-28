@@ -65,6 +65,7 @@ export type Result = Ready & {
 /** A solid, ready to be solved: its body, and every load on the face where it goes. */
 export type Ready = {
   /** Its loads are from a structural model. */ modeled: boolean;
+  /** A load in it is a bare number, and not read from another file. */ typed: boolean;
   title: string;
   body: Body;
   /** The parts that it judges: more than one if they're welded into one body, or are copies of one shape. */ judges: string[];
@@ -124,8 +125,11 @@ export async function ready(design: Design, built: Built, name: string): Promise
       const near = t.is === "call" && t.of.is === "part" && t.of.name === "near" ? t.of.of : undefined,
         n = near
           ? `${called(near)}.near([${times(sums.point((t as Extract<Tree, { is: "call" }>).given[0], LENGTH, "A place"), 1000).join(", ")}])`
-          : called(t),
-        hits = pick(body.mesh, n);
+          : called(t);
+      // A piece can be called by all of its name, or only by the end of it: platform.sleeves[0].top, or sleeves[0].top
+      const hits = n
+        .split(/\.(?![^[(]*[\])])/)
+        .reduce<number[]>((got, _, i, words) => (got.length ? got : pick(body.mesh, words.slice(i).join("."))), []);
       if (!hits.length) {
         const all = known(body.mesh);
         no(
@@ -258,6 +262,7 @@ export async function ready(design: Design, built: Built, name: string): Promise
     checks: checks.length ? checks : [{ kind: "strength", limit: 1, line: 0, text: "strength() > 1" }],
     keep: keep ?? 1,
     modeled: file.statements.some((s) => s.is === "loads"),
+    typed: file.statements.some((s) => s.is === "load" && s.pushes.some((p) => p.amount.is === "number")),
     notes: [...new Set(notes)],
   };
 }
