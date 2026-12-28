@@ -1,6 +1,8 @@
 # gusset
 
-Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. It has its own plain-text language for describing the build and two finite element solvers we wrote to analyze it. Change a tube's wall thickness in one line and `gusset review` rebuilds the assembly and runs the fit and strength checks again.
+Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. It has its own plain-text language for describing the build and two finite element solvers we wrote to analyze it.
+
+A gusset braces a joint. This one strengthens an agent's design as it takes shape, from the first layout to the last fit check.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/kart/design-dark.jpg"><img width="32%" src="docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
