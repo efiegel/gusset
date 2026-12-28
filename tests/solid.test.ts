@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build, exact, fromFiles, openDesign, type Body } from "../src/design.ts";
 import { engine } from "../src/geometry/engine.ts";
 import { nameOf, pick, reach } from "../src/geometry/pick.ts";
@@ -181,13 +182,13 @@ test("Of two holes that one cut makes, a load goes on the one that's near", asyn
 
 test("Stress beside a sharp corner isn't counted, but it's always told", async () => {
   // The bracket with a thin base: its fillet ends at the slot, beside a corner that nobody rounded
-  const design = openDesign(altered(new URL("../examples/bracket", import.meta.url).pathname, { "main.thick": "5/16 in" })),
+  const design = openDesign(altered(fileURLToPath(new URL("../examples/bracket", import.meta.url)), { "main.thick": "5/16 in" })),
     { look: l } = await judge(design, await build(design), "shape"),
     f = l.found.reduce((a, b) => (b.peak > a.peak ? b : a));
   assert.ok(f.settled && f.corner, "it's there");
   assert.ok(f.corner.reads > 1.1 * f.peak, `${f.corner.reads} beside ${f.peak}`);
   // The review only asks if counting it would turn a check: at the size as drawn it would, by a little
-  const { sections } = await review(openDesign(new URL("../examples/bracket", import.meta.url).pathname));
+  const { sections } = await review(openDesign(fileURLToPath(new URL("../examples/bracket", import.meta.url))));
   assert.equal(sections.flatMap((s) => s.items.filter((i) => /sharp corner/.test(i.text))).length, 1);
 });
 
