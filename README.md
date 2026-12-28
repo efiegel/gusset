@@ -1,6 +1,6 @@
 # gusset
 
-A command-line toolkit for mechanical engineering. A design is represented as a folder of text files, and gusset builds the 3D model, runs the hand calculations and the stress analysis, checks it all
+A command-line toolkit for mechanical engineering. Gusset builds and maintains designs as a folder of text files. Designs are built as a folder of text files; from them, gusset renders 3D models, hand A design is represented as a folder of text files, and gusset builds the 3D model, runs the hand calculations and the stress analysis, checks it all
 against the requirements, and makes the drawings. It's written for engineers, and for AI agents that work at a command line.
 
 <p align="center">
@@ -19,21 +19,20 @@ are in [`examples/kart`](examples/kart).
 - **The structural model is measured from the real parts,** so that it can't drift away from them. You say which parts act as beams or plates, and gusset takes their sections and lengths from the 3D geometry. The forces it finds
   at the joints can go straight into the solid FEA of one part.
 
-## The same request, with two toolkits
+## Comparing to text-to-cad
+Gusset is purposefully built as a toolkit that agents can iterate on[text-to-cad](https://github.com/earthtojake/text-to-cad)
 
 > I work on motorcycles in my garage, and my knees are done with the floor. I want a lift table: I roll a bike on, raise it, and work on it standing up. [...] I raise it with a screw that I turn with my cordless drill. [...]
 > It's steel, and I make it at home.
 
-| With gusset | With [text-to-cad](https://github.com/earthtojake/text-to-cad), another open-source toolkit |
+| With gusset | With text-to-cad |
 |---|---|
 | ![A blue platform held between four posts, with a screw at each](docs/studies/lift-gusset.jpg) | ![A platform on swinging arms, held up by two red props](docs/studies/lift-text-to-cad.jpg) |
 | **88 out of 100.** 62 minutes, $20 | **79 out of 100.** 107 minutes, $28 |
 
-The same AI model designed both, a new agent took over at each stage with nothing but the files, and a judge scored them without knowing which was which. They came out as different machines, and most of the gap in the scores is one weak
-beam in the swinging arms.
+The same model designed both (Opus 5.6, high). A new agent took over at each stage with nothing but the files, and a judge scored them without knowing which was which. They came out as different machines, and most of the gap in the scores is one weak beam in the swinging arms.
 
-gusset is made for that kind of job: one that changes, and that someone else has to pick up. On a smaller job, done in one go, text-to-cad scored 95 to gusset's 91, in about half the time. Each was one run.
-[Both comparisons](docs/studies/README.md) are written up, with their caveats and what gusset got wrong.
+gusset is made for that kind of job: real engineering work is iterative and collaborative, not one-shot. [The study](docs/studies/README.md) and another earlier comparison are written up, with their caveats and what gusset got wrong.
 
 ## Install
 
