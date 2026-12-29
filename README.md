@@ -1,6 +1,6 @@
 # gusset
 
-Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. It has its own plain-text design language and its own finite element solvers, which match [CalculiX](https://www.calculix.de) within 0.2% on part stresses. One command reruns every check and lists what's still open.
+Gusset is a command-line toolkit for mechanical design that you can hand to an AI agent. Its plain-text language is based on Partdown, the format Anthropic's Claude 3D Builds uses for parts and assemblies. Gusset adds new file types for hand calcs and weldments, and includes its own finite element solvers.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-dark.jpg"><img width="32%" src="https://raw.githubusercontent.com/efiegel/gusset/main/docs/kart/design-light.jpg" alt="A red go-kart: tube frame, engine, seat and steering"></picture>
