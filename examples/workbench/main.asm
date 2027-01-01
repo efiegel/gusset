@@ -22,7 +22,7 @@ use top(long: long, deep: deep, thick: thick, span: span, leg_deep: leg_deep)
 use long_rails = rail(long: span - leg_wide, tall: rail, copies: 2)
 use low_rails = rail(long: deep - 2 * leg_deep, tall: 5, copies: 2)
 use high_rails = rail(long: deep - 2 * leg_deep, tall: 5, copies: 2)
-use chop(tall: high - 4)
+use chop(tall: high - 4, screw_up: tall - 6.5 - 4)
 use guide
 use screw
 
@@ -33,7 +33,7 @@ put leg_br.foot on [-left, back, 0] turned 180 deg
 put top.under on [0, 0, tall]
 put long_rails.middle on [0, front, 3.5 + rail / 2], [0, back, 3.5 + rail / 2]
 put low_rails.middle on [left, deep / 2, rail + 7] turned 90 deg, [-left, deep / 2, rail + 7] turned 90 deg
-put high_rails.middle on [left, deep / 2, 28] turned 90 deg, [-left, deep / 2, 28] turned 90 deg
+put high_rails.middle on [left, deep / 2, tall - 2.5] turned 90 deg, [-left, deep / 2, tall - 2.5] turned 90 deg
 
 // 0 is shut. The guide's pin takes the same gap at the bottom as the work does at the top, so the jaw stays square
 joint jaw = prismatic(vise_leg.face, chop.back, 0..8 in, at: 0.75 in)

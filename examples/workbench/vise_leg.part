@@ -13,13 +13,13 @@ post = extrude(rect(wide, deep) on xy, tall)
 tenon = extrude(rect(3, 1.5) on post.top, 2)
 long_mortise = cut(rect(1, rail - 1, center: [0, 3.5 + rail / 2]) on post.right, 1.5)
 low_mortise = cut(rect(1, 4, center: [0, rail + 7]) on post.back, 1.5)
-high_mortise = cut(rect(1, 4, center: [0, 28]) on post.back, 1.5)
+high_mortise = cut(rect(1, 4, center: [0, tall - 2.5]) on post.back, 1.5)
 frame foot = [0, 0, 0]
 frame head = [0, 0, tall]
 
 // What the vise needs: a hole for its screw, clear of the high rail, and a slot for the guide, clear of the long one
-screw_hole = hole(post.front, at: [0, 24], d: 1.375)
+screw_hole = hole(post.front, at: [0, tall - 6.5], d: 1.375)
 guide_slot = cut(rect(0.875, 3.125, center: [0, 5.5]) on post.front)
 frame face = [0, -deep / 2, 0] along -y
-frame nut = [0, deep / 2, 24] along y
+frame nut = [0, deep / 2, tall - 6.5] along y
 frame pin = [0, -deep / 2, 5.5] along x
