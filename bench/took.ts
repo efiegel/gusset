@@ -7,6 +7,7 @@ export type Took = {
   /** From start to end, without the API's own stalls. */ seconds: number;
   /** Replies that ran something. */ steps: number;
   /** Results that were an error: of gusset, the shell, or Claude Code. */ stumbles: number;
+  /** Calls that the sandbox got in the way of. More than one or two say that this benchmark is broken, and not the agent. */ blocked: number;
   /** Times that gusset was run, and how many of them couldn't. */ commands: number;
   couldnt: number;
   /** Pictures that it was shown or opened. */ pictures: number;
@@ -25,6 +26,7 @@ export function took(room: string): Took & { summary: string; claude: string; en
     last = all.findLast((e) => e.type === "result"),
     steps = new Set<string>();
   let stumbles = 0,
+    blocked = 0,
     pictures = 0,
     stalls = 0;
   for (const [i, e] of all.entries()) {
@@ -35,6 +37,7 @@ export function took(room: string): Took & { summary: string; claude: string; en
       const parts = typeof b.content === "string" ? [{ type: "text", text: b.content }] : (b.content ?? []),
         text = parts.map((p: { text?: string }) => p.text ?? "").join("\n");
       pictures += parts.filter((p: { type: string }) => p.type === "image").length;
+      if (/operation not permitted/i.test(text)) blocked++;
       // gusset says 2 for a design that fails, which is an answer and not a stumble
       if (/^(ERROR|Traceback|\w*Error:) ?/m.test(text) || (b.is_error && !/^(Error: )?Exit code 2\b/.test(text))) stumbles++;
     }
@@ -45,6 +48,7 @@ export function took(room: string): Took & { summary: string; claude: string; en
     seconds: all.length ? Math.round((all.at(-1).t - all[0].t - stalls) / 1000) : 0,
     steps: steps.size,
     stumbles,
+    blocked,
     commands: log.length,
     couldnt: log.filter((l) => l.code === 1).length,
     pictures,

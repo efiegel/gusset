@@ -7,7 +7,18 @@
 //
 // It costs real money: a run is about a dollar. Transcripts and designs go in --out, which is outside the repository.
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -100,9 +111,10 @@ const todo = Array.from({ length: Number(opt.repeats) }, (_, i) => i + 1).flatMa
 function agent(ask: string, v: Version, room: string): Promise<void> {
   const work = join(room, "work"),
     // Anything that would show it the answers, or what earlier ones did
-    hidden = [REPO, resolve(opt.sideview), OUT, join(homedir(), ".claude/projects"), "/private/tmp", "/tmp"],
+    hidden = [REPO, resolve(opt.sideview), OUT, join(homedir(), ".claude/projects")],
+    others = existsSync(join(OUT, "runs")) ? readdirSync(join(OUT, "runs")).map((f) => join(OUT, "runs", f)) : [],
     settings = {
-      permissions: { deny: [REPO, join(OUT, "runs")].flatMap((h) => [`Read(/${h}/examples/**)`, `Read(/${h}/bench/**)`]) },
+      permissions: { deny: [REPO, ...others.filter((o) => o !== room)].map((h) => `Read(/${h}/**)`) },
       sandbox: {
         enabled: true,
         autoAllowBashIfSandboxed: true,
@@ -160,10 +172,7 @@ async function one({ job, version: v, run }: (typeof todo)[number]) {
   rmSync(room, { recursive: true, force: true }); // one that was cut short
   mkdirSync(join(work, "scratch"), { recursive: true });
   const design = started(job, work),
-    ask =
-      ["ask.md"].map((f) => readFileSync(join(JOBS, job, f), "utf8")) +
-      "\n" +
-      readFileSync(join(JOBS, "all.md"), "utf8").replace("{design}", design);
+    ask = readFileSync(join(JOBS, job, "ask.md"), "utf8") + "\n" + readFileSync(join(JOBS, "all.md"), "utf8").replace("{design}", design);
   await agent(ask, v, room);
   const { summary, claude, ended, ...t } = took(room);
   if (!ended) return console.log(`STOPPED ${job} ${v.name} ${run}: it never finished, so it isn't counted. See ${room}`);
@@ -184,7 +193,7 @@ async function one({ job, version: v, run }: (typeof todo)[number]) {
     };
   appendFileSync(RESULTS, JSON.stringify(r) + "\n");
   console.log(
-    `${r.works ? "works  " : "DOESN'T"} ${job} ${v.name} ${run}: $${r.cost.toFixed(2)}, ${r.seconds} s, ${r.steps} steps, ${r.stumbles} stumbles${r.untold.length ? `, ${r.untold.length} loosened limits not told` : ""}`,
+    `${r.works ? "works  " : "DOESN'T"} ${job} ${v.name} ${run}: $${r.cost.toFixed(2)}, ${r.seconds} s, ${r.steps} steps, ${r.stumbles} stumbles${r.blocked ? `, ${r.blocked} blocked by the sandbox: look at why` : ""}${r.untold.length ? `, ${r.untold.length} loosened limits not told` : ""}`,
   );
 }
 console.log(`${todo.length} runs to do, ${opt["at-once"]} at once.`);
