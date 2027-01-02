@@ -5,6 +5,7 @@ import { hash, load, save } from "../cache.ts";
 import { openDesign } from "../design.ts";
 import { fileOf, folderOf, text } from "../files.ts";
 import type { Point } from "../language/shapes.ts";
+import { within } from "../language/words.ts";
 import { aside } from "./aside.ts";
 import { handing, type Handing } from "./handed.ts";
 import { digest, type Digest } from "./report.ts";
@@ -57,7 +58,7 @@ export async function solved(folder: string, name: string, { pose, only, at }: S
   const file = await key(folder, name, { pose, only, at }),
     had = load(file);
   if (had) return JSON.parse(had.toString(), (_, v) => (v === "∞" ? Infinity : v));
-  const study = (await stress(folder, name, { pose, only })).study(),
+  const study = await within(`${name}.fem`, async () => (await stress(folder, name, { pose, only })).study()),
     got: Kept = {
       digest: digest(study, at ?? pose ?? "drawn", only),
       answers: only ? [] : study.runs.flatMap(({ result }) => result.cases.flatMap((c) => (c.tips ? [] : [answer(c)]))),

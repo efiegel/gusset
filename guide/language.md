@@ -115,7 +115,7 @@ pose parked(swing: -90 deg)
 
 A `pose` is a position with a name, for `--pose parked`, a brief, or a structural model. It reaches joints further in too: `pose raised(carriage.lift: 28 in)`.
 
-- `main.asm` is the whole design. Any other one can be worked on by itself, as in `gusset build mill/head.asm`, and `head.brief`, `head.fem` or `head-raised.fem` beside it are its own.
+- `main.asm` is the whole design. Any other one can be worked on by itself, as in `gusset build mill/head.asm`, and `head.brief`, `head.fem` or `head-raised.fem` beside it are its own. In a sum, `head_loads.push` is what's in `head-loads.calc`.
   Assemblies that meet can each `use skeleton`, a part with only named points and sizes. Then where they meet is written once, and several people can work on them side by side.
 - `use` brings in a part or another assembly, with any of its sizes. `use upper = brace(...)` gives it another name, and `mirror: x` turns it over, left for right. Its frames keep
   their other two directions, so it goes on by the same `put`, unless a frame is laid along something that slants, such as a brace. Then give the part a second one for the other side.

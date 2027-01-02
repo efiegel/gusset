@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { calc } from "../src/calc/calc.ts";
 import { build, fromFiles, openDesign, type Built } from "../src/design.ts";
+import { solve } from "../src/fem/solid.ts";
 import { stress } from "../src/fem/stress.ts";
 import { fastener } from "../src/handbook/bolts.ts";
 import { allOf, type Fault } from "../src/language/words.ts";
@@ -164,4 +165,25 @@ test("A frame can have the name of what it marks", async () => {
   );
   const [line] = await said(build(fromFiles({ "main.part": body("\nframe pin = [0, 0, 0]") })));
   assert.match(line, /already something called pin/);
+});
+test("One name that's missing on several lines is one mistake", async () => {
+  const dir = folder({ "s.calc": `calc "S"\nlet a = nope\nlet b = nope * 2\nlet c = 3 zork` });
+  const list = await said(calc(dir, "s"));
+  assert.equal(list.length, 2);
+  assert.match(list.join("\n"), /line 2: Nothing here is called nope.* The same on line 3\./);
+});
+test("A sheet with a hyphen in its name can be read", async () => {
+  const sheet = `calc "L"\nlet push = 20 N`,
+    read = (sum: string) => folder({ "rack-loads.calc": sheet, "s.calc": `calc "S"\nlet a = ${sum}` });
+  assert.equal(((await calc(read("rack_loads.push * 2"), "s")).values.get("a") as { n: number }).n, 40);
+  assert.match((await said(calc(read("2 * rack-loads.push"), "s")))[0], /A hyphen is a minus here.*rack_loads\.push/);
+});
+test("A structural model's mistake is said to be in it, and not in the solid test that reads it", async () => {
+  const dir = folder({
+    "main.part": plate,
+    "m.fem": `fem "M"\nidealize main as plate\nsupport main at nowhere: fixed\ncase "Push"\n  load main at top: 20 N down`,
+    "t.stress": `stress "T"\nsupport b.bottom: fixed\nloads from m`,
+  });
+  const design = openDesign(dir);
+  await assert.rejects(async () => solve(design, await build(design), "t"), /In m\.fem, line 3/);
 });

@@ -33,7 +33,16 @@ export const faultIn = (file: string, e: unknown): Error =>
 const isOurs = (e: unknown): e is Error => e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError;
 /** Everything that went wrong, one line for each. */
 export function allOf(e: unknown, most = 12): string[] {
-  const list = [told(e), ...(e instanceof Fault ? e.more.map((f) => f.message) : [])];
+  // The same words about several lines are one mistake, such as a name that's missing
+  const all = new Map<string, { says: string; lines: number[] }>();
+  for (const f of [e, ...(e instanceof Fault ? e.more : [])]) {
+    const says = told(f),
+      key = says.replace(/^(In [^:]*), line \d+: /, "$1: "),
+      had = all.get(key);
+    if (!had) all.set(key, { says, lines: [] });
+    else if (f instanceof Fault && f.line) had.lines.push(f.line);
+  }
+  const list = [...all.values()].map(({ says, lines }) => (lines.length ? `${says} The same on line ${lines.join(", ")}.` : says));
   return list.length > most ? [...list.slice(0, most), `There are ${list.length - most} more like these.`] : list;
 }
 /** What went wrong, in words for whoever ran it. */

@@ -142,12 +142,14 @@ export async function sheets(
   const wants = reads(file),
     books = new Map<string, Book>();
   for (const f of existsSync(folderOf(folder)) ? readdirSync(folderOf(folder)) : []) {
-    const other = f.endsWith(".calc") ? f.slice(0, -5) : "";
-    if (!wants.has(other) || taken.includes(other) || other === from.at(-1)) continue;
+    const other = f.endsWith(".calc") ? f.slice(0, -5) : "",
+      called = other.replaceAll("-", "_"); // a hyphen in a sum is a minus
+    if (called !== other) minus(file, other, called);
+    if (!wants.has(called) || taken.includes(other) || other === from.at(-1)) continue;
     if (from.includes(other))
       throw new Fault(1, `${from.at(-1)}.calc and ${other}.calc each take figures from the other. Leave one of them out.`);
     const owner = ownerOf(folder, other);
-    books.set(other, await within(`${other}.calc`, () => open(owner, other, owner === folder ? built : undefined, from, bare)));
+    books.set(called, await within(`${other}.calc`, () => open(owner, other, owner === folder ? built : undefined, from, bare)));
   }
   const at = (end: (guess: string) => End | undefined) =>
       new Map<string, Value>([...books].map(([n, b]) => [n, { is: "several", of: Object.fromEntries(b.at(end).values) }])),
@@ -162,6 +164,18 @@ export async function sheets(
     ),
   );
   return { guesses, at };
+}
+/** Catches station-loads.push, which reads as station, less loads.push. */
+function minus(file: File, other: string, called: string) {
+  const last = (t: Tree): Tree => (t.is === "sum" ? last(t.b) : t),
+    first = (t: Tree): Tree => (t.is === "sum" ? first(t.a) : t),
+    [head, tail] = [other.slice(0, other.lastIndexOf("-")), other.slice(other.lastIndexOf("-") + 1)];
+  for (const t of trees(file.statements)) {
+    if (t.is !== "sum" || t.sign !== "-") continue;
+    const [a, b] = [last(t.a), first(t.b)];
+    if (a.is === "name" && a.value === head && b.is === "part" && b.of.is === "name" && b.of.value === tail)
+      throw new Fault(t.line, `A hyphen is a minus here. For what's in ${other}.calc, write ${called}.${b.name}.`);
+  }
 }
 /** What a file takes from others by name: sums.push is push, under sums. */
 function reads(file: File): Map<string, Set<string>> {
