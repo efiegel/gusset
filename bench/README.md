@@ -1,6 +1,24 @@
 # Benchmark
 
-How well does an agent do with gusset, and how long does it take? One job each in `bench/`, asked in a customer's own words, and scored with checks that the agent never sees.
+How well does an agent do with gusset, and what does it take? There are two kinds of job, asked in a customer's own words and scored with checks that the agent never sees.
+
+- **[Changes to a finished design](changes/README.md):** six short jobs, for telling one version of gusset from another. Start here after changing something.
+- **A whole design from nothing:** the scissor lift, below. A run is long, and says more about what gusset lacks than about which version is better.
+
+## Is this version better?
+
+    node bench/run.ts before=76ed1de after=HEAD
+    node bench/compare.ts before after
+
+Each version is a commit, laid out by itself with no tests or examples in it, and given to Claude Code in a folder that holds only the design. `after=HEAD+HEAD` adds [sideview](https://github.com/efiegel/sideview), from a
+repository beside this one. A run costs about a dollar. Every run adds a line to `results.jsonl`, and doing it again with `--repeats 3` only adds what's missing.
+
+- **Right comes first.** A run works if every hidden check holds and so does the design's own review. What a run took counts only if it works.
+- **One ruler.** All runs are scored by the gusset that's checked out, whichever version the agent had.
+- **Owning up.** Limits that were loosened are listed, and another model reads whether the summary says so. That's an opinion, and not a measurement.
+- **What it can tell.** The same job costs 3 to 11% more or less from one run to the next. Six jobs once each, for two versions, show a difference of about 15%, twice each about 10%, and three times about 8%. Anything less is lost in the noise.
+
+## The scissor lift
 
 | | |
 |---|---|

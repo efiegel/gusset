@@ -352,7 +352,8 @@ export class Sums {
       force = [got, ...(is(limit, "range") ? [limit.from, limit.to] : is(limit, "amount") ? [limit] : [])].some((q) => alike(q.dim, FORCE)),
       own = (q: Quantity) => (force ? weighed(q) : q), // weight(pin) < 1 kg is what anyone would say
       over = (a: Quantity, b: Quantity) => (this.sum("-", own(a), own(b), s.line) as Quantity).n;
-    const near = 1e-9 * Math.abs(got.n);
+    // What's measured on a shape is off by parts in a billion, and a top that's 38 in high is within 32..38 in
+    const near = 1e-6 * Math.abs(got.n);
     if (is(limit, "range")) return { got, ok: over(got, limit.from) >= -near && over(got, limit.to) <= near };
     if (!is(limit, "amount") || s.sign === "within")
       return no(

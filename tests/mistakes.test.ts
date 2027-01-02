@@ -187,3 +187,14 @@ test("A structural model's mistake is said to be in it, and not in the solid tes
   const design = openDesign(dir);
   await assert.rejects(async () => solve(design, await build(design), "t"), /In m\.fem, line 3/);
 });
+test("A height that's just at its limit holds", async () => {
+  const dir = folder({
+      "main.part": part("size high = 965.2\nb = extrude(rect(40, 40) on xy, high)"),
+      "s.calc": `calc "S"\nunits in\ncheck high() within 32..38 in\ncheck high() within 32..37.999 in`,
+    }),
+    { rows } = await calc(dir, "s", await build(openDesign(dir)));
+  assert.deepEqual(
+    rows.flatMap((r) => (r.is === "check" ? [r.ok] : [])),
+    [true, false],
+  );
+});

@@ -33,6 +33,7 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. (`n
 | `src/handbook/` `drawing/` `view/` `commands/` | as they sound. `view/page.html`, `panel.js`, `scene.js` and `real.js` run in the browser, which is why they're the only JavaScript here |
 | `solver/` | Rust: numbers in, numbers out. Its readme says how to build it |
 | `validation/` | how the solid solver was checked: classic cases, 124 real parts, and CalculiX. If you change `src/solid`, run `node validation/known.ts` |
+| `bench/` | jobs for agents, to tell whether one version of gusset serves them better than another. Its readme says how |
 | `tests/` | textbook answers, published tests, and real designs against what an earlier, separate program said about them. A new case goes in the file whose first line fits it |
 
 Run `npm test` (a few minutes, most of it on solid parts) and `npm run types`. There's nothing to compile here: Node runs the TypeScript as it is, so a change works at once.
