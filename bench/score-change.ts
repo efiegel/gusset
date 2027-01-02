@@ -79,9 +79,13 @@ export async function score(job: string, folder: string): Promise<Score> {
 }
 
 if (import.meta.main) {
-  const [job, folder] = process.argv.slice(2);
+  const [job, folder, json] = process.argv.slice(2);
   if (!job || !folder || !jobs().includes(job)) throw Error(`Use: node bench/score-change.ts JOB FOLDER. Jobs: ${jobs().join(", ")}`);
   const s = await score(job, folder);
+  if (json === "--json") {
+    console.log(JSON.stringify(s));
+    process.exit();
+  }
   for (const a of s.asked) console.log(`${a.ok === undefined ? "?  " : a.ok ? "yes" : "NO "} ${a.text}: ${a.got}`);
   for (const f of s.fails) console.log(`NO  its own ${f}`);
   for (const l of s.loosened) console.log(`LOOSER ${l}`);

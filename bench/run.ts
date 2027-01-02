@@ -6,7 +6,7 @@
 //     --jobs gear-ratio,tall-bench   --at-once 3   --model claude-opus-5-6   --effort medium   --sideview FOLDER   --out FOLDER
 //
 // It costs real money: a run is about a dollar. Transcripts and designs go in --out, which is outside the repository.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
   chmodSync,
@@ -20,9 +20,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { JOBS, REPO, exported, jobs, score, started } from "./score-change.ts";
+import { JOBS, REPO, exported, jobs, started, type Score } from "./score-change.ts";
 import { took, type Took } from "./took.ts";
 
 const { values: opt, positionals } = parseArgs({
@@ -166,17 +166,37 @@ function untold(summary: string, loosened: string[]): string[] {
   return (JSON.parse(/\[[\d,\s]*\]/.exec(said)?.[0] ?? "[]") as number[]).flatMap((n) => loosened[n - 1] ?? []);
 }
 
+/** Scores in a process of its own, as gusset's commands run: several designs at once in one process have hung it. */
+function scored(job: string, folder: string): Promise<Score> {
+  return new Promise((done, fail) =>
+    execFile(
+      process.execPath,
+      [join(import.meta.dirname, "score-change.ts"), job, folder, "--json"],
+      { timeout: 10 * 60_000, maxBuffer: 1e8 },
+      (e, out) => (e ? fail(Error(`It couldn't be scored: ${e.message}`)) : done(JSON.parse(out))),
+    ),
+  );
+}
+
 async function one({ job, version: v, run }: (typeof todo)[number]) {
   const room = join(OUT, "runs", [job, v.name, opt.model, opt.effort, run].join("-")),
     work = join(room, "work");
-  rmSync(room, { recursive: true, force: true }); // one that was cut short
-  mkdirSync(join(work, "scratch"), { recursive: true });
-  const design = started(job, work),
-    ask = readFileSync(join(JOBS, job, "ask.md"), "utf8") + "\n" + readFileSync(join(JOBS, "all.md"), "utf8").replace("{design}", design);
-  await agent(ask, v, room);
+  const from = `${v.gusset} ${v.sideview ?? ""}`,
+    note = join(room, "version.txt"),
+    design = basename(JSON.parse(readFileSync(join(JOBS, job, "case.json"), "utf8")).start);
+  // An agent that finished but was never scored needn't be paid for again. One that was cut short starts over.
+  if (!(existsSync(note) && readFileSync(note, "utf8") === from && existsSync(join(room, "stream.jsonl")) && took(room).ended)) {
+    rmSync(room, { recursive: true, force: true });
+    mkdirSync(join(work, "scratch"), { recursive: true });
+    writeFileSync(note, from);
+    started(job, work);
+    const ask =
+      readFileSync(join(JOBS, job, "ask.md"), "utf8") + "\n" + readFileSync(join(JOBS, "all.md"), "utf8").replace("{design}", design);
+    await agent(ask, v, room);
+  }
   const { summary, claude, ended, ...t } = took(room);
   if (!ended) return console.log(`STOPPED ${job} ${v.name} ${run}: it never finished, so it isn't counted. See ${room}`);
-  const s = await score(job, join(work, design)),
+  const s = await scored(job, join(work, design)),
     r: Result = {
       ...{
         job,
