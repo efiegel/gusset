@@ -54,7 +54,7 @@ leave out `by` and say what you turned down: the review then asks about it.
 It runs everything there is, afresh: the brief, the fit, each joint through its travel, every calc sheet, structural model and solid. Then it lists what a person must
 answer: the open questions, the guesses in the structural models, and the parts that nothing has judged. `gusset view` shows the brief beside the model.
 
-`gusset review DESIGN --against OLDER` puts it beside an earlier copy. It lists each limit that got `LOOSER`, what now fails and what moved. If you loosen one, tell whoever set it.
+`gusset review DESIGN --against OLDER` puts it beside an earlier copy. It lists each limit that got `LOOSER`, what now fails and what moved. If you loosen one, tell whoever set it. It also tells which parts came apart, touch now or have another gap; `gusset fit DESIGN --against OLDER` tells only that.
 
 ## The report
 

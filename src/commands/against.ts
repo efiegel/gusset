@@ -1,8 +1,25 @@
 // A design beside an earlier copy of it: its size and sums first, and then every check that the change moved.
+import { shifted, type Shift, type Shifted } from "../assembly/shifted.ts";
 import type { Design } from "../design.ts";
 import { against, eased, turned, type Moved } from "../review/against.ts";
 import { review } from "../review/review.ts";
 import { long, weight } from "./words.ts";
+
+/** How the parts sit against each other since an earlier copy. Only its designer knows which of it was meant, so none of it fails. */
+export function sits(d: Design, { opened, closed, gaps, gone, added }: Shifted): string[] {
+  const gap = (v: number) => (v > 1e-3 ? `${long(d, v)} apart` : "touching"),
+    line = (word: string) => (s: Shift) =>
+      `${word} ${s.pair.join(" and ")}: ${gap(s.was)}, then ${gap(s.now)}${s.also.length ? `, and ${s.also.length} more like it` : ""}`,
+    few = (word: string, l: string[]) =>
+      l.length ? [`${word} ${l.slice(0, 12).join(", ")}${l.length > 12 ? ` and ${l.length - 12} more` : ""}`] : [];
+  return [
+    ...opened.map(line("OPENED")),
+    ...closed.map(line("CLOSED")),
+    ...gaps.map(line("GAP   ")),
+    ...few("GONE  ", gone),
+    ...few("NEW   ", added),
+  ];
+}
 
 export async function beside(design: Design, older: Design) {
   const r = await against(design, older),
@@ -14,6 +31,8 @@ export async function beside(design: Design, older: Design) {
   row("overall", across(design, r.was.across), across(design, r.now.across));
   for (const s of r.sizes) row(s.name, s.length ? long(design, s.was) : `${s.was}`, s.length ? long(design, s.now) : `${s.now}`);
 
+  const sat = sits(design, await shifted(r.was.built, r.now.built));
+  if (sat.length) console.log(`\nHow the parts sit\n  ${sat.join("\n  ")}`);
   const { checks, turns, moved, still } = turned(await review(older), await review(design)),
     limits = [...r.checks, ...checks],
     why = (c: { why: string }) => (c.why ? ` "${c.why}"` : "");

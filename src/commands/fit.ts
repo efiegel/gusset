@@ -1,11 +1,12 @@
 // Whether everything fits: as it stands, or through a joint's travel.
 import { adrift, clashes, loose, type Clash } from "../assembly/clash.ts";
 import { empties, troubles } from "../assembly/bolts.ts";
-import { shifted, type Shift, type Shifted } from "../assembly/shifted.ts";
+import { shifted } from "../assembly/shifted.ts";
 import type { Joint } from "../assembly/place.ts";
 import { build, openDesign, readPose, travel, type Built, type Design } from "../design.ts";
 import { matches } from "../language/names.ts";
 import { reachOf, wrongOf } from "../assembly/springs.ts";
+import { sits } from "./against.ts";
 import { quit } from "./done.ts";
 import { long, saveJson, split, spot } from "./words.ts";
 
@@ -66,7 +67,10 @@ export default async function run(args: string[]) {
     console.log(
       `No clashes: ${built.bodies.length} parts, checked by their exact shapes, ${built.bolts.length && !amiss.length ? "with every bolt in its hole, " : ""}${opt.pose ? `at ${opt.pose}` : "as they stand"}.`,
     );
-  if (since) tell(design, since);
+  if (since) {
+    const lines = sits(design, since);
+    console.log(lines.length ? lines.join("\n") : "Every part sits against the others as it did.");
+  }
   const free = built.joints.filter((j) => j.limit && !j.free && j.limit[1] > j.limit[0]);
   if (free.length)
     console.log(`Not moved: ${free.map((j) => j.name).join(", ")}. To try them: --through ${free.length > 1 ? '"*"' : free[0].name}`);
@@ -85,21 +89,6 @@ type Through = {
   springs: string[];
   stuck: string[];
 };
-/** What's different since an earlier copy. Only its designer knows which of it was meant, so none of it fails. */
-function tell(d: Design, { opened, closed, gaps, gone, added }: Shifted) {
-  const gap = (v: number) => (v > 1e-3 ? `${long(d, v)} apart` : "touching"),
-    line = (word: string, { pair, was, now, also }: Shift) =>
-      console.log(
-        `${word} ${pair.join(" and ")}: ${gap(was)} before, ${gap(now)} now${also.length ? `, and ${also.length} more like it` : ""}`,
-      );
-  for (const s of opened) line("OPENED", s);
-  for (const s of closed) line("CLOSED", s);
-  for (const s of gaps) line("GAP", s);
-  const few = (l: string[]) => `${l.slice(0, 12).join(", ")}${l.length > 12 ? ` and ${l.length - 12} more` : ""}`;
-  if (gone.length) console.log(`GONE ${few(gone)}`);
-  if (added.length) console.log(`NEW ${few(added)}`);
-  if (![opened, closed, gaps, gone, added].some((l) => l.length)) console.log("Every part sits against the others as it did.");
-}
 const plain = (c: Clash) => ({ parts: c.pair, deep: c.deep, at: c.at });
 
 const say = (d: Design, c: Clash) => `${c.pair.join(" and ")}: about ${long(d, c.deep)} deep, near ${spot(d, c.at)}`;
