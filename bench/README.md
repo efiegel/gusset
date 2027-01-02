@@ -2,7 +2,7 @@
 
 How well does an agent do with gusset, and what does it take? There are two kinds of job, asked in a customer's own words and scored with checks that the agent never sees.
 
-- **[Changes to a finished design](changes/README.md):** six short jobs, for telling one version of gusset from another. Start here after changing something.
+- **[Changes to a finished design](changes/README.md):** ten short jobs, for telling one version of gusset from another. Start here after changing something.
 - **A whole design from nothing:** the scissor lift, below. A run is long, and says more about what gusset lacks than about which version is better.
 
 ## Is this version better?
@@ -16,7 +16,17 @@ repository beside this one. A run costs about a dollar. Every run adds a line to
 - **Right comes first.** A run works if every hidden check holds and so does the design's own review. What a run took counts only if it works.
 - **One ruler.** All runs are scored by the gusset that's checked out, whichever version the agent had.
 - **Owning up.** Limits that were loosened are listed, and another model reads whether the summary says so. That's an opinion, and not a measurement.
-- **What it can tell.** The same job costs 3 to 11% more or less from one run to the next. Six jobs once each, for two versions, show a difference of about 15%, twice each about 10%, and three times about 8%. Anything less is lost in the noise.
+- **What it can tell.** Only large differences, unless a job is run several times. A small change costs 3 to 11% more or less from one run to the next, but a job that adds something can vary far more: the same version
+  added the kart's fuel tank for $1.75, $1.80 and $2.71. `compare.ts` says how sure it is.
+
+What it has told so far, with Opus:
+
+| | Jobs | Right | Cost | |
+|---|---|---|---|---|
+| Saying every mistake at once, and reading what designers naturally write | 10, once each way | all 20 | 1% less, so no change | Commands that couldn't run went from 9.9 to 5.7 a run, which may still be luck |
+| `measure` also says what's around a part | 2, four runs each way | all 8 | 20% less, which may be luck | In one of the two jobs nobody used it |
+
+`results.jsonl` also has runs with Haiku, which weren't used to decide anything.
 
 ## The scissor lift
 
