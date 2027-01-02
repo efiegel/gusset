@@ -1,0 +1,1 @@
+Please add a shelf to my workbench, down by the floor between the legs, for planes and a heavy toolbox. It should hold 150 lb anywhere on it, and lift out without tools. Call it `shelf` (or, if it's in pieces, names that start with shelf).

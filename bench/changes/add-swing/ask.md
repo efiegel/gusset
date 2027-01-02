@@ -1,0 +1,1 @@
+My half-ton jib crane is fixed. I want it to swing by hand, a quarter turn to each side of where it points now, with a full load on, and to stay where it's left. Design the pivot. Everything that it can do now it still has to do. Call the joint `swing`, from -90 to 90 deg with 0 where it points now, and keep `boom` and its frame `hook`.

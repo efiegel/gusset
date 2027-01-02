@@ -1,0 +1,1 @@
+My kart has no fuel tank yet. Please add one that holds 5 liters, where karts have it: on the floor between the driver's legs, under the steering column. It has to be held well enough for a crash at 20 g, come out for filling, and keep clear of the driver, the steering and the pedals. Call it `tank`, and count it full.

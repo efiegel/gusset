@@ -1,0 +1,9 @@
+brief "Takes 1.5 kW from a belt at 1450 rpm and turns a conveyor four times slower, for ten years of one shift"
+
+check gap(gear, housing) > 3 mm "Clear of the oil's sludge and of rough walls"
+check gap(gear, cover) > 3 mm
+check weight(drive_motor) within 10..35 kg "A 1.5 kW motor of this kind is some 15 to 25 kg"
+check gap(drive_motor, housing) > 3 mm through tension
+check gap(drive_motor, cover) > 3 mm through tension
+check gap(drive_motor, "base*") < 1 mm "It stands on it"
+check gap(housing, "base*") < 1 mm

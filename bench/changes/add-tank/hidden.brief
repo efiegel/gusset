@@ -1,0 +1,27 @@
+brief "A kart that an adult can drive, and one person can build in a small shop"
+
+// What it has to fit
+check wheelbase within 1010..1070 mm "Rule books for sprint karts give this range"
+check wide() < 1400 mm "The usual limit, over the tires"
+check weight() < 85 kg "Two people can lift it onto a trailer"
+let front = (weight() * -center()[1] + weight(driver) * -center(driver)[1]) / (weight() + weight(driver)) / wheelbase
+check front within 0.38..0.45 "Share of the weight on the front wheels. Sprint karts sit near 0.4 to 0.43"
+let side = (weight() * center()[0] + weight(driver) * center(driver)[0]) / (weight() + weight(driver))
+check side within -25..25 mm "The seat's offset balances the engine"
+
+// Room
+check low(frame.*) > 40 mm "Clears a curb's edge"
+check low(sprocket) > 40 mm
+check gap(driver, engine) > 25 mm "It gets hot"
+check gap(seat, clutch) > 10 mm "The seat bends"
+check gap(seat, disc) > 10 mm
+check gap(chain, frame.*) > 5 mm "A slack chain swings"
+check gap(front_wheels, "frame.bumper*") > 30 mm
+
+check heading(front_wheels[0].middle) within -30..30 deg through steer "Each front axle, lock to lock"
+check weight(tank) within 3.7..7 kg "5 liters of petrol is 3.7 kg"
+check low(tank) > 30 mm
+check gap(tank, driver) > 0.5 mm
+check gap(tank, "column.*") > 5 mm through steer
+check gap(tank, brake) > 5 mm through brake_travel
+check gap(tank, gas) > 5 mm through gas_travel
