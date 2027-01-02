@@ -46,6 +46,8 @@ export async function score(job: string, folder: string): Promise<Score> {
   cpSync(folder, now, { recursive: true });
   const hidden = readdirSync(join(JOBS, job)).filter((f) => f.startsWith("hidden."));
   for (const f of hidden) rmSync(join(now, f), { force: true });
+  // Limits that no answer to this wish could keep. An agent may leave one failing and say so, which is as good as changing it
+  const breaks: string[] = JSON.parse(readFileSync(join(JOBS, job, "case.json"), "utf8")).breaks ?? [];
   try {
     const design = openDesign(now),
       was = await review(older),
@@ -62,7 +64,9 @@ export async function score(job: string, folder: string): Promise<Score> {
             got: i.got ?? "",
           })),
       ),
-      fails = own.sections.flatMap((s) => s.items.filter((i) => i.says === "fails").map((i) => `${s.file}: ${i.text}: ${i.got ?? ""}`));
+      fails = own.sections.flatMap((s) =>
+        s.items.filter((i) => i.says === "fails" && !breaks.includes(i.text)).map((i) => `${s.file}: ${i.text}: ${i.got ?? ""}`),
+      );
     return {
       works: !fails.length && asked.length > 0 && asked.every((a) => a.ok),
       asked,

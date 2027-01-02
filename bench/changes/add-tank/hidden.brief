@@ -19,7 +19,7 @@ check gap(chain, frame.*) > 5 mm "A slack chain swings"
 check gap(front_wheels, "frame.bumper*") > 30 mm
 
 check heading(front_wheels[0].middle) within -30..30 deg through steer "Each front axle, lock to lock"
-check weight(tank) within 3.7..7 kg "5 liters of petrol is 3.7 kg"
+check weight() > 78 kg "It was 74.9 kg, and 5 liters of petrol is 3.7 kg, in the tank or as a part of its own"
 check low(tank) > 30 mm
 check gap(tank, driver) > 0.5 mm
 check gap(tank, "column.*") > 5 mm through steer

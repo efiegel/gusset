@@ -1,1 +1,1 @@
-{ "start": "examples/reducer", "at": "76ed1de" }
+{ "start": "examples/reducer", "at": "76ed1de", "breaks": ["weight() < 15 kg"] }
