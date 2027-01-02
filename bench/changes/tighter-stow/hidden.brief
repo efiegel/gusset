@@ -1,0 +1,5 @@
+brief "One of four legs that set 16,000 lb down on the Moon: at 10 ft/s, or 7 ft/s with 4 ft/s sideways, on a 12 degree slope"
+
+check distance(piston.ball, body.top, along: z) > 2.99 m "Holds the engine's bell clear of a rock under the craft"
+check right() < 3.255 m when stowed
+check weight() < 200 lb "Apollo's was about 105 lb, with a honeycomb foot. This foot is solid"

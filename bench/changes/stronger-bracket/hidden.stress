@@ -1,0 +1,9 @@
+stress "Hoist pulley bracket"
+
+// Every push on it, so that nothing has to be held still
+case "Pulled hardest, off to the side"
+  load bore.sides: hidden.side toward x, hidden.down down
+  load base.bottom at seats[0] within 0.25 in: hidden.near "The bolt's head"
+  load base.bottom at seats[1] within 0.25 in: hidden.far
+
+check strength() > 3 "It hangs over people's heads"

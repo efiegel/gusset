@@ -1,0 +1,15 @@
+fem "Jib crane"
+idealize column.post, boom.beam as beam
+idealize column.*, boom.* as block
+connect column.* to column.*: welded
+connect boom.* to boom.*: welded
+connect boom.plate to column.head: bolted
+support column.foot at column.anchor_1, column.anchor_2, column.anchor_3, column.anchor_4: pinned "Anchors in the floor"
+case "Lift at the end"
+  load boom.beam at boom.hook: 2330 lb down
+case "Pushed sideways"
+  load boom.beam at boom.hook: 1580 lb down, 150 lb right
+check strength() > 1.67
+check bolts() > 2
+check welds() > 2
+check moves() < boom.long / 150

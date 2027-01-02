@@ -1,0 +1,1 @@
+I use this bracket to hang a pulley and lift 100 lb. I want to lift 150 lb with it, pulled from the side as before and just as safe. It still has to weigh less than half a pound, take the same 2 in pulley, and be cut from 1 in bar.

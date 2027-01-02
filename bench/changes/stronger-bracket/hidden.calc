@@ -1,0 +1,15 @@
+calc "Hoist pulley bracket"
+let load = 150 lb "A kayak and its straps"
+let jerk = guess 1.5..2 "How much a pull by hand snatches it"
+let rope = jerk * load
+
+// The rope goes up, over the pulley and off to a cleat, so the pin carries both ends of it: nearly twice the load
+let lead = 45 deg "The farthest from straight down that the rope is led"
+let down = rope * (1 + cos(lead))
+let side = rope * sin(lead)
+
+body bracket "Cut free at the heads of its two bolts. The one that the rope pulls away from holds more"
+  force pull = [side, 0, -down] at pulley
+  unknown near at seats[0] along x, z
+  unknown far at seats[1] along z
+

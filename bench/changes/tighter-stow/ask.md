@@ -1,0 +1,1 @@
+This is one of the four legs of a lunar lander. We now know how much room there is in the rocket: folded, nothing on the leg may reach farther than 3.25 m from the craft's middle. It has to stand just as tall as before, and land just as hard.

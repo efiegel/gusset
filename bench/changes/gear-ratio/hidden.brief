@@ -1,0 +1,10 @@
+brief "Takes 1.5 kW from a belt at 1450 rpm and turns a conveyor four times slower, for ten years of one shift"
+
+check weight() < 15 kg "One person can lift it"
+check gap(gear, housing) > 3 mm "Clear of the oil's sludge and of rough walls"
+check gap(gear, cover) > 3 mm
+
+// The gear is drawn at its pitch circle or near it, and the shafts' distance gives the pinion
+let bench_gear = deep(gear)
+let bench_apart = distance(housing.fast, housing.slow)
+check bench_gear / (2 * bench_apart - bench_gear) within 4.8..5.25 "Five to one, as it's drawn"
