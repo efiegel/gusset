@@ -3,4 +3,5 @@ brief "Lifts half a ton anywhere within 9 ft of its post"
 check boom.hook[2] > 8 ft through swing "A pallet, slings and a chain hoist fit under it"
 check high() < 10.5 ft "Under the shop's roof beams"
 check weight(boom.*) < 560 lb "The forklift that puts it up"
-check distance(column.face, boom.hook) > 106 in through swing
+// From the middle of the post, as nobody is told to keep the point where the boom bolts on
+check sqrt(boom.hook[0]^2 + boom.hook[1]^2) > 112 in through swing
