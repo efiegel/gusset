@@ -1,14 +1,15 @@
 // The gap between two parts, or one part's faces and frames.
 import { matches } from "../language/names.ts";
+import { around } from "../assembly/around.ts";
 import { near } from "../assembly/clash.ts";
 import { facing } from "../geometry/engine.ts";
 import type { Mesh } from "../geometry/solid.ts";
 import { add, dot } from "../language/shapes.ts";
-import { build, moved, openDesign, readPose, type Body } from "../design.ts";
+import { build, moved, openDesign, readPose, whole, type Body } from "../design.ts";
 import { quit } from "./done.ts";
 import { long, saveJson, split, spot, weight } from "./words.ts";
 
-const USE = `Use: gusset measure FOLDER PART          its size, weight, faces and frames, where it sits
+const USE = `Use: gusset measure FOLDER PART          its size, weight, faces and frames, where it sits, and what's around it
      gusset measure FOLDER PART PART     the gap between them (--pose JOINT=90)
      --json out.json writes either for a script, about every part that the name stands for`;
 
@@ -70,6 +71,41 @@ export default async function run(args: string[]) {
     console.log(
       `${b.name} (${b.file}): ${weight(design, b.grams)}, ${b.material ?? "no material"}, center of mass ${spot(design, moved(b.matrix, b.solid.center))}`,
     );
+    // A welded part moves as one, so what it's welded to isn't in its way
+    const called = whole(b) || b.name,
+      { low, high, ways, grid } = around(
+        built.bodies,
+        built.bodies.filter((x) => (whole(x) || x.name) === called),
+      );
+    if (built.bodies.length > 1) {
+      console.log(
+        `  ${called} fills ${low.map((v, k) => `${"xyz"[k]} ${long(design, v).replace(/ (in|mm)$/, "")} to ${long(design, high[k])}`).join(", ")}. Slid straight, with all else as it is:`,
+      );
+      for (const { axis, sign, meets } of ways) {
+        const by = meets.filter((m) => !m.gap).map((m) => m.name),
+          then = meets.filter((m) => m.gap),
+          few = (l: string[], most: number) =>
+            l.length > most ? `${l.slice(0, most).join(", ")} and ${l.length - most} more` : l.join(", ");
+        console.log(
+          `    ${sign > 0 ? "+" : "-"}${"xyz"[axis]}  ${
+            [
+              ...(by.length ? [`against ${few(by, 4)}`] : []),
+              ...(then.length
+                ? [
+                    `meets ${few(
+                      then.map((m) => `${m.name} after ${long(design, m.gap)}`),
+                      3,
+                    )}`,
+                  ]
+                : []),
+            ].join(". Then ") || "free, all the way out"
+          }`.replace("Then meets", "Then it meets"),
+        );
+      }
+      console.log(
+        `    Seen along lines ${long(design, grid)} apart, so it can miss a graze finer than that. Bolts and screws that only the assembly names aren't counted.`,
+      );
+    }
     for (const f of b.mesh!.faces) {
       const { names, at, way } = placed(b, f);
       console.log(

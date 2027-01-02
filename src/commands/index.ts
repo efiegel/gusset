@@ -18,7 +18,7 @@ Write
 Build and look
   build DESIGN                build it: what's wrong, then size and weight
   render DESIGN out.png       a picture (--turn, --up, --only, --size, --samples 2 for a quick one)
-  measure DESIGN PART [PART]  one part's faces and frames, or the gap between two
+  measure DESIGN PART [PART]  one part's faces and frames, what's around it each way, or the gap between two
   fit DESIGN                  what shares room, and whether the bolts fit: as it stands, or --through JOINT. --against OLDER
 
 Work out
