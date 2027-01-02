@@ -398,21 +398,31 @@ export function place(
       if (size(now) > 1e-3) {
         // Say which end is furthest off, and what was allowed to move
         let from = 0;
-        const off = closing.map(({ l, called, its }) => {
-            const own = now.slice(from, (from += l.does === "any" ? 3 : 6));
+        const off = closing.map(({ l, base, called, on, its }) => {
+            const own = now.slice(from, (from += l.does === "any" ? 3 : 6)),
+              side = l.does === "turns" ? dot(own.slice(0, 3) as Point, inside(at.get(on)!, base).z) : 0;
             return {
               name: called.join(" to "),
               line: l.line,
               placed: again.some((e) => e.l === l) ? ` Another joint places ${its} already.` : "",
               far: size(own.slice(0, 3) as Point),
+              /** How much of that is along the pin. */ side,
+              move: `Move ${called[0]} by [0, 0, ${+(side / mm).toPrecision(4)}] in its own axes`,
               lean: (Math.asin(Math.min(1, size(own.slice(3) as Point) / 100)) * 180) / Math.PI,
             };
           }),
           worst = off.reduce((a, b) => (b.far + b.lean > a.far + a.lean ? b : a)),
-          follow = free.map((l) => l.name ?? "a joint with no name");
+          follow = free.map((l) => l.name ?? "a joint with no name"),
+          // Parts stacked on a pin with a washer or a plate forgotten: no joint could ever close that
+          beside = worst.lean <= 0.1 && Math.abs(worst.side) > 0.99 * worst.far,
+          lean = `${worst.lean.toFixed(1)} deg out of line`,
+          misfit =
+            worst.far < 1e-3
+              ? `meet, but their axes stay ${lean}`
+              : `stays ${+(worst.far / mm).toPrecision(3)} ${source.units} apart${worst.lean > 0.1 ? `, and its axes ${lean}` : ""}${beside ? `, all of it along the pin, where turning can't help. ${worst.move}, and they meet` : ""}`;
         throw new Fault(
           worst.line,
-          `This linkage can't close here: ${worst.name} stays ${+(worst.far / mm).toPrecision(3)} ${source.units} apart${worst.lean > 0.1 ? `, and its axes ${worst.lean.toFixed(1)} deg out of line` : ""}. ${
+          `This linkage can't close here: ${worst.name} ${misfit}. ${
             follow.length ? `Only ${follow.join(", ")} can follow` : "No joint can follow"
           }: the rest stay as they're written. Mark each one that has to give with free: true.${worst.placed}`,
         );

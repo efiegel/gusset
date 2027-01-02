@@ -133,3 +133,17 @@ test("A bolt's length changes nothing about its strength", () => {
   assert.equal(fastener("M8x1")!.pitch, 1);
   assert.equal(fastener("M8x1.25")!.pitch, 1.25);
 });
+test("A linkage whose parts are stacked wrongly on a pin says by how much, and that puts it right", async () => {
+  const link = (shift: string) =>
+    build(
+      fromFiles({
+        "main.asm": asm(`use a = bar\nuse b = bar\nuse c = bar\nuse d = bar\nput a.one on [0, 0, 0]
+joint j1 = revolute(a.two, b.one, at: 80 deg, free: true)\njoint j2 = revolute(b.two, c.one, at: 100 deg, free: true)
+joint j3 = revolute(c.two, d.one, at: 80 deg, free: true)\nclose j4 = revolute(a.one + [0, 0, ${shift}], d.two, free: true)`),
+        "bar.part": part("b = extrude(rect(50, 10) on xy, 5)\nframe one = [-20, 0, 0]\nframe two = [20, 0, 0]"),
+      }),
+    );
+  const [line] = await said(link("-8"));
+  assert.match(line, /stays 8 mm apart, all of it along the pin.*Move a\.one by \[0, 0, 8\] in its own axes/);
+  await link("-8 + 8");
+});
