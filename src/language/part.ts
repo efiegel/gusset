@@ -148,7 +148,9 @@ export function readPart(file: File | string, given: Record<string, number> = {}
     if (!sizes.includes(g)) throw new Fault(1, `This part has no size called ${g}.${like(g, sizes)}`);
   }
   const read = (s: File["statements"][number]) => {
-    if (named(s, scope, part.sizes, given, part.lets)) return;
+    // A frame may go by the name of what it marks. In here that name goes on meaning the other thing, and arm.pin from outside is the frame
+    const shares = s.is === "frame" && scope.lines.has(s.name) && !part.frames[s.name];
+    if (!shares && named(s, scope, part.sizes, given, part.lets)) return;
     if (s.is === "about") {
       const values = Object.fromEntries(Object.entries(s.named).map(([k, v]) => [k, scope.number(v)]));
       if (s.word === "material") Object.assign(part.about, { material: s.text, properties: values });
@@ -158,7 +160,7 @@ export function readPart(file: File | string, given: Record<string, number> = {}
     else if (s.is === "frame") {
       const all = s.values.flatMap((t) => places(t, scope));
       part.frames[s.name] = all;
-      scope.names.set(s.name, all.length > 1 ? all : all[0]);
+      if (!shares) scope.names.set(s.name, all.length > 1 ? all : all[0]);
     } else if (s.is === "note") {
       const made = part.steps.map((p) => p.name);
       if (!made.includes(s.of)) throw new Fault(s.line, `There's no ${s.of} above this line to put a note on.${like(s.of, made)}`);

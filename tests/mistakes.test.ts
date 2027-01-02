@@ -147,3 +147,21 @@ joint j3 = revolute(c.two, d.one, at: 80 deg, free: true)\nclose j4 = revolute(a
   assert.match(line, /stays 8 mm apart, all of it along the pin.*Move a\.one by \[0, 0, 8\] in its own axes/);
   await link("-8 + 8");
 });
+test("A frame can have the name of what it marks", async () => {
+  const body = (more = "") =>
+      part(
+        `size high = 12\nb = extrude(rect(40, 40) on xy, high)\npin = hole(b.top, at: [5, 0], d: 6)\nframe high = [0, 0, high]\nframe pin = axis(pin, b.top)\nframe far = [0, 0, high * 2]${more}`,
+      ),
+    built = await build(
+      fromFiles({ "main.asm": asm("use a = plate\nuse b = plate\nput a.high on [0, 0, 0]\nput b.pin on a.pin"), "plate.part": body() }),
+    );
+  const [a] = built.bodies;
+  assert.deepEqual(a.frames.high[0].at, [0, 0, 12]);
+  assert.deepEqual(a.frames.far[0].at, [0, 0, 24]);
+  assert.deepEqual(
+    a.frames.pin[0].at.map((v) => +v.toFixed(6)),
+    [5, 0, 12],
+  );
+  const [line] = await said(build(fromFiles({ "main.part": body("\nframe pin = [0, 0, 0]") })));
+  assert.match(line, /already something called pin/);
+});

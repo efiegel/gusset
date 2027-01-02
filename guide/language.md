@@ -65,7 +65,7 @@ Each named line adds material or takes it away, in order.
 
 ## Frames
 
-A frame is a point with directions. Parts meet at frames.
+A frame is a point with directions. Parts meet at frames. It can have the name of a size or a solid in its part: `frame pin = axis(pin, body.top)`. In that file `pin` is still the solid, and `arm.pin` elsewhere is the frame.
 
 - `[10, 0, 5]` faces the way the part does. `along x`, `along -z` or `along [0, 1, 1]` points its z that way, and `turned 90 deg` turns it about its z.
 - `axis(bore, arm.top)` is on a hole's axis, where it meets a face. `axis(bolts[2], ...)` is the third hole's.
