@@ -274,7 +274,9 @@ export class Scope {
     if (is(a, "frame") && Array.isArray(b) && t.sign === "+") return { ...a, at: add(a.at, out(a, times(b as Point, this.mm))) };
     if (Array.isArray(a) && Array.isArray(b) && a.length === b.length && "+-".includes(t.sign))
       return add(a as Point, b as Point, t.sign === "+" ? 1 : -1);
-    if (Array.isArray(a) && typeof b === "number" && t.sign === "*") return times(a as Point, b);
+    const point = (v: Value): v is Point => Array.isArray(v) && v.every((n) => typeof n === "number");
+    if (point(a) && typeof b === "number" && "*/".includes(t.sign)) return times(a, t.sign === "*" ? b : 1 / b);
+    if (typeof a === "number" && point(b) && t.sign === "*") return times(b, a);
     if (is(a, "face", "all", "edges") && is(b, "face", "all", "edges") && t.sign === "+")
       return { is: "all", of: [a, b].flatMap((v) => (v.is === "all" ? v.of : [v])) };
     return wrong();

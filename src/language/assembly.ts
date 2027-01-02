@@ -2,6 +2,7 @@
 import { drawn } from "./units.ts";
 import { only } from "./names.ts";
 import { Fault } from "./words.ts";
+import { Mistakes } from "./mistakes.ts";
 import { like, parse, type File, type Statement, type Tree } from "./parse.ts";
 import { Scope, frame, is, kindOf, out, type Frame } from "./evaluate.ts";
 import { named, type Size } from "./part.ts";
@@ -81,8 +82,15 @@ const kindIn = (t: Tree, sizes: Size[]): string | undefined =>
 const JOINTS: Record<string, "turns" | "slides" | "any"> = { revolute: "turns", prismatic: "slides", ball: "any" };
 const LIKE = "joint swing = revolute(post.seat, arm.bore, 0..90 deg, at: 30 deg)";
 
-export function readAssembly(file: File | string, given: Record<string, number> = {}, whys: Record<string, string> = {}): Assembly {
-  if (typeof file === "string") file = parse(file);
+export function readAssembly(
+  file: File | string,
+  given: Record<string, number> = {},
+  whys: Record<string, string> = {},
+  wrongs?: Mistakes,
+): Assembly {
+  if (typeof file === "string") file = parse(file, true);
+  const found = wrongs ?? new Mistakes();
+  found.read(file);
   const scope = new Scope(file.units),
     a: Assembly = {
       kind: "assembly",
@@ -192,8 +200,8 @@ export function readAssembly(file: File | string, given: Record<string, number> 
     return { name: s.name, a: ref(t.given[0]), b: ref(t.given[1]), ...made, why: s.why, line: s.line };
   };
   const poses: Extract<Statement, { is: "pose" }>[] = [];
-  for (const s of file.statements) {
-    if (named(s, scope, a.sizes, given, a.lets)) continue;
+  const read = (s: Statement) => {
+    if (named(s, scope, a.sizes, given, a.lets)) return;
     if (s.is === "use") {
       const { copies, mirror, ...rest } = s.named;
       a.uses.push({
@@ -213,16 +221,17 @@ export function readAssembly(file: File | string, given: Record<string, number> 
       });
     } else if (s.is === "frame") a.frames[s.name] = s.values.flatMap(refs);
     else if (s.is === "put")
-      a.links.push({
-        line: s.line,
-        does: "holds",
-        base: s.onto.flatMap(refs),
-        moving: ref(s.moving),
-        facing: s.facing,
-        at: 0,
-        free: false,
-        closes: false,
-      });
+      for (const m of s.moving)
+        a.links.push({
+          line: s.line,
+          does: "holds",
+          base: s.onto.flatMap(refs),
+          moving: ref(m),
+          facing: s.facing,
+          at: 0,
+          free: false,
+          closes: false,
+        });
     else if (s.is === "joint") {
       const t = s.value,
         does = t.is === "call" && t.of.is === "name" ? JOINTS[t.of.value] : undefined;
@@ -248,7 +257,10 @@ export function readAssembly(file: File | string, given: Record<string, number> 
         free: does === "any" || !!scope.number(t.named.free, 0),
         closes: s.closes,
       });
-    } else if (s.is === "overlap") a.overlaps.push({ a: s.a, b: s.b, why: s.why, line: s.line, moving: s.moving });
+    } else if (s.is === "overlap")
+      s.parts.forEach((p, i) => {
+        for (const b of s.parts.slice(i + 1)) a.overlaps.push({ a: p, b, why: s.why, line: s.line, moving: s.moving });
+      });
     else if (s.is === "bolt") {
       if (s.tight && scope.kind(s.tight, true) !== "torque")
         wrong(s.tight, `How tight goes with a unit of torque: bolt ${s.name} = "${s.size}" at ... tight 15 ft lb`);
@@ -268,9 +280,10 @@ export function readAssembly(file: File | string, given: Record<string, number> 
         s.line,
         `"${s.is === "about" ? s.word : s.is === "make" ? s.name + " =" : s.is}" belongs in a part, and this is an assembly.`,
       );
-  }
+  };
+  for (const s of file.statements) found.line(s, () => read(s));
   // A pose may be written above the joints that it sets
-  for (const s of poses) {
+  const posed = (s: (typeof poses)[number]) => {
     a.poses[s.name] = Object.fromEntries(
       Object.entries(s.named).map(([k, v]) => {
         if (k.includes(".")) {
@@ -291,7 +304,9 @@ export function readAssembly(file: File | string, given: Record<string, number> 
         return [k, scope.number(v) * (j.does === "slides" ? mm : 1)];
       }),
     );
-  }
+  };
+  for (const s of poses) found.line(s, () => posed(s));
+  if (!wrongs) found.end();
   return a;
 }
 export type { Point };

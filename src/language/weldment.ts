@@ -21,7 +21,7 @@ export type Weldment = {
 };
 
 export function readWeldment(file: File | string, given: Record<string, number> = {}): Weldment {
-  if (typeof file === "string") file = parse(file);
+  if (typeof file === "string") file = parse(file, true);
   const whole = readPart(file, given),
     pieces: (Piece & { solid: Solid; across?: Point; shift?: Point })[] = [],
     /** The piece that each line works on. */ owner = new Map<string, Piece>(),

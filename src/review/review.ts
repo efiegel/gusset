@@ -3,7 +3,7 @@ import { matches } from "../language/names.ts";
 import { boltsOf, empties, troubles } from "../assembly/bolts.ts";
 import { adrift, clashes, loose } from "../assembly/clash.ts";
 import { spot } from "../commands/words.ts";
-import { faultIn } from "../language/words.ts";
+import { allOf, faultIn } from "../language/words.ts";
 import { build, openDesign, sizes, type Built, type Design } from "../design.ts";
 import { inner } from "../files.ts";
 import { calc, calcs } from "../calc/calc.ts";
@@ -55,7 +55,7 @@ export async function review(design: Design, files = (_: string) => true): Promi
     try {
       items = await work();
     } catch (e) {
-      items = [{ says: "fails", text: UNRUN, got: faultIn(file, e).message }];
+      items = allOf(faultIn(file, e)).map((got) => ({ says: "fails", text: UNRUN, got }));
     }
     sections.push({ title, file, items });
   };

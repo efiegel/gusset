@@ -25,6 +25,7 @@ const UNITS: Record<string, [Dim, number]> = {
   in: [LENGTH, IN],
   inch: [LENGTH, IN],
   ft: [LENGTH, 12 * IN],
+  ml: [[3, 0, 0, 0], 1e-6],
   g: [MASS, 1e-3],
   kg: [MASS, 1],
   t: [MASS, 1e3],
@@ -38,6 +39,8 @@ const UNITS: Record<string, [Dim, number]> = {
   MN: [FORCE, 1e6],
   lb: [FORCE, LB],
   lbf: [FORCE, LB],
+  gf: [FORCE, 9.80665e-3],
+  kgf: [FORCE, 9.80665],
   kip: [FORCE, 1e3 * LB],
   Pa: [STRESS, 1],
   kPa: [STRESS, 1e3],
@@ -121,7 +124,11 @@ export function show(q: Quantity, as?: string, inches = false, line = 0, digits 
   const u = as ?? USUAL.find(([d]) => alike(d, q.dim))?.[inches ? 2 : 1] ?? "",
     one = unit(u, line);
   if (!alike(one.dim, q.dim)) {
-    if (as !== undefined) throw new Fault(line, `This is ${kind(q.dim)}, so it can't be written in ${as || "a plain number"}.`);
+    if (as !== undefined)
+      throw new Fault(
+        line,
+        `This is ${kind(q.dim)}, so it can't be written in ${as || "a plain number"}.${alike(q.dim, FORCE) && alike(one.dim, MASS) ? " weight() is a force. For kg, write mass()." : ""}`,
+      );
     return `${+q.n.toPrecision(4)} ${kind(q.dim).slice(3)}`;
   }
   const v = q.n / one.n;
@@ -132,7 +139,7 @@ export type Kind = "length" | "angle" | "mass" | "density" | "stress" | "force" 
 /** What a unit is in a drawing's own numbers: mm, degrees, g, g/mm3, MPa, N, N/mm and N s/mm. Beside a part, a pound is how heavy it is. */
 export function drawn(text: string, line = 0): [Kind, number] {
   const { n, dim } = unit(text, line),
-    heavy = /^(?:lb|lbf|kip)\b/.test(text) ? 1 / 9.80665 : 0,
+    heavy = /^(?:lb|lbf|kip|gf|kgf)\b/.test(text) ? 1 / 9.80665 : 0,
     found = (
       [
         [LENGTH, "length", 1e3],

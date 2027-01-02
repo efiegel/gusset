@@ -4,6 +4,7 @@ import { build, openDesign, readPose } from "../design.ts";
 import { calc, calcs } from "../calc/calc.ts";
 import { quit } from "./done.ts";
 import { saveJson, split } from "./words.ts";
+import { Mistakes } from "../language/mistakes.ts";
 import type { Value } from "../calc/sums.ts";
 
 /** An amount in m, kg, s, N and Pa, or both ends of one that hangs on a guess. */
@@ -21,9 +22,11 @@ export default async function run(args: string[]) {
     built = design && (await build(design, { pose: readPose(design, opt.pose) }));
   let bad = 0;
   const found: object[] = [];
+  const wrongs = new Mistakes();
   for (const name of names) {
-    const s = await calc(folder, name, built),
-      wide = Math.min(24, Math.max(0, ...s.rows.map((r) => (r.is === "sum" ? r.name.length : 0)))),
+    const s = await calc(folder, name, built).catch((e) => wrongs.add(e));
+    if (!s) continue;
+    const wide = Math.min(24, Math.max(0, ...s.rows.map((r) => (r.is === "sum" ? r.name.length : 0)))),
       why = (text: string) => (text ? `   "${text}"` : "");
     console.log(`${s.title} (${name}.calc)`);
     for (const r of s.rows)
@@ -54,6 +57,7 @@ export default async function run(args: string[]) {
       open: s.open,
     });
   }
+  wrongs.end();
   if (opt.json) saveJson(opt.json, basename(resolve(folder)), !bad, { sheets: found });
   return bad ? 2 : 0;
 }

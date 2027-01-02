@@ -1,5 +1,6 @@
 // A part file to a recipe: the steps that make its solid, its sizes, and its frames. No engine here.
 import { Fault } from "./words.ts";
+import { Mistakes } from "./mistakes.ts";
 import { like, parse, type File, type Tree } from "./parse.ts";
 import {
   CALLS,
@@ -128,7 +129,8 @@ export function named(
 }
 
 export function readPart(file: File | string, given: Record<string, number> = {}): Part {
-  if (typeof file === "string") file = parse(file);
+  if (typeof file === "string") file = parse(file, true);
+  const found = new Mistakes(file);
   const scope = new Scope(file.units),
     part: Part = {
       kind: "part",
@@ -145,8 +147,8 @@ export function readPart(file: File | string, given: Record<string, number> = {}
     const sizes = file.statements.flatMap((s) => (s.is === "size" ? [s.name] : []));
     if (!sizes.includes(g)) throw new Fault(1, `This part has no size called ${g}.${like(g, sizes)}`);
   }
-  for (const s of file.statements) {
-    if (named(s, scope, part.sizes, given, part.lets)) continue;
+  const read = (s: File["statements"][number]) => {
+    if (named(s, scope, part.sizes, given, part.lets)) return;
     if (s.is === "about") {
       const values = Object.fromEntries(Object.entries(s.named).map(([k, v]) => [k, scope.number(v)]));
       if (s.word === "material") Object.assign(part.about, { material: s.text, properties: values });
@@ -165,7 +167,9 @@ export function readPart(file: File | string, given: Record<string, number> = {}
       part.steps.push({ name: s.name, line: s.line, ...step(s.value, scope) });
       scope.names.set(s.name, { is: "feature", name: s.name });
     } else throw new Fault(s.line, `"${s.is}" belongs in an assembly, and this is a part.`);
-  }
+  };
+  for (const s of file.statements) found.line(s, () => read(s));
+  found.end();
   return part;
 }
 

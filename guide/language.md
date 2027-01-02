@@ -130,6 +130,6 @@ A `pose` is a position with a name, for `--pose parked`, a brief, or a structura
 - `bolt rim = "M6 8.8" at cover.bolts "Why this size"` puts a bolt in every hole of that frame, from the head's side. It's for what has a thread or a shank and goes through the parts, a pivot's pin included. Lengths, nuts and torques follow, the pictures and the 3D page show them, and `fit` says if one is loose, too near an edge
   or short of thread. `tight 15 ft lb` after its places sets the torque. `buy 2 "Oil seal 25 x 40 x 7"` lists anything else that has no shape here.
 - `spring` pushes its two frames apart, by its `rate` and how much shorter it is than `free`. A gas strut has `push: 60 N, rise: 1.3, free: 350 mm, shortest: 230 mm` instead: its push fully out, and how much harder it is fully in. `damper: 2 N s/mm` is for `landing()` in a calc sheet. It's never drawn, but it's in `parts`, `fit` and every structural model.
-- `overlap rods, studs "Screwed in"` says that two parts share room on purpose, so `fit` and the review pass it.
+- `overlap rods, studs "Screwed in"` says that parts share room on purpose, so `fit` and the review pass it. Name as many as do.
 - `overlap lock_pins, platform when moving "They hold it up"` is for a lock or an end stop: the two are meant to meet when something moves, and still can't share room as it's drawn.
 - `arm.tip` is a part's frame. In an assembly inside another, it's `gate.arm.tip`.

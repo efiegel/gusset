@@ -8,7 +8,7 @@ import type { Made } from "../fem/joints.ts";
 import type { Part, Ready } from "../fem/model.ts";
 import type { Foot, JointFares } from "../fem/results.ts";
 import type { Point } from "../language/shapes.ts";
-import { faultIn } from "../language/words.ts";
+import { allOf, faultIn } from "../language/words.ts";
 import { saveJson } from "./words.ts";
 import { about, solids } from "../fem/solid.ts";
 import { holding, type Case } from "../fem/loads.ts";
@@ -716,7 +716,7 @@ See gusset guide fem.`;
       if (first) await save(first, first.runs[0].result.model.ready, units(first.model));
     } catch (e) {
       if (e instanceof Done) throw e;
-      console.log(`ERROR ${faultIn(`${n}.fem`, e).message}`);
+      for (const l of allOf(faultIn(`${n}.fem`, e))) console.log(`ERROR ${l}`);
       if (process.env.FEM_TRACE) console.log((e as Error).stack);
       code = 2;
     }

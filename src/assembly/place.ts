@@ -3,6 +3,7 @@ import { cross, dot, add, size, times, type Point } from "../language/shapes.ts"
 import { parse, type File } from "../language/parse.ts";
 import { only } from "../language/names.ts";
 import { drawn } from "../language/units.ts";
+import { Mistakes } from "../language/mistakes.ts";
 import { Fault, within } from "../language/words.ts";
 import { readAssembly, type BoltAt, type Buy, type Link, type Overlap, type Ref, type Spring } from "../language/assembly.ts";
 import { readPart, type Part, type Size } from "../language/part.ts";
@@ -98,9 +99,11 @@ export function place(
   main: string,
   find: Find,
   pose: Record<string, number> = {},
+  // Makes a part's solid, so that a shape the engine can't make is found with the other mistakes
+  make: (part: Part) => void = () => {},
 ): { parts: Placed[]; joints: Joint[]; pivots: Pivot[]; buys: Buy[]; bolts: BoltAt[]; springs: Sprung[]; overlaps: Overlap[] } {
   const parsed = new Map<string, File>(),
-    text = (name: string) => parsed.get(name) ?? parsed.set(name, parse(files[name])).get(name)!;
+    text = (name: string) => parsed.get(name) ?? parsed.set(name, parse(files[name], true)).get(name)!;
   /** Copies with the same sizes are read once. */
   const alike = new Map<string, Built>();
   const one = (name: string, given: Record<string, number>, whys: Record<string, string>, at: Record<string, number>): Built =>
@@ -137,21 +140,24 @@ export function place(
             ...(mirror && { mirror }),
             piece: { name: n, by },
           });
+        for (const { part } of w.pieces) make(part);
         alike.set(key, made);
         return made;
       }
-      const part = because(readPart(file, given), whys),
-        frames = new Map(Object.keys(part.frames).map((k) => [k, find(part, k)]));
+      const part = because(readPart(file, given), whys);
+      make(part);
+      const frames = new Map(Object.keys(part.frames).map((k) => [k, find(part, k)]));
       const made: Built = { ...empty(), parts: [{ name: "", file: name, part, at: START }], frames };
       alike.set(key, made);
       return made;
     });
   const whole = (name: string, given: Record<string, number>, whys: Record<string, string>, pose: Record<string, number>): Built => {
     const source = text(name),
-      a = because(readAssembly(source, given, whys), whys),
+      wrongs = new Mistakes(),
+      a = because(readAssembly(source, given, whys, wrongs), whys),
       mm = drawn(source.units)[1],
       built = new Map<string, Built>();
-    for (const u of a.uses) {
+    const use = (u: (typeof a.uses)[number]) => {
       const file = ["part", "weld", "asm"].map((k) => `${u.file}.${k}`).find((f) => f in files);
       if (!file) throw new Fault(u.line, `There's no file called ${u.file}.part, ${u.file}.weld or ${u.file}.asm.`);
       // What a size is given is a plain number here. Only the other file knows whether it's a length, to turn into mm.
@@ -199,12 +205,8 @@ export function place(
             : b,
         );
       }
-    }
-    for (const k of Object.keys(pose))
-      if (k.includes(".") && ![...built].some(([n, b]) => b.joints.some((j) => `${n}.${j.name}` === k)))
-        throw Error(
-          `There's no joint called ${k}. Joints: ${[...a.links.flatMap((l) => l.name ?? []), ...[...built].flatMap(([n, b]) => b.joints.map((j) => `${n}.${j.name}`))].join(", ") || "none"}.`,
-        );
+    };
+    for (const u of a.uses) wrongs.try(() => use(u), [u.name]);
     /** Every place that a name means, in order: each part's own, part by part. */
     const placesOf = (r: Ref, line: number): Spot[] => {
       if (!r.part) return [{ top: "", part: "", f: r.moved }];
@@ -253,8 +255,21 @@ export function place(
       if (b.length === 1) return a.map((s) => [s, b[0]]);
       throw new Fault(line, `These don't pair up: ${said(one)} is ${count(a)}, and ${said(two)} is ${count(b)}.`);
     };
+    const pairs = new Map<Link, [Spot, Spot][]>();
+    for (const l of a.links)
+      wrongs.try(
+        () => pairs.set(l, paired(l.base, [l.moving], l.line, l.does === "holds")),
+        [],
+        [...l.base, l.moving].map((r) => r.part),
+      );
+    wrongs.end();
+    for (const k of Object.keys(pose))
+      if (k.includes(".") && ![...built].some(([n, b]) => b.joints.some((j) => `${n}.${j.name}` === k)))
+        throw Error(
+          `There's no joint called ${k}. Joints: ${[...a.links.flatMap((l) => l.name ?? []), ...[...built].flatMap(([n, b]) => b.joints.map((j) => `${n}.${j.name}`))].join(", ") || "none"}.`,
+        );
     const ends = a.links.flatMap((l) =>
-        paired(l.base, [l.moving], l.line, l.does === "holds").map(([base, moving], i, all) => ({
+        pairs.get(l)!.map(([base, moving], i, all) => ({
           l: all.length > 1 && l.name ? { ...l, name: `${l.name}[${i}]` } : { ...l },
           base: base.f,
           moving: moving.f,

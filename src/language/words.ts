@@ -6,6 +6,7 @@ import { phrase } from "./units.ts";
 export class Fault extends Error {
   line: number;
   file?: string;
+  /** What else is wrong, if more was found at once. */ more: Fault[] = [];
   constructor(line: number, message: string, file?: string) {
     super(file ? `In ${file}${line ? `, line ${line}` : ""}: ${message}` : message);
     this.line = line;
@@ -23,9 +24,18 @@ export function within<T>(file: string, work: () => T): T {
 }
 /** A mistake that knows its file. The first file named is the one it's in. */
 export const faultIn = (file: string, e: unknown): Error =>
-  e instanceof Fault && !e.file ? new Fault(e.line, e.message, file) : isOurs(e) ? new Fault(0, told(e), file) : (e as Error);
+  e instanceof Fault
+    ? Object.assign(e.file ? e : new Fault(e.line, e.message, file), { more: e.more.map((f) => faultIn(file, f)) })
+    : isOurs(e)
+      ? new Fault(0, told(e), file)
+      : (e as Error);
 /** Whether gusset itself broke, and not something in the design. */
 const isOurs = (e: unknown): e is Error => e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError;
+/** Everything that went wrong, one line for each. */
+export function allOf(e: unknown, most = 12): string[] {
+  const list = [told(e), ...(e instanceof Fault ? e.more.map((f) => f.message) : [])];
+  return list.length > most ? [...list.slice(0, most), `There are ${list.length - most} more like these.`] : list;
+}
 /** What went wrong, in words for whoever ran it. */
 export const told = (e: unknown) =>
   isOurs(e)

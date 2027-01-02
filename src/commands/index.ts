@@ -4,7 +4,7 @@ import { basename, dirname } from "node:path";
 import { like } from "../language/parse.ts";
 import { altered, knob, typed } from "../altered.ts";
 import { openDesign } from "../design.ts";
-import { Fault, told } from "../language/words.ts";
+import { Fault, allOf } from "../language/words.ts";
 import { Done } from "./done.ts";
 
 const HELP = `gusset VERB DESIGN ...    A design is a folder of text files, or one assembly in it, by itself: mill/head.asm
@@ -107,7 +107,7 @@ async function one([verb = "help", ...rest]: string[]): Promise<[code: number, e
     return [(await command(rest)) ?? 0];
   } catch (e) {
     if (e instanceof Done) return [e.code];
-    console.log(`ERROR ${told(e)}`);
+    for (const l of allOf(e)) console.log(`ERROR ${l}`);
     if (!(e instanceof Fault) && process.env.GUSSET_TRACE) console.log((e as Error).stack);
     return [1, (e as Error).message];
   }

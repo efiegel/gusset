@@ -4,7 +4,7 @@ import { nameOf, reach } from "../geometry/pick.ts";
 import { ready, solids, solve, type Ready, type Result } from "../fem/solid.ts";
 import { writeFileSync } from "node:fs";
 import { quit } from "./done.ts";
-import { faultIn } from "../language/words.ts";
+import { allOf, faultIn } from "../language/words.ts";
 import { long, split, spot } from "./words.ts";
 
 const USE = `Use: gusset stress DESIGN [NAME]      solve NAME.stress, or every one there is, and judge the checks
@@ -45,7 +45,7 @@ export default async function run(args: string[]) {
         console.log(`Wrote ${opt.picture}`);
       }
     } catch (e) {
-      console.log(`ERROR ${faultIn(`${name}.stress`, e).message}`);
+      for (const l of allOf(faultIn(`${name}.stress`, e))) console.log(`ERROR ${l}`);
       code = 1;
     }
   }

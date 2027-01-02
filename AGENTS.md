@@ -12,7 +12,7 @@ If `gusset` isn't found, run `npm install && npm link` in this folder, once. (`n
   it, and only `geometry` and `assembly/clash.ts` talk to OpenCascade.
 - **What others may rely on** is the commands, their exit codes, the kinds of file and the `--json` files. Anything in `src/` can change, so nobody outside should import it.
 - **Commands hold no engineering.** They read words, call a function and print. A command ends by returning 0 (fine) or 2 (something fails), or by `quit()` (couldn't run).
-- **A mistake in someone's design is a `Fault`** with its line, what's wrong, and what was probably meant.
+- **A mistake in someone's design is a `Fault`** with its line, what's wrong, and what was probably meant. `Mistakes` tries every line, so that all of them are said at once: each one that isn't costs its designer another run.
 - **Add only what a real design needed.** A new word goes in the guide for its kind of file, and stays short. The tests run the guides' examples.
 - **A formula goes in `handbook/`, not in the code,** unless it needs the geometry. And only once more than one design has needed it: until then it lives in the design's own folder.
 - **Keep it quick.** A build that's been done before takes milliseconds: shapes, meshes, clashes and gaps are cached by what made them (`src/cache.ts`). If you change how

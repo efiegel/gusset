@@ -1,5 +1,6 @@
 // Turns a structural model's text and the real design into numbers for a solver, a step at a time: what each part stands for, where they're joined, held and
 // loaded (places.ts, joints.ts, loads.ts), the nodes and pieces between those places (pieces.ts), and then how stiff the joints are and what each node carries.
+import { Mistakes } from "../language/mistakes.ts";
 import { matches, only } from "../language/names.ts";
 import { build, lets, moved, sizes, type Body, type Design } from "../design.ts";
 import { boxed, middle, stock } from "../geometry/stock.ts";
@@ -214,7 +215,7 @@ function wrinkles(b: Body, { E, strength, wood }: Material): [number, number] {
  * What each part stands for, as the model's text says: fills `parts` with a beam, a plate or a block for each, and gives the names that are `ignored` and the springs
  * that are left out.
  */
-function idealize(found: Found, spec: Spec, find: Places["find"], parts: Parts, { notes, warnings }: Log) {
+function idealize(found: Found, spec: Spec, find: Places["find"], parts: Parts, { notes, warnings }: Log, wrongs: Mistakes) {
   const { up, bodies } = found,
     names = [...bodies.keys()];
   const known: Record<string, Material> = {};
@@ -291,82 +292,84 @@ function idealize(found: Found, spec: Spec, find: Places["find"], parts: Parts, 
         if (!was || close > was.close) said.set(n, { idea, close });
       }
   for (const [n, { idea }] of said) if (!idea.kind) ignored.add(n);
-  for (const idea of spec.ideas)
-    for (const n of [...said.keys()].filter((n) => said.get(n)!.idea === idea)) {
-      const b = bodies.get(n)!;
-      if (!b.mesh) throw new Fault(idea.line, `${n} has no solid shape.`);
-      const real = found.real(n),
-        // What's left of its strength: every allowance for the whole design, for its material in quotes, or for the part by name
-        made = material(b, idea.kind),
-        cuts = spec.allowance.list.filter(
-          ({ of }) => !of || of.some((w) => (w.startsWith('"') ? w === `"${made.name}"` : find(w, 0).includes(n))),
-        ),
-        its = {
-          name: n,
-          body: b,
-          real,
-          material: made,
-          grams: b.grams ?? 0,
-          line: idea.line,
-          links: 0,
-          keep: cuts.reduce((v, c) => v * c.share, 1),
-          cuts: cuts.map((c) => c.note),
-          ids: [],
-          node: () => 0,
-        };
-      for (const c of cuts) c.used = true;
-      let p: Part;
-      if (idea.kind === "beam") {
-        const line = found.line(n),
-          // Its usual section: the middle one, unless a hole is just there, as in a scissor's arm
-          f = [0.35, 0.42, 0.5, 0.58, 0.65].map((v) => sized(line.section(line.long * v)!)).sort((a, b) => a.A - b.A)[2],
-          walls = wrinkles(b, made),
-          slender = line.long / f.deep;
-        p = {
-          ...its,
-          kind: "beam",
-          beam: line,
-          pieces: idea.pieces,
-          from: 0,
-          to: line.long,
-          filled: [],
-          match: found.share(n),
-          size: extent(line.section(line.long / 2)) || [f.deep, f.wide],
-          area: f.A,
-          slender,
-          walls,
-          slots: [],
-          stops: [],
-        };
-        if (walls[0] < 0.99)
-          notes.push(
-            `${n}'s walls are thin enough to wrinkle before they yield, so only ${Math.round(100 * walls[0])}% of the wall counts where it's squeezed evenly.`,
-          );
-        if (slender < 4)
-          warnings.push(`${n} is only ${slender.toFixed(1)} times as long as it's deep, so a beam is a rough stand-in for it.`);
-      } else if (idea.kind === "block") {
-        // one rigid lump: a single point, with every joint on an arm from it
-        const size = Math.cbrt(real.volume);
-        p = { ...its, kind: "block", match: 1, plate: { nodes: [real.center], quads: [], size, typical: size, W: up } };
-      } else {
-        const sheet = found.sheet(n, idea.size),
-          long = "xyz"[sheet.b],
-          short = "xyz"[sheet.a];
-        p = { ...its, kind: "plate", grain: idea.grain, idea, plate: sheet, match: sheet.volume / real.volume };
-        if (idea.grain && ![long, short].includes(idea.grain))
-          throw new Fault(idea.line, `${n} is thinnest along ${idea.grain}, so its grain runs along ${short} or ${long}.`);
-        if (made.wood && !made.sheet && !idea.grain)
-          throw new Fault(
-            idea.line,
-            `Say which way ${n}'s grain runs, as in: idealize ${n} as plate (grain: ${short}). Wood is much softer and weaker across it.`,
-          );
-      }
-      if (Math.abs(p.match - 1) > 0.1)
-        warnings.push(
-          `${n}'s ${p.kind} has ${Math.round(p.match * 100)}% of the real part's volume, so it may not be a fair stand-in. Look at its shape.`,
+  const stand = (idea: Idea, n: string) => {
+    const b = bodies.get(n)!;
+    if (!b.mesh) throw new Fault(idea.line, `${n} has no solid shape.`);
+    const real = found.real(n),
+      // What's left of its strength: every allowance for the whole design, for its material in quotes, or for the part by name
+      made = material(b, idea.kind),
+      cuts = spec.allowance.list.filter(
+        ({ of }) => !of || of.some((w) => (w.startsWith('"') ? w === `"${made.name}"` : find(w, 0).includes(n))),
+      ),
+      its = {
+        name: n,
+        body: b,
+        real,
+        material: made,
+        grams: b.grams ?? 0,
+        line: idea.line,
+        links: 0,
+        keep: cuts.reduce((v, c) => v * c.share, 1),
+        cuts: cuts.map((c) => c.note),
+        ids: [],
+        node: () => 0,
+      };
+    for (const c of cuts) c.used = true;
+    let p: Part;
+    if (idea.kind === "beam") {
+      const line = found.line(n),
+        // Its usual section: the middle one, unless a hole is just there, as in a scissor's arm
+        f = [0.35, 0.42, 0.5, 0.58, 0.65].map((v) => sized(line.section(line.long * v)!)).sort((a, b) => a.A - b.A)[2],
+        walls = wrinkles(b, made),
+        slender = line.long / f.deep;
+      p = {
+        ...its,
+        kind: "beam",
+        beam: line,
+        pieces: idea.pieces,
+        from: 0,
+        to: line.long,
+        filled: [],
+        match: found.share(n),
+        size: extent(line.section(line.long / 2)) || [f.deep, f.wide],
+        area: f.A,
+        slender,
+        walls,
+        slots: [],
+        stops: [],
+      };
+      if (walls[0] < 0.99)
+        notes.push(
+          `${n}'s walls are thin enough to wrinkle before they yield, so only ${Math.round(100 * walls[0])}% of the wall counts where it's squeezed evenly.`,
         );
-      parts.set(n, p);
+      if (slender < 4)
+        warnings.push(`${n} is only ${slender.toFixed(1)} times as long as it's deep, so a beam is a rough stand-in for it.`);
+    } else if (idea.kind === "block") {
+      // one rigid lump: a single point, with every joint on an arm from it
+      const size = Math.cbrt(real.volume);
+      p = { ...its, kind: "block", match: 1, plate: { nodes: [real.center], quads: [], size, typical: size, W: up } };
+    } else {
+      const sheet = found.sheet(n, idea.size),
+        long = "xyz"[sheet.b],
+        short = "xyz"[sheet.a];
+      p = { ...its, kind: "plate", grain: idea.grain, idea, plate: sheet, match: sheet.volume / real.volume };
+      if (idea.grain && ![long, short].includes(idea.grain))
+        throw new Fault(idea.line, `${n} is thinnest along ${idea.grain}, so its grain runs along ${short} or ${long}.`);
+      if (made.wood && !made.sheet && !idea.grain)
+        throw new Fault(
+          idea.line,
+          `Say which way ${n}'s grain runs, as in: idealize ${n} as plate (grain: ${short}). Wood is much softer and weaker across it.`,
+        );
     }
+    if (Math.abs(p.match - 1) > 0.1)
+      warnings.push(
+        `${n}'s ${p.kind} has ${Math.round(p.match * 100)}% of the real part's volume, so it may not be a fair stand-in. Look at its shape.`,
+      );
+    parts.set(n, p);
+  };
+  const { count } = wrongs;
+  for (const idea of spec.ideas) for (const [n, { idea: its }] of said) if (its === idea) wrongs.try(() => stand(idea, n));
+  if (wrongs.count > count) return { ignored, slack };
   for (const n of names) if (!parts.has(n) && bodies.get(n)!.part.about.stands !== undefined) ignored.add(n);
   const forgotten = names.filter((n) => !parts.has(n) && !ignored.has(n));
   if (forgotten.length)
@@ -379,7 +382,8 @@ function idealize(found: Found, spec: Spec, find: Places["find"], parts: Parts, 
 /** Turns a structural model's file into numbers, with `sums` for its values. Returns { spec, parts, joints, nodes, beams, plates, cases, ... }. */
 export function prepare(found: Found, source: Source, sums: Sums, params: (Param & { value: string })[]) {
   const { design, settings, up, bodies } = found,
-    spec = { ...read(source.file, sums, source, design.inches), params },
+    wrongs = new Mistakes(),
+    spec = { ...read(source.file, sums, source, design.inches, wrongs), params },
     names = [...bodies.keys()],
     parts: Parts = new Map(),
     log: Log = {
@@ -395,8 +399,19 @@ export function prepare(found: Found, source: Source, sums: Sums, params: (Param
     if (names.some((w) => w.replace(/\[\d+\]$/, "") === n))
       throw new Fault(line, `${n} is a part here, so it can't be the name of a value too. Call it something else, such as ${n}_load.`);
 
-  const { ignored, slack } = idealize(found, spec, find, parts, log);
+  const { count } = wrongs;
+  let sorted: ReturnType<typeof idealize> | undefined;
+  wrongs.try(() => (sorted = idealize(found, spec, find, parts, log, wrongs)));
   const connects = [...spec.connects, ...spec.cases.flatMap((c, k) => c.connects.map((o) => Object.assign(o, { on: k })))];
+  // Every line's names and points are looked up before anything is laid out, so that all that's wrong is said at once
+  if (wrongs.count === count)
+    for (const c of [...connects, ...spec.supports, ...spec.cases.flatMap((c) => [...c.supports, ...c.loads])])
+      wrongs.try(() => {
+        for (const n of "a" in c ? [...c.a, ...c.b] : c.parts) find(n, c.line);
+        for (const w of ("places" in c ? c.places : "place" in c ? [c.place] : undefined) ?? []) if (w && !w.side) point(w, c.line);
+      });
+  wrongs.end();
+  const { ignored, slack } = sorted!;
   const lost = [...ignored].reduce((s, n) => s + (bodies.get(n)!.part.about.stands === undefined ? bodies.get(n)!.grams : 0), 0);
   // Lay each plate's grid out again, now that it's known where things join, hold and load it.
   for (const p of parts.values())

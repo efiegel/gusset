@@ -8,6 +8,7 @@ import { build, openDesign, readPose, travel, type Body, type Built } from "../d
 import { ENTRIES } from "../assembly/place.ts";
 import { like, parse, trees, type File, type Statement, type Tree } from "../language/parse.ts";
 import { add, cross, dot, size, unit as way, type Point } from "../language/shapes.ts";
+import { Mistakes, besides } from "../language/mistakes.ts";
 import { Fault, within } from "../language/words.ts";
 import { cut as slice, solid } from "../fem/measure.ts";
 import { answers, type Answer } from "../fem/answers.ts";
@@ -99,33 +100,35 @@ export async function open(
   kind = "calc",
   text = read(folder, `${name}.${kind}`),
 ): Promise<Book> {
-  const file = parse(text);
+  const file = parse(text, true);
   if (file.kind !== kind) throw new Fault(1, `Start with: ${kind} "${kind === "calc" ? "What it works out" : "What it has to do"}"`);
-  if (!built && (entryOf(folder) || ENTRIES.some((f) => existsSync(fileOf(folder, f))))) built = await build(openDesign(folder));
-  const inches = file.says ? file.units === "in" : !!built?.inches,
-    rules = handbook(folder),
-    on = built && (await measures(built)),
-    studies = !bare && calls(file).has("solved") && built ? await solved(folder) : undefined,
-    tested = !bare && built ? await peaks(folder, file, built) : undefined;
-  const rides = built ? await ridden(folder, file) : new Map<string, Motion>(),
-    scenes = bare ? new Map() : await posed(folder, file),
-    others = await sheets(folder, file, built, kind === "calc" ? [...from, name] : [], bare),
-    at = (end: (guess: string) => End | undefined, note?: (p: Param) => void) => {
-      const sums = new Sums(rules, others.at(end));
-      const counts = file.says ? file.units : built?.units;
-      sums.bare = counts ? unit(counts, 0).n : undefined;
-      return worked(file, folder, name, sums, built, on, bare ? "later" : studies, tested, inches, scenes, rides, (p) => {
-        note?.(p);
-        return end(p.name);
-      });
-    };
-  const own: Param[] = [];
-  at(
-    () => "low",
-    // Checks in other poses work the sheet out again, and meet the same guesses
-    (p) => own.some((o) => o.name === p.name) || own.push(p),
-  );
-  return { guesses: [...own, ...others.guesses], at, inches };
+  return besides(file, async () => {
+    if (!built && (entryOf(folder) || ENTRIES.some((f) => existsSync(fileOf(folder, f))))) built = await build(openDesign(folder));
+    const inches = file.says ? file.units === "in" : !!built?.inches,
+      rules = handbook(folder),
+      on = built && (await measures(built)),
+      studies = !bare && calls(file).has("solved") && built ? await solved(folder) : undefined,
+      tested = !bare && built ? await peaks(folder, file, built) : undefined;
+    const rides = built ? await ridden(folder, file) : new Map<string, Motion>(),
+      scenes = bare ? new Map() : await posed(folder, file),
+      others = await sheets(folder, file, built, kind === "calc" ? [...from, name] : [], bare),
+      at = (end: (guess: string) => End | undefined, note?: (p: Param) => void) => {
+        const sums = new Sums(rules, others.at(end));
+        const counts = file.says ? file.units : built?.units;
+        sums.bare = counts ? unit(counts, 0).n : undefined;
+        return worked(file, folder, name, sums, built, on, bare ? "later" : studies, tested, inches, scenes, rides, (p) => {
+          note?.(p);
+          return end(p.name);
+        });
+      };
+    const own: Param[] = [];
+    at(
+      () => "low",
+      // Checks in other poses work the sheet out again, and meet the same guesses
+      (p) => own.some((o) => o.name === p.name) || own.push(p),
+    );
+    return { guesses: [...own, ...others.guesses], at, inches };
+  });
 }
 /** The other sheets that a file reads, as in sums.push, and those of their guesses that it hangs on. Each is worked out on the design that it belongs to. */
 export async function sheets(
@@ -484,7 +487,10 @@ function worked(
     } else if (s.is === "open") out.open.push(s.what);
     else if (s.is === "decided") out.decided.push({ what: s.what, by: s.by, why: s.why });
   };
-  let lost = false; // a body that hangs on what isn't there yet
+  const wrongs = new Mistakes(file),
+    missing = { is: "later" as const, why: "It's on a line with a mistake." };
+  for (const n of file.lost) sums.names.set(n, missing);
+  let lost = false; // a body that hangs on what isn't there yet, or has a mistake
   for (const s of file.statements) {
     const on = s.is === "act" || s.is === "unknown";
     try {
@@ -492,7 +498,8 @@ function worked(
       lost = false;
       step(s);
     } catch (e) {
-      if (!(e instanceof Later)) throw e;
+      if (!(e instanceof Fault)) throw e;
+      if (!(e instanceof Later)) wrongs.add(e);
       if ("name" in s && s.name) sums.names.set(s.name, { is: "later", why: e.message });
       if (on) {
         lost = true;
@@ -500,7 +507,8 @@ function worked(
       }
     }
   }
-  close();
+  wrongs.try(close);
+  wrongs.end();
   return { ...out, used: [...sums.used], outside: [...new Set(sums.outside)] };
 }
 const spare = (got: Quantity, s: { sign: string; limit: Tree }, sums: Sums) => {
@@ -589,6 +597,11 @@ function design(
         return of && of.frames[point]?.length > 1 ? on.spot(of, `${point}[${number(t.which)}]`, t.line).map(mm) : undefined;
       }
       const body: Body | undefined = on.body(path(t.of, number));
+      // The design's own, written as a part's are: main.reach
+      if (!body && path(t.of, number) === "main")
+        return main.has(t.name)
+          ? sizeOf(main.get(t.name)!)
+          : no(t.line, `The design has no size called ${t.name}.${like(t.name, [...main.keys()])}`);
       if (!body) {
         const s = built.springs.find((s) => s.name === path(t.of, number));
         return (

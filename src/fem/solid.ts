@@ -1,5 +1,6 @@
 // The strength of one solid part: reads NAME.stress, takes its loads from the structural model or from its own lines, solves it, and judges its checks. gusset
 // guide stress explains the words.
+import { Mistakes } from "../language/mistakes.ts";
 import { matches } from "../language/names.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { deserialize, serialize } from "node:v8";
@@ -17,7 +18,7 @@ import { engine } from "../geometry/engine.ts";
 import { known, pick, reach } from "../geometry/pick.ts";
 import type { Mesh } from "../geometry/solid.ts";
 import { Fault } from "../language/words.ts";
-import { like, parse, type File, type Tree } from "../language/parse.ts";
+import { like, parse, type File, type Tree, type Statement } from "../language/parse.ts";
 import { add, size, times, type Point } from "../language/shapes.ts";
 import { look, type Look } from "../solid/look.ts";
 import { handed, type Handed } from "./handed.ts";
@@ -34,7 +35,7 @@ const OWN = new URL("../solid/", import.meta.url),
   ]);
 
 const opened = (text: string): File => {
-  const file = parse(text);
+  const file = parse(text, true);
   if (file.kind !== "stress") no(1, 'Start with: stress "Name"');
   return file;
 };
@@ -161,7 +162,7 @@ export async function ready(design: Design, built: Built, name: string): Promise
       checks: Limit[] = [],
       lands: { from: string; faces: number[]; at?: Point; within?: number }[] = [];
     let keep: number | undefined;
-    for (const s of file.statements)
+    const line = (s: Statement) => {
       if (s.is === "let") sums.names.set(s.name, sums.value(s.value));
       else if (s.is === "case") cases.push({ name: s.name, loads: [], line: s.line });
       else if (s.is === "support") {
@@ -209,6 +210,10 @@ export async function ready(design: Design, built: Built, name: string): Promise
         if (s.sign !== (kind === "moves" ? "<" : ">")) no(s.line, `Write it as: check ${kind}() ${kind === "moves" ? "< 0.5 mm" : "> 2"}`);
         checks.push({ kind, limit: kind === "moves" ? sums.length(s.limit).n * 1000 : sums.amount(s.limit).n, line: s.line, text: s.text });
       }
+    };
+    const wrongs = new Mistakes(file);
+    for (const s of file.statements) wrongs.line(s, () => line(s));
+    wrongs.end();
     return { cases, held, checks, lands, keep };
   };
   const ends = others.guesses.length,

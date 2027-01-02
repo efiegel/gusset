@@ -194,7 +194,7 @@ export class Reader {
   unit() {
     if (!this.sums || !this.take("as")) return undefined;
     let text = "";
-    for (let w = this.here; w.is === "name" || w.is === "number" || (w.is === "sign" && w.value === "/"); w = this.here) {
+    for (let w = this.here; w.is === "name" || w.is === "number" || (w.is === "sign" && "/^".includes(w.value)); w = this.here) {
       text += w.is === "name" && text && !text.endsWith("/") ? ` ${w.value}` : w.value;
       this.i++;
     }

@@ -23,12 +23,12 @@ export type Statement = { line: number } & (
   | { is: "about"; word: string; text: string; named: Record<string, Tree> }
   | { is: "note"; of: string; face: string; text: string }
   | { is: "use"; name: string; file: string; named: Record<string, Tree> }
-  | { is: "put"; moving: Tree; onto: Tree[]; facing: boolean }
+  | { is: "put"; moving: Tree[]; onto: Tree[]; facing: boolean }
   | { is: "spring"; name: string; value: Tree; why: string }
   | { is: "joint"; name: string; value: Tree; closes: boolean }
   | { is: "pose"; name: string; named: Record<string, Tree> }
   | { is: "bolt"; name: string; size: string; at: Tree[]; /** Its torque. */ tight?: Tree; why: string }
-  | { is: "overlap"; a: string; b: string; why: string; /** They only meet when something moves, as a stop does. */ moving?: boolean }
+  | { is: "overlap"; parts: string[]; why: string; /** They only meet when something moves, as a stop does. */ moving?: boolean }
   | { is: "weld"; leg: Tree; filler: string }
   | { is: "buy"; count: Tree; what: string; why: string }
   | {
@@ -82,6 +82,8 @@ export type File = {
   /** What reports are written in: "in" also means pounds. */ show: string;
   /** Each time that its drawing was given out, the latest last. */ revisions: { name: string; why: string }[];
   statements: Statement[];
+  /** What's wrong with some of its lines, and what those were to name. Only when it's read with `on`. */ faults: Fault[];
+  lost: string[];
 };
 type Line = (r: Reader, line: number) => Statement;
 const why = (r: Reader) => r.quoted() ?? "";
@@ -217,11 +219,14 @@ const DESIGN: Record<string, Line> = {
     return { line, is: "use", name, file, named };
   },
   put: (r, line) => {
-    const moving = r.one(),
-      facing = r.take("facing");
+    const moving = [r.one()];
+    while (r.take(",")) moving.push(r.one());
+    const facing = r.take("facing");
     if (!facing) r.need("on");
     const onto = [r.turned()];
     while (r.take(",")) onto.push(r.turned());
+    if (moving.length > 1 && onto.length > 1)
+      throw new Fault(line, "Several parts on several places: give each part a line of its own, so that it's plain which goes where.");
     return { line, is: "put", moving, onto, facing };
   },
   joint,
@@ -235,16 +240,18 @@ const DESIGN: Record<string, Line> = {
     return { line, is: "bolt", name, size, at: listed(r), tight: r.take("tight") ? r.sum() : undefined, why: why(r) };
   },
   overlap: (r, line) => {
-    const a = path(r, "a part"),
-      b = r.take(",") ? path(r, "a part") : undefined,
-      moving = r.take("when") && (r.need("moving"), true),
+    const parts = [path(r, "a part")];
+    while (r.take(",")) parts.push(path(r, "a part"));
+    const moving = r.take("when") && (r.need("moving"), true),
       says = why(r);
-    if (!b || !says)
+    if (parts.length > 1 && !says)
+      throw new Fault(line, `Say why they share room, in quotes at the end: overlap ${parts.join(", ")} "Screwed in"`);
+    if (parts.length < 2)
       throw new Fault(
         line,
         'Two parts that share room on purpose are written: overlap rods, studs "Screwed in", or overlap stops, arm when moving "The end of its travel"',
       );
-    return { line, is: "overlap", a, b, why: says, ...(moving && { moving }) };
+    return { line, is: "overlap", parts, why: says, ...(moving && { moving }) };
   },
   weld: (r, line) => ({ line, is: "weld", leg: r.product(), filler: why(r) }),
   buy: (r, line) => {
@@ -531,20 +538,27 @@ const LINES: Record<File["kind"], Record<string, Line>> = {
 /** What names something straight away, as in rail = tube(...). */
 const MAKES = ["part", "weldment"];
 
-export function parse(text: string): File {
+/** Reads a file. With `on`, its mistakes are left in it, so that whoever asked can look for more. */
+export function parse(text: string, on = false): File {
   const r = new Reader(text);
   while (r.here.is === "end" && !r.done) r.i++;
   const { line } = r.here,
     kind = r.name(`"part", "weldment" or "assembly"`) as File["kind"];
   if (!KINDS.includes(kind)) throw new Fault(line, `A file starts with what it is, and its title in quotes: ${KINDS.join(", ")}.`);
-  const file: File = { kind, title: r.quoted() ?? "", units: "mm", says: false, show: "", revisions: [], statements: [] },
+  const file: File = {
+      kind,
+      title: r.quoted() ?? "",
+      units: "mm",
+      says: false,
+      show: "",
+      revisions: [],
+      statements: [],
+      faults: [],
+      lost: [],
+    },
     known = LINES[kind];
   r.sums = known !== DESIGN;
-  while (!r.done) {
-    if (r.here.is === "end") {
-      r.i++;
-      continue;
-    }
+  const one = () => {
     const { line } = r.here,
       word = r.name("a word");
     if (r.isSign("=") && MAKES.includes(kind)) {
@@ -577,7 +591,28 @@ export function parse(text: string): File {
     if (r.here.is === "text") r.i++; // a reason, for whoever reads the file
     const left = r.here as Word;
     if (left.is !== "end") throw new Fault(left.line, `I didn't expect ${shown(left)} here.`);
+  };
+  while (!r.done) {
+    if (r.here.is === "end") {
+      r.i++;
+      continue;
+    }
+    const from = r.i,
+      { length } = file.statements;
+    try {
+      one();
+    } catch (e) {
+      if (!(e instanceof Fault)) throw e;
+      file.faults.push(e);
+      file.statements.length = length;
+      // Go on at the next line. What this one was to name comes before its =
+      while ((r.here as Word).is !== "end") r.i++;
+      const said = r.all.slice(from, r.i),
+        names = said.slice(0, said.findIndex((w) => w.is === "sign" && "=(".includes(w.value)) + 1);
+      file.lost.push(...names.flatMap((w) => (w.is === "name" && !known[w.value] ? [w.value] : [])));
+    }
   }
+  if (!on && file.faults.length) throw Object.assign(file.faults[0], { more: file.faults.slice(1) });
   file.show ||= file.units;
   return file;
 }

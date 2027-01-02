@@ -11,6 +11,7 @@ import type { Frame } from "./language/evaluate.ts";
 import type { Part, Size } from "./language/part.ts";
 import { readPart } from "./language/part.ts";
 import { readAssembly, type BoltAt, type Buy, type Overlap } from "./language/assembly.ts";
+import { Mistakes } from "./language/mistakes.ts";
 import { matches } from "./language/names.ts";
 import { like, parse } from "./language/parse.ts";
 import { within } from "./language/words.ts";
@@ -77,15 +78,18 @@ export function openDesign(folder: string): Design {
 export function fromFiles(files: Files, folder = ".", start?: string): Design {
   const entry = start ?? ENTRIES.find((f) => f in files);
   if (!entry) throw Error(`${folder} needs a main.asm, or a main.part or main.weld.`);
-  const { title, units, show } = within(entry, () => parse(files[entry]));
+  const { title, units, show } = within(entry, () => parse(files[entry], true));
   return { folder, files, entry, title, units, inches: show === "in" };
 }
 
-const posesOf = ({ entry, files }: Design) => (entry.endsWith(".asm") ? within(entry, () => readAssembly(files[entry]).poses) : {});
+/** With `wrongs`, a mistake elsewhere in the file is left for the build to tell, together with the other files'. */
+const posesOf = ({ entry, files }: Design, wrongs?: Mistakes) =>
+  entry.endsWith(".asm") ? within(entry, () => readAssembly(files[entry], {}, {}, wrongs).poses) : {};
 /** Where joints are put: one of the design's own poses, "drawn", or words such as lid=90,slide=16in. A bare number is in degrees, or for a slide in the units of the design's reports. */
 export function readPose(design: Design, words?: string): Record<string, number> | undefined {
   if (!words) return undefined;
-  const own = posesOf(design);
+  const wrongs = new Mistakes(),
+    own = posesOf(design, wrongs);
   return Object.assign(
     {},
     ...words.split(",").map((one) => {
@@ -100,6 +104,7 @@ export function readPose(design: Design, words?: string): Record<string, number>
         file = use && `${use.file}.asm`,
         its = file && file in design.files ? within(file, () => readAssembly(design.files[file]).poses)[pose] : undefined;
       if (its) return Object.fromEntries(Object.entries(its).map(([k, v]) => [`${w.slice(0, w.lastIndexOf("."))}.${k}`, v]));
+      within(design.entry, () => wrongs.end());
       if (/^[\w.[\]]+$/.test(w))
         throw Error(
           `There's no pose called ${w}.${like(w, ["drawn", ...Object.keys(own)])} Name one in ${design.entry}, as in: pose raised(lift: 24 in), or set a joint: --pose lift=24in`,
@@ -302,6 +307,7 @@ export async function build(design: Design, { pose }: { pose?: Record<string, nu
       design.entry,
       (part, frame) => solidOf(part, k).frames[frame],
       set,
+      (part) => void solidOf(part, k),
     );
     return {
       joints,

@@ -6,6 +6,7 @@
 //   const stiff = bridge.with({ post_joint: "rigid" }).solve(); // a new model: no file changes
 //   base.moves("front_top"); stiff.moves("front_top");          // mm. Forces are in N, and moments in N mm.
 //   base.part("floor_0", "Guard load");                         // everything that acts on one part, which adds up to zero
+import { besides } from "../language/mistakes.ts";
 import { matches } from "../language/names.ts";
 import { named, text } from "../files.ts";
 import { openDesign, readPose, travel } from "../design.ts";
@@ -56,8 +57,9 @@ export async function stress(
     const file = opened(text(folder, `${name}.fem`)),
       design = openDesign(folder),
       said = pose ?? standing(file)[0];
+    const found = await besides(file, () => survey(design, typeof said === "string" ? readPose(design, said) : said));
     return new Model(
-      await survey(design, typeof said === "string" ? readPose(design, said) : said),
+      found,
       {
         file,
         name,
@@ -146,10 +148,11 @@ export class Model {
       if (t.is === "call") return table(t, design.folder);
       const own = t.is === "part" && path(t.of, (n) => sums.amount(n).n),
         part = own && (found.sized.find((b) => b.name === own) ?? found.sized.find((b) => b.name.replace(/\[\d+\]$/, "") === own))?.part,
+        // The design's own, by its name or as a part's are: main.reach
+        bare = t.is === "name" ? t.value : own === "main" && t.is === "part" ? t.name : undefined,
         s = part
-          ? [...part.sizes, ...part.lets].find((s) => s.name === t.name)
-          : t.is === "name" &&
-            (found.sizes.find((s) => s.name === t.value && s.file === design.entry) ?? found.lets.find((s) => s.name === t.value));
+          ? [...part.sizes, ...part.lets].find((s) => t.is === "part" && s.name === t.name)
+          : (found.sizes.find((s) => s.name === bare && s.file === design.entry) ?? found.lets.find((s) => s.name === bare));
       return s
         ? s.kind === "length"
           ? { is: "amount", n: s.value / 1000, dim: [1, 0, 0, 0] }

@@ -1,4 +1,5 @@
 // What a structural model's lines mean: parsed statements to the parts, places, forces and limits that model.ts works with. In N, mm and MPa.
+import { Mistakes } from "../language/mistakes.ts";
 import { filler } from "../handbook/fillers.ts";
 import { fastener } from "../handbook/bolts.ts";
 import type { Fastener } from "../assembly/bolts.ts";
@@ -24,7 +25,7 @@ const PER_TURN: Dim = ENERGY; // a turn has no unit of its own
 const mm = (q: Quantity) => q.n * 1000;
 
 export const opened = (text: string): File => {
-  const file = parse(text);
+  const file = parse(text, true);
   if (file.kind !== "fem") no(1, 'Start with: fem "Name"');
   return file;
 };
@@ -142,7 +143,13 @@ function ofWeight(sums: Sums, p: Push): { weights: Point } | undefined {
 }
 
 /** Reads a model. `sums` has its values in it already: see Model. In a `pose`, it leaves out the cases and checks of others. `only` is the line of one check, along a travel. */
-export function read(file: File, sums: Sums, { pose, only }: { pose?: string; only?: number } = {}, inches = false) {
+export function read(
+  file: File,
+  sums: Sums,
+  { pose, only }: { pose?: string; only?: number } = {},
+  inches = false,
+  wrongs = new Mistakes(),
+) {
   const spec = {
     title: file.title,
     materials: {} as Record<string, Record<string, number>>,
@@ -420,7 +427,7 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
   let now: (typeof spec.cases)[number] | undefined, // the case that indented lines belong to
     skip = false; // it's of another pose
   const cased = (inside: boolean) => (inside && now ? now : undefined);
-  for (const s of file.statements) {
+  const line = (s: Statement) => {
     if (s.is === "let") {
       const v = sums.names.get(s.name) ?? sums.value(s.value);
       if (is(v, "range")) no(s.line, `Is ${s.name} a guess? Then say so, and both ends are tried: let ${s.name} = guess ... "Why"`);
@@ -483,7 +490,10 @@ export function read(file: File, sums: Sums, { pose, only }: { pose?: string; on
       spec.repeats.push({ cases: s.cases, cycles: v, line: s.line });
     } else if (s.is === "gravity") spec.gravity = false;
     else if (s.is === "check" && (only ? s.line === only : !s.through && (!s.when || !pose || s.when === pose))) spec.checks.push(check(s));
-  }
+  };
+  wrongs.read(file);
+  for (const s of file.statements) wrongs.line(s, () => line(s));
+  if (wrongs.count) return spec; // whoever asked says them all, with any that it finds itself
   if (!spec.title) no(1, 'Start with: fem "Name"');
   if (!file.statements.some((s) => s.is === "case"))
     no(1, 'Add at least one case, as in: case "Sitting", and under it, indented: load seat: 225 lb down');

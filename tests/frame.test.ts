@@ -540,7 +540,7 @@ test("A part turned over goes on by the same put, left for right", async () => {
 
 test("A mistake says which file and line it's in", async () => {
   const files = { "main.part": `part "Block"\nmaterial "A36"\nb = extrude(rect(4, 2) on xy, 1)` };
-  assert.throws(() => fromFiles({ "main.part": `${files["main.part"]}\nzork` }), /In main\.part, line 4: /);
+  await assert.rejects(build(fromFiles({ "main.part": `${files["main.part"]}\nzork` })), /In main\.part, line 4: /);
   const folder = folderOf({ ...files, "a.brief": `brief "Fits"\n\ncheck widde() < 5`, "sums.calc": `calc "Sums"\nlet a = 3 mm + 2 N` }),
     { sections } = await review(openDesign(folder));
   assert.match(sections.find((s) => /brief/.test(s.title))!.items[0].got!, /^In a\.brief, line 3: /);

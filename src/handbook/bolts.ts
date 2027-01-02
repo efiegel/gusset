@@ -52,9 +52,16 @@ const across = (d: number, p: number, inch: boolean) => (Math.PI / 4) * (d - (in
   round = (d: number) => (Math.PI / 4) * d * d;
 
 /** { d, pitch, pull, shear, strength, proof, inch } in mm, mm2 and MPa, or null if the name isn't known. A smooth pin has no pitch. */
+/** Without its length, which changes nothing about its strength: M6 x 30 is an M6, and M8x1 has a fine thread. */
+const bare = (size: string) =>
+  size
+    .replace(/^(M(\d+)(?:\s*x\s*([\d.]+))?)\s*x\s*([\d.]+)(?:\s*mm)?$/, (_, upto, d, pitch, last) =>
+      !pitch && +last < 0.3 * d ? `M${d}x${last}` : upto.replace(/\s/g, ""),
+    )
+    .replace(/^((?:#\d+|\d+\/\d+|1)-\d+)\s*x\s*[\d./ -]+(?:\s*in(?:ch)?)?$/, "$1");
 export function fastener(name: string): Fastener | null {
   const m = /^(.*?)(?:\s+(grade [258]|4\.6|8\.8|10\.9|12\.9|A2-70|A4-70|A4-80|AN))?$/.exec(name.trim())!,
-    size = m[1],
+    size = bare(m[1]),
     grade = m[2];
   let d: number | undefined, p: number | undefined, k: RegExpExecArray | null;
   if ((k = /^M(\d+)(?:x([\d.]+))?$/.exec(size))) {
