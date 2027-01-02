@@ -1,7 +1,7 @@
 // Work that doesn't depend on the rest, each piece on a core of its own: a structural model in one more pose, or a solid. Its answer is kept, for whoever asks next.
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { faultIn } from "../language/words.ts";
+import { Fault, allOf, faultIn } from "../language/words.ts";
 
 /** One more pose of a structural model, or one solid. */
 export type Job = { folder: string } & (
@@ -9,10 +9,12 @@ export type Job = { folder: string } & (
   | { solid: string; model?: undefined; pose?: undefined; only?: undefined; at?: undefined }
 );
 type Done = { error?: Error };
+/** An error can't cross from one thread to another whole, so what it says does. */
+type Sent = { file?: string; says?: string[] };
 
 if (!isMainThread) work(workerData).then((got) => parentPort!.postMessage(got));
 
-async function work({ folder, solid, model, ...scene }: Job): Promise<Done> {
+async function work({ folder, solid, model, ...scene }: Job): Promise<Sent> {
   const { build, openDesign } = await import("../design.ts"),
     design = openDesign(folder);
   try {
@@ -25,7 +27,8 @@ async function work({ folder, solid, model, ...scene }: Job): Promise<Done> {
     await solved(folder, model, scene);
     return {};
   } catch (e) {
-    return { error: faultIn(`${model ?? solid}.${solid ? "stress" : "fem"}`, e) };
+    const file = `${model ?? solid}.${solid ? "stress" : "fem"}`;
+    return { file, says: allOf(faultIn(file, e)) };
   }
 }
 
@@ -36,9 +39,12 @@ export async function aside(job: Job): Promise<Done> {
   if (busy >= Math.max(1, availableParallelism() - 1)) await new Promise<void>((go) => waiting.push(go));
   busy++;
   try {
-    return await new Promise<Done>((done, fail) => {
+    const { file, says } = await new Promise<Sent>((done, fail) => {
       new Worker(new URL(import.meta.url), { workerData: job }).on("message", done).on("error", fail);
     });
+    if (!says) return {};
+    const [first, ...more] = says.map((text) => Object.assign(new Fault(0, text), { file }));
+    return { error: Object.assign(first, { more }) };
   } finally {
     busy--;
     waiting.shift()?.();
