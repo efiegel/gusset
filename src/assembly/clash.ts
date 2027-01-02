@@ -180,6 +180,15 @@ export async function near({ bodies }: Pick<Built, "bodies">, by: number, touchi
     .filter((n) => n.gap <= by && (touching || n.gap > 1e-3));
 }
 
+/** Pairs that may be closer than `by` mm, and how each sits. Two with the same words in two designs are the same shapes in the same place, so nothing between them has changed. */
+export const standing = ({ bodies }: Pick<Built, "bodies">, by: number) =>
+  new Map(
+    [...close(bodies, by)].map(([a, b, how]): [string, { pair: [Body, Body]; how: string }] => [
+      [a.name, b.name].sort().join("|"),
+      { pair: [a, b], how },
+    ]),
+  );
+
 /** Pieces of a weldment that nothing joins to the rest of it, and how far off the nearest piece is, if it's close. */
 export async function loose({ bodies }: Pick<Built, "bodies">): Promise<{ name: string; near?: Near }[]> {
   const sets = new Map<string, Body[]>();
@@ -188,23 +197,26 @@ export async function loose({ bodies }: Pick<Built, "bodies">): Promise<{ name: 
     if (own !== undefined) sets.set(own, [...(sets.get(own) ?? []), b]);
   }
   const out: { name: string; near?: Near }[] = [];
+  const gap = gapOf();
   for (const own of sets.values()) {
-    const pairs = await near({ bodies: own }, 50, true),
-      joined = new Set([own.reduce((a, b) => (b.solid.volume > a.solid.volume ? b : a)).name]);
+    const pairs = [...close(own, 0.2)],
+      joined = new Set([own.reduce((a, b) => (b.solid.volume > a.solid.volume ? b : a))]);
     for (let more = true; more;) {
       more = false;
-      for (const { pair, gap } of pairs)
-        if (gap < 0.2 && joined.has(pair[0]) !== joined.has(pair[1])) {
-          pair.forEach((n) => joined.add(n));
+      // An exact gap is slow to measure, so only where it would join another piece
+      for (const [a, b] of pairs)
+        if (joined.has(a) !== joined.has(b) && (await gap(a, b)) < 0.2) {
+          joined.add(a).add(b);
           more = true;
         }
     }
     for (const b of own)
-      if (!joined.has(b.name))
-        out.push({
-          name: b.name,
-          near: pairs.filter(({ pair }) => pair.includes(b.name) && pair.some((n) => joined.has(n))).sort((p, q) => p.gap - q.gap)[0],
-        });
+      if (!joined.has(b)) {
+        const near: Near[] = [];
+        for (const [p, q] of close(own, 50))
+          if ((p === b && joined.has(q)) || (q === b && joined.has(p))) near.push({ pair: [p.name, q.name], gap: await gap(p, q) });
+        out.push({ name: b.name, near: near.filter((n) => n.gap <= 50).sort((p, q) => p.gap - q.gap)[0] });
+      }
   }
   return out;
 }
@@ -219,8 +231,11 @@ export async function adrift(built: Built): Promise<string[][]> {
       p.push(...q);
       for (const n of q) group.set(n, p);
     };
-  for (const { pair } of await near({ bodies }, 1.5, true)) tie(...pair);
   for (const { plies } of boltsOf(built)) for (const p of plies) tie(plies[0].body.name, p.body.name);
+  // An exact gap is slow to measure, and two parts that others join already needn't be
+  const gap = gapOf();
+  for (const [a, b] of [...close(bodies, 1.5)])
+    if (group.get(a.name) !== group.get(b.name) && (await gap(a, b)) <= 1.5) tie(a.name, b.name);
   // A joint's two sides may stand a little apart, with a washer or a bearing that isn't drawn
   for (const { on, moves } of built.pivots) {
     const [a, b] = [on, moves].map((w) => bodies.filter((o) => matches(w, o.name)));
@@ -228,10 +243,22 @@ export async function adrift(built: Built): Promise<string[][]> {
       for (const q of b)
         if (group.get(p.name) !== group.get(q.name) && (await near({ bodies: [p, q] }, 25, true)).length) tie(p.name, q.name);
   }
-  const all = [...new Set(group.values())].sort((a, b) => b.length - a.length);
-  return all.slice(1);
+  const order = new Map(bodies.map((b, i) => [b.name, i])),
+    all = [...new Set(group.values())].map((g) => g.sort((a, b) => order.get(a)! - order.get(b)!));
+  return all.sort((a, b) => b.length - a.length).slice(1);
 }
 
+const gapKey = (a: Body, b: Body) => hash([a.key, b.key, between(a, b).map((v) => Math.round(v * 1e4)), "gap"]);
+/** Gives a function for the gap between two parts, in mm. It loads the engine only for one that hasn't been measured before. */
+export function gapOf() {
+  let s: ReturnType<typeof shapes> | undefined;
+  return async (a: Body, b: Body) => {
+    const key = gapKey(a, b);
+    if (gaps.has(key)) return gaps.get(key, () => NaN);
+    const { k, at } = await (s ??= shapes());
+    return gaps.get(key, () => k.distanceBetween(at(a), at(b)));
+  };
+}
 /** Gives a function for the least gap between two groups of parts. 0 means that they touch or overlap. */
 export async function gapper() {
   const { k, at } = await shapes();
@@ -252,9 +279,7 @@ export async function gapper() {
       if (far >= least) break; // no pair after this can be nearer
       least = Math.min(
         least,
-        gaps.get(hash([p.o.key, q.o.key, between(p.o, q.o).map((v) => Math.round(v * 1e4)), "gap"]), () =>
-          k.distanceBetween(at(p.o), at(q.o)),
-        ),
+        gaps.get(gapKey(p.o, q.o), () => k.distanceBetween(at(p.o), at(q.o))),
       );
     }
     return least;

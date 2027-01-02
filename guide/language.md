@@ -132,4 +132,5 @@ A `pose` is a position with a name, for `--pose parked`, a brief, or a structura
 - `spring` pushes its two frames apart, by its `rate` and how much shorter it is than `free`. A gas strut has `push: 60 N, rise: 1.3, free: 350 mm, shortest: 230 mm` instead: its push fully out, and how much harder it is fully in. `damper: 2 N s/mm` is for `landing()` in a calc sheet. It's never drawn, but it's in `parts`, `fit` and every structural model.
 - `overlap rods, studs "Screwed in"` says that parts share room on purpose, so `fit` and the review pass it. Name as many as do.
 - `overlap lock_pins, platform when moving "They hold it up"` is for a lock or an end stop: the two are meant to meet when something moves, and still can't share room as it's drawn.
+- After a change, `gusset fit DESIGN --against COPY` tells which parts came apart, touch now, or have another gap than in an earlier copy of the folder. `fit` alone can't know that a gap is new.
 - `arm.tip` is a part's frame. In an assembly inside another, it's `gate.arm.tip`.
